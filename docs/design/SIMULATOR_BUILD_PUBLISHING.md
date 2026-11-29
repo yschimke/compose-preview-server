@@ -186,7 +186,7 @@ fork's code runs only in the build job, which holds nothing, and only after a ma
    | `repository_id`, `repository_owner_id` | the project's |
    | `event_name` | `workflow_dispatch` or `issue_comment`; **never** `pull_request_target` or `pull_request`, unless the project opts in (below) |
    | `workflow_ref` | `<repo>/<publishWorkflow>@refs/heads/<default branch>` |
-   | `job_workflow_ref` | the same, or android-simulator's reusable `sim-publish` workflow at a release tag the host allows |
+   | `job_workflow_ref` | the same, or android-simulator's reusable `sim-publish` workflow at a release tag the host allows; an absent claim is read as `workflow_ref`, whose check stays mandatory |
    | `environment` | the project's `publishEnvironment` |
    | `runner_environment` | `github-hosted` |
    | `actor_id` | a user whose **current** permission on the repo, read live with the host's GitHub App installation token, is at least `publishers` |
