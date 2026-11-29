@@ -49,6 +49,13 @@ interface SimulatorProcess : AutoCloseable {
   fun pids(): List<Long> = emptyList()
 
   /**
+   * The session's memory and CPU, measured where its processes are: null to have the pool measure
+   * [pids] itself. A runner in another process (another user, another machine) answers here, since
+   * the pool cannot read its `/proc`.
+   */
+  fun sample(): ProcessMeter.Sample? = null
+
+  /**
    * Freeze the whole process tree (`SIGSTOP`): an idle session then costs no CPU at all, keeps its
    * memory, and [resume]s to a frame in about 40 ms (measured; `docs/design/SIMULATOR.md`).
    */
