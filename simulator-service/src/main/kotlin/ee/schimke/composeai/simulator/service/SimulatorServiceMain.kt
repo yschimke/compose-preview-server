@@ -8,7 +8,10 @@ import ee.schimke.composeai.simulator.launch.AppSimulatorSandbox
 import ee.schimke.composeai.simulator.launch.RobolectricAndroidAll
 import ee.schimke.composeai.simulator.launch.sandbox.Bubblewrap
 import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.call
 import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
@@ -76,6 +79,21 @@ private constructor(
       // A command is at most MAX_COMMAND_BYTES; nothing a viewer sends is larger.
       maxFrameSize = 8L * 1024 * 1024
     }
+    // A request a browser sends on the strength of the session cookie alone is accepted only from a
+    // page this service served, and a body it posts only as the JSON a page's own fetch labels:
+    // every *.coo.ee page is same-site, so SameSite=Lax alone lets a sibling host start sessions as
+    // the visitor. Machine clients (a header credential, or no Origin and no Sec-Fetch-Site) are
+    // unaffected.
+    application.intercept(ApplicationCallPipeline.Plugins) {
+      if (refusesBrowserRequest(call)) {
+        call.respondText(
+          "refused: a signed-in request from another page",
+          ContentType.Text.Plain,
+          HttpStatusCode.Forbidden,
+        )
+        finish()
+      }
+    }
     application.routing {
       get("/healthz") { call.respondText("ok", ContentType.Text.Plain) }
       githubAuth?.let { auth ->
@@ -91,6 +109,7 @@ private constructor(
         },
         // A signed-in GitHub account, named as the preview server named it; none without sign-in.
         signedInActor = { call -> githubAuth?.currentSignedInLogin(call)?.let { "github:$it" } },
+        clientAddress = { call -> clientAddress(call, config.trustForwarded) },
       )
     }
   }

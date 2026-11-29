@@ -40,6 +40,7 @@ dependencies {
 
   testImplementation(kotlin("test"))
   testImplementation(libs.okhttp)
+  testImplementation(libs.ktor.server.test.host)
 }
 
 tasks.withType<Test>().configureEach {

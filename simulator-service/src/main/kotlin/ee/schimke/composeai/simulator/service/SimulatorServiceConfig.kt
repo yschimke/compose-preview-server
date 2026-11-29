@@ -31,6 +31,11 @@ data class SimulatorServiceConfig(
   val maxHeap: String?,
   /** Robolectric's provisioned `android-all` directory, which a jail cannot download into. */
   val robolectricDepsDir: File?,
+  /**
+   * Whether the service is behind a proxy it trusts to append the visitor's address to
+   * `X-Forwarded-For` (the edge Caddy): per-address limits then key on the visitor, not the proxy.
+   */
+  val trustForwarded: Boolean,
   /** GitHub sign-in, for apps whose access is `signed-in`; null admits only the operator. */
   val github: ServeGithubAuthConfig?,
 ) {
@@ -133,6 +138,7 @@ data class SimulatorServiceConfig(
           },
         maxHeap = value("SIM_MAX_HEAP"),
         robolectricDepsDir = value("SIM_ROBOLECTRIC_DEPS_DIR")?.let(::File),
+        trustForwarded = value("SIM_TRUST_FORWARDED") == "1",
         github = github,
       )
     }
