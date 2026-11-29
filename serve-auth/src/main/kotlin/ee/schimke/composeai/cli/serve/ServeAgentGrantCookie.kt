@@ -21,6 +21,19 @@ import io.ktor.server.request.queryString
 object ServeAgentGrantCookie {
   const val NAME: String = "cp_agent_grant"
 
+  /**
+   * [NAME] over HTTPS, which a sibling host cannot plant (a `__Host-` cookie has no `Domain`): a
+   * grant cookie of its choosing would otherwise make this browser act under someone else's grant.
+   */
+  const val HOST_NAME: String = "__Host-$NAME"
+
+  /** The cookie's name for a request that is [secure] or not. */
+  fun name(secure: Boolean): String = if (secure) HOST_NAME else NAME
+
+  /** The grant cookie [call] presents, under its name for [secure]. */
+  fun presented(call: ApplicationCall, secure: Boolean): String? =
+    call.request.cookies.rawCookies[name(secure)]
+
   data class Exchange(
     val target: String,
     val credential: ServeAgentGrantStore.BrowserCredential,
@@ -32,6 +45,7 @@ object ServeAgentGrantCookie {
     call: ApplicationCall,
     store: ServeAgentGrantStore,
     siteHosts: Set<String> = emptySet(),
+    secure: Boolean = false,
   ): ServeAgentGrantStore.Grant? {
     if (
       ServeSameOriginRequests.isStateChangingOrUpgrade(call) &&
@@ -39,7 +53,7 @@ object ServeAgentGrantCookie {
     ) {
       return null
     }
-    return store.grantForBrowserCredential(call.request.cookies.rawCookies[NAME])
+    return store.grantForBrowserCredential(presented(call, secure))
   }
 
   /**
@@ -77,9 +91,9 @@ object ServeAgentGrantCookie {
     call: ApplicationCall,
     store: ServeAgentGrantStore,
     exchange: Exchange,
+    secure: Boolean = false,
   ): ServeAgentGrantStore.Grant? {
-    val current =
-      store.grantForBrowserCredential(call.request.cookies.rawCookies[NAME]) ?: return null
+    val current = store.grantForBrowserCredential(presented(call, secure)) ?: return null
     return current.takeIf { it.id != exchange.grant.id }
   }
 
@@ -97,7 +111,7 @@ object ServeAgentGrantCookie {
 
   fun cookie(credential: ServeAgentGrantStore.BrowserCredential, secure: Boolean): Cookie =
     Cookie(
-      name = NAME,
+      name = name(secure),
       value = credential.value,
       path = "/",
       maxAge = credential.maxAgeSeconds,
@@ -109,7 +123,7 @@ object ServeAgentGrantCookie {
 
   fun clearedCookie(secure: Boolean): Cookie =
     Cookie(
-      name = NAME,
+      name = name(secure),
       value = "",
       path = "/",
       maxAge = 0,
@@ -118,4 +132,8 @@ object ServeAgentGrantCookie {
       encoding = CookieEncoding.RAW,
       extensions = mapOf("SameSite" to "Lax"),
     )
+
+  /** Over HTTPS, the cookie [NAME] set before [HOST_NAME] existed, expired; null otherwise. */
+  fun legacyCleared(secure: Boolean): Cookie? =
+    if (!secure) null else clearedCookie(secure = false).copy(secure = true)
 }

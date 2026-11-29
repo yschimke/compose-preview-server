@@ -89,6 +89,90 @@ class ServeBrowseCookieTest {
     }
   }
 
+  /**
+   * Behind a TLS-terminating proxy (Caddy, `X-Forwarded-Proto: https`), the cookies are `Secure`
+   * and named `__Host-`, and only that name is read: a sibling host under the same parent domain
+   * (sim.coo.ee beside preview.coo.ee) can set `cp_browse` or `cp_agent_grant` with
+   * `Domain=coo.ee`, but never a `__Host-` cookie.
+   */
+  @Test
+  fun `over HTTPS the browse and grant cookies are __Host- cookies, and only those are read`() {
+    val appDir = Files.createTempDirectory("serve-browse-https").toFile().also { it.deleteOnExit() }
+    File(appDir, "index.html").writeText("<!doctype html>")
+    val behindTls =
+      ServeHttpServer(
+          host = "127.0.0.1",
+          requestedPort = 0,
+          token = TOKEN,
+          sessions = registry,
+          defaultSessionId = "local",
+          wasmCatalogs = mapOf("local" to appDir),
+          privateWasmCatalogs = setOf("local"),
+          agentGrants = grants,
+          trustForwardedFor = true,
+        )
+        .also { it.start() }
+    try {
+      fun call(path: String, vararg headers: Pair<String, String>): Response {
+        val builder =
+          Request.Builder()
+            .url("http://127.0.0.1:${behindTls.port}$path")
+            .header("X-Forwarded-Proto", "https")
+        headers.forEach { (name, value) -> builder.header(name, value) }
+        return client.newCall(builder.build()).execute()
+      }
+      call("/status?token=$TOKEN", *browserPage).use { response ->
+        assertEquals(302, response.code)
+        val set = response.headers("Set-Cookie")
+        val hostCookie = set.single { it.startsWith("${ServeBrowseCookie.HOST_NAME}=") }
+        assertTrue(hostCookie.contains("Secure"), hostCookie)
+        assertTrue(hostCookie.contains("Path=/"), hostCookie)
+        assertFalse(hostCookie.contains("Domain", ignoreCase = true), hostCookie)
+        // The plain name from before is expired, not left beside it.
+        assertTrue(set.any { it.startsWith("cp_browse=;") && it.contains("Max-Age=0") }, "$set")
+      }
+      val value = ServeBrowseCookie.value(TOKEN)
+      call("/status", *browserPage, "Cookie" to "${ServeBrowseCookie.HOST_NAME}=$value").use {
+        assertEquals(200, it.code)
+      }
+      // The same value under the plain name, as a sibling host could plant it: not read.
+      call("/status", *browserPage, "Cookie" to "${ServeBrowseCookie.NAME}=$value").use {
+        assertEquals(404, it.code)
+      }
+      // A grant link is traded for a __Host- grant cookie too.
+      val request =
+        requireNotNull(
+          grants.openRequest(
+            label = "https grant",
+            client = "test",
+            requestedScope = AgentGrantScope.PREVIEW,
+            requestedTtlSeconds = 600,
+          ),
+        )
+      val grant =
+        requireNotNull(
+          grants.approve(
+            request.id,
+            approvedBy = "operator",
+            scope = AgentGrantScope.PREVIEW,
+            ttlSeconds = 600,
+          ),
+        )
+      call("/status?token=${grant.token}", *browserPage).use { response ->
+        assertEquals(302, response.code)
+        val set = response.headers("Set-Cookie")
+        val grantCookie = set.single { it.startsWith("${ServeAgentGrantCookie.HOST_NAME}=") }
+        assertTrue(grantCookie.contains("Secure"), grantCookie)
+        assertFalse(grantCookie.contains("Domain", ignoreCase = true), grantCookie)
+        assertTrue(
+          set.none { it.startsWith("${ServeAgentGrantCookie.NAME}=") && "Max-Age=0" !in it },
+        )
+      }
+    } finally {
+      behindTls.stop()
+    }
+  }
+
   @Test
   fun `cookie exchange redirects stay on this origin`() {
     get("//attacker.example/?token=$TOKEN", *browserPage) { response ->

@@ -304,20 +304,27 @@ host minted would make a compromise of either host a compromise of both.
 
 ### The domain
 
-`sim.coo.ee` is same-site with `preview.coo.ee`. So a script running on a compromised sim.coo.ee
-can send requests to preview.coo.ee that carry its `SameSite=Lax` cookies. Three things keep that
+**Decided: `sim.coo.ee`.** It is same-site with `preview.coo.ee` and `ui.coo.ee`. So a script
+running on a compromised sim.coo.ee can send requests to them that carry their `SameSite=Lax`
+cookies, and can set cookies with `Domain=coo.ee` that they would receive. These rules keep that
 acceptable:
 
-- every preview.coo.ee cookie is host-only (`__Host-`, no `Domain=coo.ee`);
+- every preview.coo.ee and ui.coo.ee cookie is host-only and, over HTTPS, `__Host-`, which no
+  sibling host can set: GitHub sign-in's `__Host-cp_gh_*` (production runs `cookieDomain: none`, and
+  ui.coo.ee signs in by handoff from preview.coo.ee), the browse cookie `__Host-cp_browse` and the
+  agent-grant cookie `__Host-cp_agent_grant`. Over HTTPS, only the `__Host-` names are read, so a
+  planted `cp_agent_grant` cannot make a visitor act under someone else's grant;
 - preview.coo.ee's same-host origin check on state-changing requests (`ServeSameOriginRequests`)
   refuses a sim.coo.ee origin;
 - sim.coo.ee's cookies are host-only too.
 
-The `cookieDomain` option for `*.preview.coo.ee` sites must never be widened to `coo.ee`.
+The `cookieDomain` option for `*.preview.coo.ee` sites must never be widened to `coo.ee`: every
+`coo.ee` cookie would then reach sim.coo.ee. preview.coo.ee and ui.coo.ee sign in by handoff, which
+needs no shared cookie.
 
-A separate registrable domain would remove the same-site relationship entirely. It is worth it if
-sim.coo.ee ever serves anything but this server's own pages. Until then, `sim.coo.ee` plus the rules
-above is the recommendation.
+A separate registrable domain would remove the same-site relationship entirely. Move to one if
+sim.coo.ee ever serves anything but this service's own pages, or if any `*.coo.ee` host needs a
+domain-wide cookie.
 
 ## The jail: the bubblewrap sandbox, moved into the launcher
 
@@ -453,9 +460,8 @@ What else follows from sharing the box, from the two security audits of this des
   the host's committed memory never exceeds what it has.
 - **Nothing shared:** no Docker socket, no shared volume, no `deploy/sync` deploy key and no line in
   preview's `checks.txt` inside the guest. It is updated by a pinned image, not by `rollout`.
-- **A domain of its own:** a separate registrable domain on the same Caddy is still recommended
-  over `sim.coo.ee`. Every `*.coo.ee` host is same-site with every other, and the guest boundary
-  does nothing for browsers. Undecided; the service's host name is configuration.
+- **The domain:** `sim.coo.ee`, decided, with the cookie rules in [The domain](#the-domain). Every
+  `*.coo.ee` host is same-site with every other, and the guest boundary does nothing for browsers.
 - **Tighter policy while co-hosted:** own repositories only, no fork PRs, network offline, no
   `link` visibility, and the environment approval click kept.
 

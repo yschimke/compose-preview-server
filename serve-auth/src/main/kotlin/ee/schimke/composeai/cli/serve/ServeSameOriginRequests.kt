@@ -86,7 +86,9 @@ object ServeSameOriginRequests {
       cookies[SESSION_COOKIE] == null &&
         cookies[HOST_SESSION_COOKIE] == null &&
         cookies[ServeBrowseCookie.NAME] == null &&
-        cookies[ServeAgentGrantCookie.NAME] == null
+        cookies[ServeBrowseCookie.HOST_NAME] == null &&
+        cookies[ServeAgentGrantCookie.NAME] == null &&
+        cookies[ServeAgentGrantCookie.HOST_NAME] == null
     ) {
       return false
     }

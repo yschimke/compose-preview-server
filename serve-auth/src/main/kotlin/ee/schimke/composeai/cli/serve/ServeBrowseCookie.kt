@@ -32,6 +32,16 @@ object ServeBrowseCookie {
   const val NAME: String = "cp_browse"
 
   /**
+   * [NAME] over HTTPS: a browser refuses a `__Host-` cookie that names a `Domain`, so a sibling
+   * host under the same parent domain (sim.coo.ee, beside preview.coo.ee) cannot plant one here.
+   * Over HTTPS only this name is written or read.
+   */
+  const val HOST_NAME: String = "__Host-$NAME"
+
+  /** The cookie's name for a request that is [secure] or not. */
+  fun name(secure: Boolean): String = if (secure) HOST_NAME else NAME
+
+  /**
    * Thirty days: the token it stands for does not expire, and re-opening a token link renews it.
    */
   private const val MAX_AGE_SECONDS: Int = 30 * 24 * 60 * 60
@@ -54,9 +64,9 @@ object ServeBrowseCookie {
    * WebSocket upgrade must also come from a page this server served: the cookie is sent by the
    * browser on its own, so it counts only where the request's origin says the page asked for it.
    */
-  fun presents(call: ApplicationCall, serverToken: String): Boolean {
+  fun presents(call: ApplicationCall, serverToken: String, secure: Boolean = false): Boolean {
     if (serverToken.isBlank()) return false
-    val presented = call.request.cookies.rawCookies[NAME] ?: return false
+    val presented = call.request.cookies.rawCookies[name(secure)] ?: return false
     if (!ServeUrls.tokensMatch(value(serverToken), presented)) return false
     return !ServeSameOriginRequests.isStateChangingOrUpgrade(call) ||
       ServeSameOriginRequests.isSameOrigin(call, emptySet())
@@ -64,7 +74,7 @@ object ServeBrowseCookie {
 
   fun cookie(serverToken: String, secure: Boolean): Cookie =
     Cookie(
-      name = NAME,
+      name = name(secure),
       value = value(serverToken),
       path = "/",
       maxAge = MAX_AGE_SECONDS,
@@ -76,6 +86,24 @@ object ServeBrowseCookie {
       // arrive without the cookie it just set.
       extensions = mapOf("SameSite" to "Lax"),
     )
+
+  /**
+   * Over HTTPS, the cookie [NAME] set before [HOST_NAME] existed, expired: it is no longer read.
+   * Null when [secure] is false, where [NAME] is the cookie.
+   */
+  fun legacyCleared(secure: Boolean): Cookie? =
+    if (!secure) null
+    else
+      Cookie(
+        name = NAME,
+        value = "",
+        path = "/",
+        maxAge = 0,
+        secure = true,
+        httpOnly = true,
+        encoding = CookieEncoding.RAW,
+        extensions = mapOf("SameSite" to "Lax"),
+      )
 
   /**
    * Where to send a browser that opened a page with [serverToken] in its query — the same path and
