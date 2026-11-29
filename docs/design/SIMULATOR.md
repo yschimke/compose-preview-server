@@ -17,6 +17,22 @@ process, volume or secret with it, depends only on `:serve-auth` and `simulator-
 `SIM_ALLOW_UNSANDBOXED=1` is the only way round it). Its settings are `SIM_*`
 (`SimulatorServiceConfig`); where it is deployed is [SIMULATOR_BUILD_PUBLISHING.md](SIMULATOR_BUILD_PUBLISHING.md#where-it-runs-one-box-a-guest-vm-on-it).
 
+It runs as **two processes**, so that what runs app code holds no secret:
+
+- **`sim-web`** (`simulator-service`, with `SIM_RUNNER_SOCKET` set): the pages, the REST API and
+  sockets, the session pool, sign-in and the admin token. It never starts a simulator, a converter
+  or a jail, and never reads an APK beyond sending its bytes.
+- **`sim-run`** (`simulator-service runner`): the launcher and its jail, the converted-APK cache,
+  and a store of the APKs `sim-web` sent it, each kept only once its SHA-256 matches the hash it
+  was sent as. It refuses to start if given `SIM_ADMIN_TOKEN` or a GitHub secret. It runs as
+  another user, and answers on one Unix socket readable only by its user and group
+  (`RemoteSimulatorRuntime` ↔ `SimulatorRunner`, length-prefixed JSON frames capped at 16 MB).
+  Every session belongs to the connection that started it and ends with it.
+
+A jail escape, or a hostile app that takes `sim-run` down, lands in a process with none of the
+secrets, which restarts; `sim-web` sees its sessions end. Without `SIM_RUNNER_SOCKET`, one process
+does both, for development.
+
 Implementation, in `simulator-service/`: `SimulatorApps.kt` (registry), `SimulatorControlPolicy.kt`
 (what a client may send), `SimulatorRuntime.kt` (the launcher and its jail), `SimulatorSessions.kt`
 (the pool: lifecycle, capacity, idle tiers, embed tokens), `ServeSimulatorRoutes.kt` (HTTP +

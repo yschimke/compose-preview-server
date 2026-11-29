@@ -832,9 +832,10 @@ class SimulatorSessions(
   }
 
   private fun measure(session: Session, now: Long) {
-    val pids = session.process?.pids().orEmpty()
-    if (pids.isEmpty()) return
-    val sample = runCatching { meter(pids) }.getOrNull() ?: return
+    val process = session.process ?: return
+    val pids = process.pids()
+    val sample =
+      runCatching { if (pids.isNotEmpty()) meter(pids) else process.sample() }.getOrNull() ?: return
     session.rssMb = sample.rssMb
     session.cpuSample?.let { (at, cpu) ->
       if (now > at)

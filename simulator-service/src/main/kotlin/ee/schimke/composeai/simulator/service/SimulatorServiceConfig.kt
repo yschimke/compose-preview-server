@@ -14,6 +14,11 @@ import java.io.File
  * `SIM_SANDBOX=none` and `SIM_ALLOW_UNSANDBOXED=1`, for a host whose every app its operator built.
  */
 data class SimulatorServiceConfig(
+  /**
+   * `sim-run`'s socket: for the web service, run simulators there instead of in this process; for
+   * `simulator-service runner`, where to listen.
+   */
+  val runnerSocket: File?,
   val host: String,
   val port: Int,
   /** The registry (`apps/`), the simulators' state (`state/`) and the embed key. */
@@ -47,12 +52,21 @@ data class SimulatorServiceConfig(
   companion object {
     const val MIN_ADMIN_TOKEN_CHARS = 32
 
+    /** What `sim-run` must never be given: every secret the web service holds. */
+    val RUNNER_FORBIDDEN: List<String> =
+      listOf("SIM_ADMIN_TOKEN", "SIM_GITHUB_CLIENT_SECRET", "SIM_GITHUB_COOKIE_SECRET")
+
     /** Reads the configuration; throws [IllegalArgumentException] naming what is wrong. */
     fun fromEnv(
       env: Map<String, String> = System.getenv(),
       defaultStateDir: () -> File = {
         ee.schimke.composeai.io.composeAiCacheDir("simulator-service")
       },
+      /**
+       * Read for `simulator-service runner` (`sim-run`): no admin token or sign-in, and any secret
+       * set is refused, since this is the process that runs app code.
+       */
+      runner: Boolean = false,
     ): SimulatorServiceConfig {
       fun value(name: String): String? = env[name]?.trim()?.takeIf { it.isNotEmpty() }
       fun secret(name: String): String? = ServeSecretEnv.read(name, env)
@@ -63,11 +77,23 @@ data class SimulatorServiceConfig(
           n
         }
 
-      val adminToken =
-        requireNotNull(secret("SIM_ADMIN_TOKEN")) {
-          "SIM_ADMIN_TOKEN (or SIM_ADMIN_TOKEN_FILE) is required: the operator's token"
+      val runnerSocket = value("SIM_RUNNER_SOCKET")?.let(::File)
+      if (runner) {
+        requireNotNull(runnerSocket) { "simulator-service runner needs SIM_RUNNER_SOCKET" }
+        val secrets = RUNNER_FORBIDDEN.filter {
+          env.containsKey(it) || env.containsKey(it + "_FILE")
         }
-      require(adminToken.length >= MIN_ADMIN_TOKEN_CHARS) {
+        require(secrets.isEmpty()) {
+          "the runner runs app code and holds no secret; unset ${secrets.joinToString(", ")}"
+        }
+      }
+      val adminToken =
+        if (runner) ""
+        else
+          requireNotNull(secret("SIM_ADMIN_TOKEN")) {
+            "SIM_ADMIN_TOKEN (or SIM_ADMIN_TOKEN_FILE) is required: the operator's token"
+          }
+      require(runner || adminToken.length >= MIN_ADMIN_TOKEN_CHARS) {
         "SIM_ADMIN_TOKEN must be at least $MIN_ADMIN_TOKEN_CHARS characters"
       }
       val sandbox = value("SIM_SANDBOX") ?: "bwrap"
@@ -96,7 +122,7 @@ data class SimulatorServiceConfig(
       } else {
         require(allowHosts.isEmpty()) { "SIM_ALLOW_HOSTS is for SIM_NETWORK=proxy" }
       }
-      val clientId = value("SIM_GITHUB_CLIENT_ID")
+      val clientId = value("SIM_GITHUB_CLIENT_ID")?.takeUnless { runner }
       val github = clientId?.let {
         ServeGithubAuthConfig(
           clientId = it,
@@ -122,6 +148,7 @@ data class SimulatorServiceConfig(
         )
       }
       return SimulatorServiceConfig(
+        runnerSocket = runnerSocket,
         host = value("SIM_HOST") ?: "0.0.0.0",
         port = int("SIM_PORT", 1..65535) ?: 8080,
         stateDir = value("SIM_STATE_DIR")?.let(::File) ?: defaultStateDir(),

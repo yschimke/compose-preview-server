@@ -47,6 +47,30 @@ fun main(args: Array<String>) {
     println(name)
     return
   }
+  // sim-run: the half that runs app code, with no secret, serving sim-web on SIM_RUNNER_SOCKET.
+  if (args.firstOrNull() == "runner") {
+    val config =
+      try {
+        SimulatorServiceConfig.fromEnv(runner = true)
+      } catch (e: IllegalArgumentException) {
+        System.err.println("simulator-service runner: ${e.message}")
+        exitProcess(2)
+      }
+    val runner =
+      try {
+        SimulatorRunner(
+            SimulatorService.localRuntime(config),
+            apkStore = config.stateDir.resolve("runner-apks"),
+          )
+          .serve(requireNotNull(config.runnerSocket))
+      } catch (e: IllegalStateException) {
+        System.err.println("simulator-service runner: ${e.message}")
+        exitProcess(1)
+      }
+    Runtime.getRuntime().addShutdownHook(Thread { runner.close() })
+    Thread.currentThread().join()
+    return
+  }
   val config =
     try {
       SimulatorServiceConfig.fromEnv()
@@ -121,11 +145,14 @@ private constructor(
      * Builds the service from [config]. Throws [IllegalStateException] when the sandbox it was told
      * to use cannot run here: the service does not start unjailed by accident.
      */
-    fun start(
+    /**
+     * The launcher this process runs simulators with, in the jail it was told to use. Throws
+     * [IllegalStateException] when that jail cannot run here: nothing starts unjailed by accident.
+     */
+    fun localRuntime(
       config: SimulatorServiceConfig,
       onLog: (String) -> Unit = System.err::println,
-    ): SimulatorService {
-      val apps = config.stateDir.resolve("apps")
+    ): LauncherSimulatorRuntime {
       val state = config.stateDir.resolve("state")
       val sandbox =
         if (!config.sandboxed) null
@@ -142,15 +169,27 @@ private constructor(
           "the sandbox cannot run here ($it); refusing to run apps without it",
         )
       }
-      val runtime =
-        LauncherSimulatorRuntime(
-          home = { config.simulatorHome ?: LauncherSimulatorRuntime.locateHome() },
-          stateDir = state,
-          appsDir = apps,
-          sandbox = sandbox,
-          robolectricDepsDir = config.robolectricDepsDir,
-          maxHeap = config.maxHeap,
-        )
+      if (sandbox == null) {
+        onLog("simulator-service: WARNING: apps run UNSANDBOXED (SIM_SANDBOX=none)")
+      }
+      return LauncherSimulatorRuntime(
+        home = { config.simulatorHome ?: LauncherSimulatorRuntime.locateHome() },
+        stateDir = state,
+        appsDir = config.stateDir.resolve("runner-apks"),
+        sandbox = sandbox,
+        robolectricDepsDir = config.robolectricDepsDir,
+        maxHeap = config.maxHeap,
+      )
+    }
+
+    fun start(
+      config: SimulatorServiceConfig,
+      onLog: (String) -> Unit = System.err::println,
+    ): SimulatorService {
+      val apps = config.stateDir.resolve("apps")
+      // With a runner, simulators run in sim-run, as another user: this process never starts one.
+      val runtime: SimulatorRuntime =
+        config.runnerSocket?.let { RemoteSimulatorRuntime(it, onLog) } ?: localRuntime(config)
       val registry = SimulatorAppRegistry(apps)
       val sessions =
         SimulatorSessions(
@@ -169,9 +208,6 @@ private constructor(
             is SimulatorRuntime.Availability.Unavailable -> "runtime unavailable: ${a.reason}"
           },
       )
-      if (sandbox == null) {
-        onLog("simulator-service: WARNING: apps run UNSANDBOXED (SIM_SANDBOX=none)")
-      }
       val simulator =
         ServeSimulator(
           registry = registry,
