@@ -58,6 +58,9 @@ This repository keeps only the boundary, contract, and server-side integration d
   scoped acceptance.
 - [design/MULTIPLAYER_WORKFLOW.md](design/MULTIPLAYER_WORKFLOW.md) — **proposal**: what a
   multiplayer design/engineering/product workflow would look like over what exists today.
+- [design/SIMULATOR_BUILD_PUBLISHING.md](design/SIMULATOR_BUILD_PUBLISHING.md) — **proposal**:
+  publishing PR and local app builds to a separate, jailed `sim.coo.ee`; maintainer-only
+  publishing, repo-permission-gated viewing, and expiry an hour after the PR closes.
 
 ## Repository boundary
 
