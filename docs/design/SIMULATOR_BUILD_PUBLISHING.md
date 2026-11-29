@@ -44,12 +44,12 @@ document assumes it.
 
 Three consequences shape everything below:
 
-- **The host holds no secret that matters.** preview.coo.ee runs on one VPS with the watch-face
-  signing key, the GitHub OAuth client secret and cookie secret, the deploy key, and the admin
-  tokens of every other service. The jail is the only control left after a build escapes, so builds
-  **must not run on that host**. `sim.coo.ee` is a separate VM. It has its own GitHub App, its own
-  cookie secret and its own admin token, and it shares no Docker network, volume or credential with
-  preview.coo.ee.
+- **What runs builds holds no secret that matters.** preview.coo.ee runs on one VPS with the
+  watch-face signing key, the GitHub OAuth client secret and cookie secret, the deploy key, and the
+  admin tokens of every other service. There is only that one box, so builds run in **a guest VM on
+  it** ([Where it runs](#where-it-runs-one-box-a-guest-vm-on-it)), with a kernel of its own, its own
+  GitHub App, cookie secret and admin token, and no Docker network, volume or credential shared
+  with preview.coo.ee.
 - **Every simulator JVM runs in a jail, with no exceptions.** See
   [The jail](#the-jail-the-bubblewrap-sandbox-moved-into-the-launcher).
 - **A publish credential is a code-execution credential.** It is scoped, short-lived and attributed
@@ -433,6 +433,36 @@ Ask again: comment `/sim publish` (maintainers only)
 
 Uploads are refused, without reading the body, when the project is at `maxLiveBuilds`, when the
 declared length is over `maxBuildBytes`, or when the host's free disk is under a floor.
+
+## Where it runs: one box, a guest VM on it
+
+There is one server, and it exposes `/dev/kvm`. So the simulator runs in **a small local VM on that
+box** (cloud-hypervisor or QEMU; about 10–12 GB and 3–4 vCPUs), not in a container beside the other
+services. That gives a jail escape a second, separate kernel to get through, which is the isolation
+a separate VPS would have given, on the same machine. Inside the guest, `simulator-service` runs
+every JVM in bubblewrap as above.
+
+What else follows from sharing the box, from the two security audits of this design (2026-11-29):
+
+- **Networking:** the host's Caddy reaches the guest over one point-to-point `tap` link. Host
+  nftables drop everything from the guest to the host's ports, the Docker bridges, the private,
+  link-local and metadata ranges, and allow it only public `443`/`80` (and DNS).
+- **Disk:** the guest's disk is a fixed-size image, so a build that fills it, with bytes or inodes,
+  fills only that.
+- **Memory:** the guest's memory is fixed at boot, and `preview` gets an explicit memory limit, so
+  the host's committed memory never exceeds what it has.
+- **Nothing shared:** no Docker socket, no shared volume, no `deploy/sync` deploy key and no line in
+  preview's `checks.txt` inside the guest. It is updated by a pinned image, not by `rollout`.
+- **A domain of its own:** a separate registrable domain on the same Caddy is still recommended
+  over `sim.coo.ee`. Every `*.coo.ee` host is same-site with every other, and the guest boundary
+  does nothing for browsers. Undecided; the service's host name is configuration.
+- **Tighter policy while co-hosted:** own repositories only, no fork PRs, network offline, no
+  `link` visibility, and the environment approval click kept.
+
+The publishing and lane design below still needs the audits' corrections before it is built (a
+`resolve → build → publish` pipeline with no cache writes from the build, the SHA fixed by the
+maintainer's request, `job_workflow_sha` and `iss`/`alg` checks, no `android-simulator` binary in
+the token-holding job, and a typed user code for `sim-publish` grants).
 
 ## Where each piece lives
 
