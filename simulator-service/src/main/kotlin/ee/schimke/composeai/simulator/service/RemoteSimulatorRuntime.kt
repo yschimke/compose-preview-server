@@ -41,8 +41,10 @@ import kotlinx.serialization.json.put
 class RemoteSimulatorRuntime(
   private val socket: File,
   private val onLog: (String) -> Unit = System.err::println,
-  /** How long a request that is not a command may take. */
+  /** How long a request that is not a command or a start may take. */
   private val requestTimeoutMillis: Long = 60_000,
+  /** How long a start may take: a first conversion of a large app is minutes; the pool's own. */
+  private val startTimeoutMillis: Long = TimeUnit.MINUTES.toMillis(10),
 ) : SimulatorRuntime, Closeable {
 
   private val lock = Any()
@@ -91,19 +93,44 @@ class RemoteSimulatorRuntime(
           put("network", launch.network)
           put("launcher", launch.launcher)
         },
+        startTimeoutMillis,
+        current,
       )
     } catch (e: Exception) {
       current.sessions.remove(launch.sessionId)
+      // A start that failed or timed out here may still finish there: cancel it, so the runner
+      // ends whatever it starts.
+      if (current.open) {
+        runCatching {
+          current.request(
+            buildJsonObject {
+              put("op", "close")
+              put("session", launch.sessionId)
+            },
+            requestTimeoutMillis,
+          )
+        }
+      }
       throw e
     }
     return process
   }
 
-  /** The runner has [apk] by its SHA-256, sent now in chunks if it had not. */
+  private val uploadLocks = ConcurrentHashMap<String, Any>()
+
+  /**
+   * The runner has [apk] by its SHA-256, sent now in chunks if it had not. One check-and-upload at
+   * a time per SHA-256: two sessions booting the same new APK would otherwise both send it.
+   */
   private fun ensureApk(apk: File): String {
     val sha =
       apk.nameWithoutExtension.lowercase().takeIf { SHA256.matches(it) }
         ?: SimulatorRunner.sha256(apk)
+    synchronized(uploadLocks.computeIfAbsent(sha) { Any() }) { upload(apk, sha) }
+    return sha
+  }
+
+  private fun upload(apk: File, sha: String) {
     val has =
       request(
         buildJsonObject {
@@ -111,7 +138,7 @@ class RemoteSimulatorRuntime(
           put("sha", sha)
         },
       )
-    if (has?.jsonPrimitive?.contentOrNull == "true") return sha
+    if (has?.jsonPrimitive?.contentOrNull == "true") return
     var offset = 0L
     apk.inputStream().use { input ->
       val buffer = ByteArray(RunnerWire.APK_CHUNK)
@@ -135,7 +162,6 @@ class RemoteSimulatorRuntime(
         put("sha", sha)
       },
     )
-    return sha
   }
 
   private fun request(

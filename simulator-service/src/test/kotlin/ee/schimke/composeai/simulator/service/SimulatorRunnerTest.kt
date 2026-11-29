@@ -219,4 +219,76 @@ class SimulatorRunnerTest {
         .closing()
     assertTrue(web.simulator.sessions.runtime is RemoteSimulatorRuntime)
   }
+
+  /** [fake], whose starts wait for [release]: a cold conversion, as long as a test needs. */
+  private inner class SlowStarts : SimulatorRuntime by fake {
+    val release = java.util.concurrent.CountDownLatch(1)
+    val entered = java.util.concurrent.CountDownLatch(1)
+
+    override fun start(
+      launch: SimulatorLaunch,
+      onEvent: (SimulatorDevice, JsonObject) -> Unit,
+    ): SimulatorProcess {
+      entered.countDown()
+      release.await(30, TimeUnit.SECONDS)
+      return fake.start(launch, onEvent)
+    }
+  }
+
+  @Test
+  fun `a start that finishes after its connection closed is ended, not left running`() {
+    val slow = SlowStarts()
+    SimulatorRunner(slow, apkStore = dir.resolve("store").toFile(), onLog = {})
+      .serve(socket)
+      .closing()
+    val web = RemoteSimulatorRuntime(socket, onLog = {})
+    val starting = Thread { runCatching { web.start(launch(apk())) { _, _ -> } } }.apply { start() }
+    assertTrue(slow.entered.await(10, TimeUnit.SECONDS))
+    web.close()
+    slow.release.countDown()
+    starting.join(10_000)
+    val deadline = System.currentTimeMillis() + 10_000
+    while (fake.processes.isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(20)
+    while (!fake.processes.single().closed && System.currentTimeMillis() < deadline) Thread.sleep(
+      20,
+    )
+    assertTrue(fake.processes.single().closed, "a late start ends with its connection")
+  }
+
+  @Test
+  fun `a start that times out on the web side is cancelled in the runner`() {
+    val slow = SlowStarts()
+    SimulatorRunner(slow, apkStore = dir.resolve("store").toFile(), onLog = {})
+      .serve(socket)
+      .closing()
+    val web = RemoteSimulatorRuntime(socket, onLog = {}, startTimeoutMillis = 300).closing()
+    assertFailsWith<SimulatorCommandException> { web.start(launch(apk())) { _, _ -> } }
+    slow.release.countDown()
+    val deadline = System.currentTimeMillis() + 10_000
+    while (fake.processes.isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(20)
+    while (!fake.processes.single().closed && System.currentTimeMillis() < deadline) Thread.sleep(
+      20,
+    )
+    assertTrue(fake.processes.single().closed, "what the timed-out start started is ended")
+  }
+
+  @Test
+  fun `two sessions starting the same new APK at once both start`() {
+    runner()
+    val web = RemoteSimulatorRuntime(socket, onLog = {}).closing()
+    // Larger than a chunk, so both would be mid-upload together.
+    val big =
+      dir.resolve("big.apk").toFile().apply {
+        writeBytes(SimulatorFixtures.phoneApk() + ByteArray(3 * RunnerWire.APK_CHUNK))
+      }
+    val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+    val threads =
+      listOf("a", "b").map { id ->
+        Thread { runCatching { web.start(launch(big, id)) { _, _ -> } }.onFailure { errors += it } }
+      }
+    threads.forEach { it.start() }
+    threads.forEach { it.join(30_000) }
+    assertEquals(emptyList(), errors.map { it.message })
+    assertEquals(2, fake.launches.size)
+  }
 }

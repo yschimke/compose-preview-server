@@ -135,6 +135,11 @@ class SimulatorRunner(
     private val sessions = ConcurrentHashMap<String, SimulatorProcess>()
     private val reportedExit = ConcurrentHashMap.newKeySet<String>()
     private val uploads = ConcurrentHashMap<String, Upload>()
+    /** Sessions `sim-web` closed while they were still starting: ended as soon as they start. */
+    private val cancelled = ConcurrentHashMap.newKeySet<String>()
+    /** Guards [closed] and [sessions] together, so no start registers on a closed connection. */
+    private val lock = Any()
+    private var closed = false
 
     fun run() {
       try {
@@ -243,7 +248,21 @@ class SimulatorRunner(
                 },
               )
             }
-          sessions[sessionId] = process
+          // A start can take minutes (a first conversion); the connection may have closed, or the
+          // session been cancelled, meanwhile. Either way the new simulator ends here, untracked by
+          // nothing.
+          val kept =
+            synchronized(lock) {
+              if (closed || cancelled.remove(sessionId)) false
+              else {
+                sessions[sessionId] = process
+                true
+              }
+            }
+          if (!kept) {
+            runCatching { process.close() }
+            throw IllegalArgumentException("session $sessionId was closed while it started")
+          }
           null
         }
         "command" -> {
@@ -267,7 +286,17 @@ class SimulatorRunner(
         "resume" -> session().resume().let { null }
         "close" -> {
           val id = string("session")
-          sessions.remove(id)?.close()
+          require(SESSION_ID.matches(id)) { "a session id is 1-64 of [A-Za-z0-9_-]" }
+          val process =
+            synchronized(lock) {
+              sessions.remove(id)
+                ?: run {
+                  // Still starting (or never started): end it when it does.
+                  if (cancelled.size < MAX_CANCELLED) cancelled += id
+                  null
+                }
+            }
+          process?.close()
           reportedExit.remove(id)
           null
         }
@@ -294,9 +323,14 @@ class SimulatorRunner(
 
     override fun close() {
       if (!connections.remove(this)) return
-      // Nothing outlives the sim-web that started it.
-      sessions.values.forEach { runCatching { it.close() } }
-      sessions.clear()
+      // Nothing outlives the sim-web that started it, including a start still in progress, which
+      // sees [closed] when it finishes.
+      val running =
+        synchronized(lock) {
+          closed = true
+          sessions.values.toList().also { sessions.clear() }
+        }
+      running.forEach { runCatching { it.close() } }
       uploads.values.forEach { it.abandon() }
       runCatching { channel.close() }
     }
@@ -345,6 +379,7 @@ class SimulatorRunner(
     const val MAX_CONNECTIONS: Int = 4
     const val MAX_APK_BYTES: Long = 512L * 1024 * 1024
     const val MAX_COMMAND_MILLIS: Long = 120_000
+    private const val MAX_CANCELLED = 1_024
     private val SESSION_ID = Regex("[A-Za-z0-9_-]{1,64}")
     private val SHA256 = Regex("[0-9a-f]{64}")
 
