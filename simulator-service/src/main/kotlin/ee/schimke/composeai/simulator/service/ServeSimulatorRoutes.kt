@@ -1,4 +1,4 @@
-package ee.schimke.composeai.cli.serve
+package ee.schimke.composeai.simulator.service
 
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -100,6 +100,12 @@ class ServeSimulator(
 
 internal const val SIMULATOR_API = "/api/simulator/v1"
 internal const val SIMULATOR_SECRET_HEADER = "X-Simulator-Session-Secret"
+
+/** The operator's token, on every `/admin/simulator/…` route. */
+internal const val SIMULATOR_ADMIN_HEADER = "X-Simulator-Admin-Token"
+
+/** The 503 code a start answers with while the simulator is switched off. */
+internal const val SIMULATOR_DISABLED = "simulator_disabled"
 
 @Serializable
 internal data class SimulatorStartRequestV1(
@@ -410,7 +416,7 @@ internal fun Route.installSimulatorRoutes(
         SimulatorServiceStatusV1(
           enabled = enabled,
           available = availability == SimulatorRuntime.Availability.Ready,
-          code = if (!enabled) ServeFeatureFlags.SIMULATOR_DISABLED else unavailable?.code,
+          code = if (!enabled) SIMULATOR_DISABLED else unavailable?.code,
           reason = if (!enabled) "this server does not run the simulator" else unavailable?.reason,
           maxSessions = sessions.maxSessions,
           activeSessions = sessions.all().count { it.stage.holdsMemory },
@@ -443,7 +449,7 @@ internal fun Route.installSimulatorRoutes(
     if (!enabled) {
       return@post call.problem(
         HttpStatusCode.ServiceUnavailable,
-        ServeFeatureFlags.SIMULATOR_DISABLED,
+        SIMULATOR_DISABLED,
         "this server does not run the simulator",
       )
     }
@@ -691,7 +697,7 @@ internal fun Route.installSimulatorRoutes(
     call.response.headers.append("Referrer-Policy", "no-referrer")
     // Set here so the server-wide policy (frame-ancestors 'self') is not applied: only the app's
     // listed origins may frame it. The edge proxy's X-Frame-Options skips this path.
-    call.response.headers.append(ServePagePolicy.HEADER, embedPolicy(policy.origins))
+    call.response.headers.append("Content-Security-Policy", embedPolicy(policy.origins))
     call.respondText(
       page(
         app.config.label ?: appId,
@@ -706,19 +712,6 @@ internal fun Route.installSimulatorRoutes(
       ContentType.Text.Html,
     )
   }
-}
-
-/**
- * The signed-in account a UI-builder authorization names, or null. Authorized is not signed in: on
- * a `--public` box a signed-out visitor is authorized to read as
- * [ServeUiBuilderVisibility.ANONYMOUS_ACTOR_ID], and the reserved "everyone" actors stand for
- * nobody in particular. Neither may start an app whose access is `signed-in`; a visitor runs apps
- * only through an embed and its limits.
- */
-internal fun simulatorSignedInActor(decision: UiBuilderAuthorizationDecision?): String? {
-  val authorized = decision as? UiBuilderAuthorizationDecision.Authorized ?: return null
-  if (ServeUiBuilderVisibility.isReservedActor(authorized.actorId)) return null
-  return authorized.actor.actorId.takeUnless { ServeUiBuilderVisibility.isReservedActor(it) }
 }
 
 /** The embed page's whole CSP: this origin's script and socket, framed only by [origins]. */

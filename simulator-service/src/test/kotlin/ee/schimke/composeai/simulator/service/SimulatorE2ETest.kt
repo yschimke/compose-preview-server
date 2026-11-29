@@ -1,4 +1,4 @@
-package ee.schimke.composeai.cli.serve
+package ee.schimke.composeai.simulator.service
 
 import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
@@ -241,7 +241,7 @@ class SimulatorE2ETest {
         routing {
           installSimulatorRoutes(
             sim,
-            isOperator = { it.request.headers[ServeHttpServer.ADMIN_TOKEN_HEADER] == token },
+            isOperator = { it.request.headers[SIMULATOR_ADMIN_HEADER] == token },
             signedInActor = { null },
           )
         }

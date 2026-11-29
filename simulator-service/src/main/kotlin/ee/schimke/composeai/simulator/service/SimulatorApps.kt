@@ -1,4 +1,4 @@
-package ee.schimke.composeai.cli.serve
+package ee.schimke.composeai.simulator.service
 
 import java.io.File
 import java.nio.file.AtomicMoveNotSupportedException
@@ -409,11 +409,11 @@ class SimulatorAppRegistry(
           }
         if (!hasDex) return null
         val bytes = zip.getInputStream(manifest).readBytes()
-        if (!ServeDwfRuntimeAdmin.isBinaryXml(bytes)) return null
-        val pkg = ServeDwfRuntimeAdmin.readBinaryXmlPackageName(bytes)?.takeIf { it.isNotBlank() }
+        if (!ApkManifest.isBinaryXml(bytes)) return null
+        val pkg = ApkManifest.readBinaryXmlPackageName(bytes)?.takeIf { it.isNotBlank() }
         ApkInfo(
           packageName = pkg ?: return null,
-          watch = ServeDwfRuntimeAdmin.binaryXmlContainsString(bytes, WATCH_FEATURE),
+          watch = ApkManifest.binaryXmlContainsString(bytes, WATCH_FEATURE),
         )
       }
     }

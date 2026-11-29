@@ -60,7 +60,6 @@ class ServeSitesReservedRoutesTest {
       "ServeSiteIcon.SCREENSHOT_NARROW_PATH" to ServeSiteIcon.SCREENSHOT_NARROW_PATH,
       "ServeSiteIcon.SCREENSHOT_WIDE_PATH" to ServeSiteIcon.SCREENSHOT_WIDE_PATH,
       "PUSH_SERVICE_WORKER_PATH" to PUSH_SERVICE_WORKER_PATH,
-      "SIMULATOR_API" to SIMULATOR_API,
       "ServeShareTarget.ACTION_PATH" to ServeShareTarget.ACTION_PATH,
       "ServeShareTarget.SHARED_PATH" to ServeShareTarget.SHARED_PATH,
       "ServeRcFonts.URL_BASE" to ServeRcFonts.URL_BASE,
@@ -103,7 +102,6 @@ class ServeSitesReservedRoutesTest {
       listOf(
           "server/src/main/kotlin/ee/schimke/composeai/cli/serve/ServeHttpServer.kt",
           "server/src/main/kotlin/ee/schimke/composeai/cli/serve/WatchFacePushRoutes.kt",
-          "server/src/main/kotlin/ee/schimke/composeai/cli/serve/ServeSimulatorRoutes.kt",
         )
         .joinToString("\n") { path ->
           File(repoRoot(), path)

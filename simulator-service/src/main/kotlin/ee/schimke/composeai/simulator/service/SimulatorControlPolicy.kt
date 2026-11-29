@@ -1,4 +1,4 @@
-package ee.schimke.composeai.cli.serve
+package ee.schimke.composeai.simulator.service
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement

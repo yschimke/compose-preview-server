@@ -1,9 +1,10 @@
-package ee.schimke.composeai.cli.serve
+package ee.schimke.composeai.simulator.service
 
 import ee.schimke.composeai.simulator.launch.AppSimulatorDevice
 import ee.schimke.composeai.simulator.launch.AppSimulatorHost
 import ee.schimke.composeai.simulator.launch.AppSimulatorLaunch
 import ee.schimke.composeai.simulator.launch.AppSimulatorLauncher
+import ee.schimke.composeai.simulator.launch.AppSimulatorSandbox
 import ee.schimke.composeai.simulator.launch.AppSimulatorSession
 import java.io.File
 import kotlinx.serialization.json.JsonElement
@@ -97,20 +98,29 @@ interface SimulatorRuntime {
  *
  * It runs from an `android-simulator` distribution ([home]: `simulator.home`, else
  * `ANDROID_SIMULATOR_HOME`, else the image's [DEFAULT_HOME]). Every child JVM — the APK converter
- * and each simulator — gets a **clean environment**, since the server's holds operator secrets and
- * the app can read its own, and when [sandbox] is active runs inside the same jail the playground
- * uses. Under a jail the one writable path is [stateDir], which also holds the converted-APK cache,
- * so a converted APK stays converted across sessions.
+ * and each simulator — gets a **clean environment**, since the service's holds operator secrets and
+ * the app can read its own, and with a [sandbox] runs in `simulator-launch`'s jail
+ * ([AppSimulatorSandbox]): a converter writes only its entry in the converted-APK cache under
+ * [stateDir], so a converted APK stays converted across sessions, and each simulator only its own
+ * directory under the sandbox's work directory.
  */
 class LauncherSimulatorRuntime(
   private val home: () -> File? = ::locateHome,
   private val androidSdk: () -> File? = ::locateAndroidSdk,
   private val javaHome: File = File(System.getProperty("java.home")),
-  /** The simulators' state: their home when jailed, and the converted-APK cache. */
+  /** The simulators' state: the converted-APK cache, and the jails' work directories. */
   private val stateDir: File,
-  /** The registry's root, bound read-only into a jail. */
+  /** The registry's root. */
   private val appsDir: File,
-  private val sandbox: PlaygroundSandbox = PlaygroundSandbox.NONE,
+  /**
+   * The jail every child JVM runs in; null runs them as they are, for a host that trusts its apps.
+   */
+  private val sandbox: AppSimulatorSandbox? = null,
+  /**
+   * Robolectric's provisioned `android-all` directory (an image bakes it in): a jail has no network
+   * to fetch it. Null lets the launcher look where it does by default.
+   */
+  private val robolectricDepsDir: File? = null,
   /** Each simulator JVM's `-Xmx`; null lets the launcher choose (an eighth of the machine). */
   private val maxHeap: String? = null,
   private val onLog: (String) -> Unit = { System.err.println(it) },
@@ -190,45 +200,36 @@ class LauncherSimulatorRuntime(
     return LauncherProcess(session)
   }
 
-  /** How every child JVM starts: [stateDir], a clean environment, and the jail when active. */
+  /**
+   * How every child JVM starts: [stateDir], a clean environment, and the jail when there is one.
+   */
   internal fun host(homeDir: File): AppSimulatorHost {
     val sdk = androidSdk()
     return AppSimulatorHost(
       home = homeDir,
       java = javaHome,
       cacheDir = cacheDir,
+      robolectricDepsDir = robolectricDepsDir,
       processBuilder = { command ->
-        ProcessBuilder(jailPrefix(homeDir, sdk) + command).directory(stateDir).also {
+        ProcessBuilder(command).directory(stateDir).also {
           val env = it.environment()
           env.clear()
           env.putAll(environment(sdk))
         }
       },
+      sandbox = sandbox,
     )
   }
 
-  private fun jailPrefix(homeDir: File, sdk: File?): List<String> {
-    if (!sandbox.isActive) return emptyList()
-    val readOnly =
-      listOfNotNull(
-        homeDir,
-        sdk,
-        appsDir,
-        File(System.getProperty("user.home"), ".m2/repository").takeIf { it.isDirectory },
-        ee.schimke.composeai.io.composeAiCacheDir("robolectric-deps").takeIf { it.isDirectory },
-      )
-    return sandbox.command(
-      PlaygroundSandbox.Paths(workDir = stateDir, readOnly = readOnly, javaHome = javaHome),
-    )
-  }
-
-  /** Everything a simulator's JVM sees of an environment: no tokens, no secrets. */
+  /**
+   * Everything a simulator's JVM sees of an environment: no tokens, no secrets. A jail passes on
+   * only what its policy keeps of it, and sets its own `HOME`, `user.home` and temporary directory.
+   */
   internal fun environment(sdk: File?): Map<String, String> {
-    val userHome = System.getProperty("user.home")
     val env =
       linkedMapOf(
         "PATH" to "${File(javaHome, "bin").absolutePath}:/usr/local/bin:/usr/bin:/bin",
-        "HOME" to if (sandbox.isActive) stateDir.absolutePath else userHome,
+        "HOME" to System.getProperty("user.home"),
         "LANG" to "C.UTF-8",
         "TZ" to (System.getenv("TZ") ?: "UTC"),
         "JAVA_HOME" to javaHome.absolutePath,
@@ -236,14 +237,6 @@ class LauncherSimulatorRuntime(
     sdk?.let {
       env["ANDROID_HOME"] = it.absolutePath
       env["ANDROID_SDK_ROOT"] = it.absolutePath
-    }
-    if (sandbox.isActive) {
-      // A JVM's user.home comes from the passwd entry, not HOME, and a jail leaves only the state
-      // dir writable: point every JVM there, and at the server user's Maven repository, bound
-      // read-only, for the prefetched android-all.
-      env["JAVA_TOOL_OPTIONS"] =
-        "-Duser.home=${stateDir.absolutePath} " +
-          "-Dmaven.repo.local=${File(userHome, ".m2/repository").absolutePath}"
     }
     return env
   }
