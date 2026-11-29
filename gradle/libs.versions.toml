@@ -171,7 +171,7 @@ composeai-tools = "2.104.0"
 # server's simulator sessions start through (`LauncherSimulatorRuntime`). Build against a checkout
 # with `-PlocalBuilds=simulator`. 0.8.0 is the first with `AppSimulatorSandbox`, which
 # `:simulator-service` runs every simulator JVM in.
-android-simulator = "0.8.0"
+android-simulator = "0.9.0"
 # The render daemons, the renderers, the preview annotations and data API, and the data extractors,
 # published from yschimke/compose-preview-daemon since its 3.0.0 (compose-ai-tools#5336). Layer 1a
 # in that repository's `docs/design/REPOSITORY_LAYERS.md`: between the contracts and
