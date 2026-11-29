@@ -3418,6 +3418,7 @@ public class ServeRunner(
         agentGrantStore,
         siteHosts = { sites.hosts },
         isPublic = public,
+        secureRequest = { isSecure(it, trustForwardedHeaders = trustForwardedFor) },
       )
     val playgroundLane =
       openPlaygroundService(docStore, registry, repoAccessGated = githubAuth != null)

@@ -1198,8 +1198,11 @@ class ServeHttpServer(
           val current: ApplicationCall = context
           val target = ServeBrowseCookie.exchangeTarget(current, serverToken) ?: return@intercept
           current.response.cookies.append(
-            ServeBrowseCookie.cookie(serverToken, secure = isSecure(current)),
+            ServeBrowseCookie.cookie(serverToken, secure = current.cookiesSecure()),
           )
+          ServeBrowseCookie.legacyCleared(current.cookiesSecure())?.let {
+            current.response.cookies.append(it)
+          }
           current.response.headers.append(HttpHeaders.CacheControl, "no-store")
           current.response.headers.append(HttpHeaders.Location, target)
           current.respond(HttpStatusCode.Found)
@@ -1221,10 +1224,10 @@ class ServeHttpServer(
           if (humanPresent) {
             if (
               exchange != null ||
-                current.request.cookies.rawCookies[ServeAgentGrantCookie.NAME] != null
+                ServeAgentGrantCookie.presented(current, current.cookiesSecure()) != null
             ) {
               current.response.cookies.append(
-                ServeAgentGrantCookie.clearedCookie(secure = isSecure(current)),
+                ServeAgentGrantCookie.clearedCookie(secure = current.cookiesSecure()),
               )
             }
             if (exchange == null) return@intercept
@@ -1237,15 +1240,24 @@ class ServeHttpServer(
           if (exchange == null) return@intercept
           // A browser already acting as a different live grant isn't switched by a link alone (it
           // could be someone else's); ask on our own page, submitted by same-origin POST.
-          val conflicting = ServeAgentGrantCookie.conflictingGrant(current, store, exchange)
+          val conflicting =
+            ServeAgentGrantCookie.conflictingGrant(
+              current,
+              store,
+              exchange,
+              secure = current.cookiesSecure(),
+            )
           if (conflicting != null) {
             respondAgentGrantSwitchConfirmation(current, conflicting, exchange)
             finish()
             return@intercept
           }
           current.response.cookies.append(
-            ServeAgentGrantCookie.cookie(exchange.credential, secure = isSecure(current)),
+            ServeAgentGrantCookie.cookie(exchange.credential, secure = current.cookiesSecure()),
           )
+          ServeAgentGrantCookie.legacyCleared(current.cookiesSecure())?.let {
+            current.response.cookies.append(it)
+          }
           current.response.headers.append(HttpHeaders.CacheControl, "no-store")
           current.response.headers.append(HttpHeaders.Location, exchange.target)
           current.respond(HttpStatusCode.Found)
@@ -1679,7 +1691,7 @@ class ServeHttpServer(
               return@post
             }
             call.response.cookies.append(
-              ServeAgentGrantCookie.clearedCookie(secure = isSecure(call)),
+              ServeAgentGrantCookie.clearedCookie(secure = call.cookiesSecure()),
             )
             call.response.headers.append(HttpHeaders.CacheControl, "no-store")
             call.respond(HttpStatusCode.NoContent)
@@ -3020,6 +3032,14 @@ class ServeHttpServer(
    * the first proxy value matters. `X-Forwarded-*` is read only with [trustForwardedFor].
    */
   private fun RoutingContext.externalOrigin(): String = call.externalOrigin()
+
+  /**
+   * Whether the browser reached this call over HTTPS, as [externalOrigin] tells it (behind Caddy,
+   * its `X-Forwarded-Proto`): the browse and grant cookies are then `Secure` and `__Host-`, written
+   * and read under that name alone, which a sibling host under the same parent domain cannot set.
+   */
+  private fun ApplicationCall.cookiesSecure(): Boolean =
+    externalOrigin().startsWith("https://", ignoreCase = true)
 
   /** As [externalOrigin], from the call alone (the watch-face push routes are a `Route` file). */
   private fun ApplicationCall.externalOrigin(): String {
@@ -14713,7 +14733,7 @@ class ServeHttpServer(
    * token in links, so [linkToken] answers empty.
    */
   private fun ApplicationCall.browsesByCookie(): Boolean =
-    !isPublic && ServeBrowseCookie.presents(this, serverToken)
+    !isPublic && ServeBrowseCookie.presents(this, serverToken, cookiesSecure())
 
   /** Whether this call already speaks with the operator's standing authority. */
   private fun ApplicationCall.presentsOperatorCredential(): Boolean {
@@ -14732,7 +14752,7 @@ class ServeHttpServer(
     grant: ServeAgentGrantStore.Grant,
   ): Boolean =
     agentGrants?.browserCredentialMatches(
-      request.cookies.rawCookies[ServeAgentGrantCookie.NAME],
+      ServeAgentGrantCookie.presented(this, cookiesSecure()),
       grant,
     ) == true
 
@@ -14875,7 +14895,9 @@ class ServeHttpServer(
       call.respond(HttpStatusCode.Forbidden)
       return
     }
-    call.response.cookies.append(ServeAgentGrantCookie.cookie(credential, secure = isSecure(call)))
+    call.response.cookies.append(
+      ServeAgentGrantCookie.cookie(credential, secure = call.cookiesSecure()),
+    )
     call.response.headers.append(HttpHeaders.Location, target)
     call.respond(HttpStatusCode.SeeOther)
   }
@@ -14904,7 +14926,7 @@ class ServeHttpServer(
     // A signed-in browser identity outranks an ambient grant cookie; an explicit cpat above still
     // wins.
     if (githubAuth?.currentSignedInLogin(call) != null) return null
-    return ServeAgentGrantCookie.grant(call, store, browserHosts)
+    return ServeAgentGrantCookie.grant(call, store, browserHosts, call.cookiesSecure())
   }
 
   /**

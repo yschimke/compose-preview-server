@@ -33,6 +33,11 @@ class ServeMachineAuthorization(
    * session, or a grant, exactly as before.
    */
   private val isPublic: Boolean = false,
+  /**
+   * Whether a call arrived over HTTPS, as the browser saw it: the browser cookies are read under
+   * their `__Host-` names then ([ServeBrowseCookie.HOST_NAME]), as [ServeHttpServer] writes them.
+   */
+  private val secureRequest: (ApplicationCall) -> Boolean = { false },
 ) {
   sealed interface Decision {
     /**
@@ -211,7 +216,7 @@ class ServeMachineAuthorization(
     // person's own signed-in identity.
     if (githubAuth?.currentSignedInLogin(call) != null) return null
     if (!allowBrowserGrantCookie) return null
-    return ServeAgentGrantCookie.grant(call, store, siteHosts())
+    return ServeAgentGrantCookie.grant(call, store, siteHosts(), secureRequest(call))
   }
 
   /**
@@ -237,7 +242,7 @@ class ServeMachineAuthorization(
   private fun hasOperatorToken(call: ApplicationCall): Boolean {
     if (serverToken.isBlank()) return false
     // A browser that exchanged its `?token=` link for the browse cookie holds the same credential.
-    if (ServeBrowseCookie.presents(call, serverToken)) return true
+    if (ServeBrowseCookie.presents(call, serverToken, secureRequest(call))) return true
     return sequenceOf(
         call.request.headers[ServeHttpServer.TOKEN_HEADER],
         call.request.queryParameters["token"],
