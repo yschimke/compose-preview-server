@@ -1,4 +1,4 @@
-package ee.schimke.composeai.cli.serve
+package ee.schimke.composeai.simulator.service
 
 import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
@@ -80,7 +80,7 @@ class ServeSimulatorRoutesTest {
         routing {
           installSimulatorRoutes(
             sim,
-            isOperator = { it.request.headers[ServeHttpServer.ADMIN_TOKEN_HEADER] == TOKEN },
+            isOperator = { it.request.headers[SIMULATOR_ADMIN_HEADER] == TOKEN },
             signedInActor = { signedIn },
             enabled = enabled,
           )
@@ -101,7 +101,7 @@ class ServeSimulatorRoutesTest {
     headers: Map<String, String> = emptyMap(),
   ): Pair<Int, String> {
     val builder = Request.Builder().url(url(path))
-    if (admin) builder.header(ServeHttpServer.ADMIN_TOKEN_HEADER, TOKEN)
+    if (admin) builder.header(SIMULATOR_ADMIN_HEADER, TOKEN)
     headers.forEach { (k, v) -> builder.header(k, v) }
     val requestBody = body?.toRequestBody("application/octet-stream".toMediaType())
     builder.method(
@@ -302,21 +302,6 @@ class ServeSimulatorRoutesTest {
   }
 
   @Test
-  fun `an anonymous visitor on a public box is not signed in`() {
-    assertEquals(
-      null,
-      simulatorSignedInActor(
-        UiBuilderAuthorizationDecision.Authorized(ServeUiBuilderVisibility.ANONYMOUS_ACTOR_ID),
-      ),
-    )
-    assertEquals(null, simulatorSignedInActor(UiBuilderAuthorizationDecision.Missing))
-    assertEquals(
-      "github:someone",
-      simulatorSignedInActor(UiBuilderAuthorizationDecision.Authorized("github:someone")),
-    )
-  }
-
-  @Test
   fun `a full host queues new sessions, and a full queue refuses them`() {
     start(maxSessions = 1, maxQueued = 1)
     registerPair()
@@ -369,7 +354,7 @@ class ServeSimulatorRoutesTest {
     )
     response("/simulator/embed/demo").use {
       assertEquals(200, it.code)
-      val csp = assertNotNull(it.header(ServePagePolicy.HEADER))
+      val csp = assertNotNull(it.header("Content-Security-Policy"))
       assertTrue("frame-ancestors https://docs.example.com" in csp, csp)
       assertTrue(it.body.string().contains("\"parents\":[\"https://docs.example.com\"]"))
     }
@@ -516,7 +501,10 @@ class ServeSimulatorRoutesTest {
       "nothing of the server's environment, which holds operator secrets",
     )
     assertEquals("/jdk/bin:/usr/local/bin:/usr/bin:/bin", env["PATH"])
-    assertTrue("JAVA_TOOL_OPTIONS" !in env, "no jail, so nothing to point at the state dir")
+    assertTrue(
+      "JAVA_TOOL_OPTIONS" !in env,
+      "the jail sets user.home itself, not an option variable",
+    )
     val host = runtime.host(File(root, "android-simulator"))
     assertEquals(File(root, "state/converted"), host.cacheDir)
     assertEquals(File("/jdk"), host.java)
@@ -524,6 +512,30 @@ class ServeSimulatorRoutesTest {
     assertEquals(listOf("/jdk/bin/java", "-version"), builder.command(), "no jail prefix")
     assertEquals(File(root, "state"), builder.directory())
     assertEquals(env, builder.environment().toMap())
+  }
+
+  @Test
+  fun `a sandboxed runtime hands the launcher its jail, which wraps every child JVM itself`() {
+    val root = dir.toFile()
+    val sandbox =
+      ee.schimke.composeai.simulator.launch.AppSimulatorSandbox(
+        ee.schimke.composeai.simulator.launch.sandbox.Bubblewrap(),
+        File(root, "state/jails"),
+      )
+    val runtime =
+      LauncherSimulatorRuntime(
+        home = { File(root, "android-simulator") },
+        androidSdk = { null },
+        javaHome = File("/jdk"),
+        stateDir = File(root, "state"),
+        appsDir = File(root, "apps"),
+        sandbox = sandbox,
+      )
+    val host = runtime.host(File(root, "android-simulator"))
+    assertTrue(host.sandbox === sandbox)
+    // The launcher wraps the command in the jail before this builder sees it: no prefix here.
+    val builder = host.processBuilder(listOf("bwrap", "--", "/jdk/bin/java"))
+    assertEquals(listOf("bwrap", "--", "/jdk/bin/java"), builder.command())
   }
 
   @Test

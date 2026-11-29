@@ -254,6 +254,10 @@ include(":watchface-push")
 
 include(":server")
 
+// `sim.coo.ee`: the Robolectric simulator as a service of its own, split out of `:server`. It runs
+// APKs it did not build, in `simulator-launch`'s sandbox, and shares only `:serve-auth`.
+include(":simulator-service")
+
 // The MCP server (`compose-preview mcp serve`) moved to yschimke/compose-preview-mcp, a layer-3
 // leaf on its own release train (that repository's docs/design/MCP_REPOSITORY.md).
 

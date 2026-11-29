@@ -1,7 +1,7 @@
-package ee.schimke.composeai.cli.serve
+package ee.schimke.composeai.simulator.service
 
-import ee.schimke.composeai.cli.serve.SimulatorControlPolicy.Tier
-import ee.schimke.composeai.cli.serve.SimulatorSessions.Kind
+import ee.schimke.composeai.simulator.service.SimulatorControlPolicy.Tier
+import ee.schimke.composeai.simulator.service.SimulatorSessions.Kind
 import java.io.File
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicLong

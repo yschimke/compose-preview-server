@@ -1,6 +1,6 @@
-package ee.schimke.composeai.cli.serve
+package ee.schimke.composeai.simulator.service
 
-import ee.schimke.composeai.cli.serve.SimulatorAppRegistry.Result
+import ee.schimke.composeai.simulator.service.SimulatorAppRegistry.Result
 import java.io.File
 import java.nio.file.Path
 import kotlin.test.Test

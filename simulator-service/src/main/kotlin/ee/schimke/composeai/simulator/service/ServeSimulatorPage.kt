@@ -1,4 +1,4 @@
-package ee.schimke.composeai.cli.serve
+package ee.schimke.composeai.simulator.service
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -33,7 +33,7 @@ internal fun simulatorViewerBody(
     label?.let { put("label", it) }
     put("modes", JsonArray(modes.map(::JsonPrimitive)))
     put("api", SIMULATOR_API)
-    put("adminHeader", ServeHttpServer.ADMIN_TOKEN_HEADER)
+    put("adminHeader", SIMULATOR_ADMIN_HEADER)
   }
     .toString()
   // Inside <script>: never let a value close the element.

@@ -8,12 +8,19 @@ the simulated Wearable Data Layer. A person drives a session on this server's pa
 (`/simulator/<app>`), an agent drives it over REST, and a third-party site can **embed** it in an
 iframe and script it with `postMessage`.
 
-It is off unless the deployment turns it on (`features.simulator`), because a registered app's code
-runs on this host.
+It is **its own service**, `simulator-service` (`:simulator-service`), not part of the preview
+server: a registered app's code runs on the host that serves it, and the preview server holds the
+watch-face signing key, the OAuth and cookie secrets and every admin token. The service shares no
+process, volume or secret with it, depends only on `:serve-auth` and `simulator-launch`
+(`checkSimulatorServiceBoundary`), and runs every child JVM in `simulator-launch`'s
+`AppSimulatorSandbox`; it refuses to start where the jail cannot run (`SIM_SANDBOX=none` with
+`SIM_ALLOW_UNSANDBOXED=1` is the only way round it). Its settings are `SIM_*`
+(`SimulatorServiceConfig`); where it is deployed is [SIMULATOR_BUILD_PUBLISHING.md](SIMULATOR_BUILD_PUBLISHING.md#where-it-runs-one-box-a-guest-vm-on-it).
 
-Implementation: `SimulatorApps.kt` (registry), `SimulatorControlPolicy.kt` (what a client may send),
-`SimulatorRuntime.kt` (the CLI process), `SimulatorSessions.kt` (the pool: lifecycle, capacity, idle
-tiers, embed tokens), `ServeSimulatorRoutes.kt` (HTTP + socket), `ServeSimulatorPage.kt` (the viewer).
+Implementation, in `simulator-service/`: `SimulatorApps.kt` (registry), `SimulatorControlPolicy.kt`
+(what a client may send), `SimulatorRuntime.kt` (the launcher and its jail), `SimulatorSessions.kt`
+(the pool: lifecycle, capacity, idle tiers, embed tokens), `ServeSimulatorRoutes.kt` (HTTP +
+socket), `ServeSimulatorPage.kt` (the viewer), `SimulatorServiceMain.kt` (the service).
 
 ## How the server reaches the simulator
 

@@ -1,4 +1,4 @@
-package ee.schimke.composeai.cli.serve
+package ee.schimke.composeai.simulator.service
 
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer

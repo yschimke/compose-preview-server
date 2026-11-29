@@ -1,7 +1,7 @@
-package ee.schimke.composeai.cli.serve
+package ee.schimke.composeai.simulator.service
 
-import ee.schimke.composeai.cli.serve.SimulatorControlPolicy.Decision
-import ee.schimke.composeai.cli.serve.SimulatorControlPolicy.Tier
+import ee.schimke.composeai.simulator.service.SimulatorControlPolicy.Decision
+import ee.schimke.composeai.simulator.service.SimulatorControlPolicy.Tier
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
