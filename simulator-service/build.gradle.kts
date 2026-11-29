@@ -1,5 +1,7 @@
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.tasks.bundling.Compression
+import org.gradle.api.tasks.bundling.Tar
 
 // `:simulator-service` — the Robolectric Android simulator as a service of its own (`sim.coo.ee`):
 // operator-registered apps (and, later, published builds) run as phone, watch or paired sessions,
@@ -18,6 +20,17 @@ plugins {
 }
 
 group = "ee.schimke.composeai"
+
+// The release's version (`PLUGIN_VERSION`, set by the release workflow), as `:server` does: the
+// distribution sim.coo.ee's guest image installs is named for it.
+version =
+  providers.environmentVariable("PLUGIN_VERSION").orNull
+    ?: run {
+      val manifest = rootDir.resolve(".release-please-manifest.json").readText()
+      val current = Regex(""""\.":\s*"([^"]+)"""").find(manifest)!!.groupValues[1]
+      val (major, minor, patch) = current.split(".").map { it.toInt() }
+      "$major.$minor.${patch + 1}-SNAPSHOT"
+    }
 
 kotlin { jvmToolchain(libs.versions.java.server.get().toInt()) }
 
@@ -106,3 +119,8 @@ val checkSimulatorServiceBoundary =
   }
 
 tasks.named("check") { dependsOn(checkSimulatorServiceBoundary) }
+
+tasks.named<Tar>("distTar") {
+  compression = Compression.GZIP
+  archiveExtension.set("tar.gz")
+}

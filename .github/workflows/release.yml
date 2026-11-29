@@ -182,6 +182,17 @@ jobs:
           gh release upload "${{ needs.release-please.outputs.publish_tag }}"
           "server/build/distributions/compose-preview-server-${PLUGIN_VERSION}.tar.gz"
           --clobber
+      # simulator-service (sim.coo.ee): sim-web runs it on the host and sim-run in the guest VM,
+      # both from this archive, pinned by version and SHA-256 in yschimke/preview-coo-ee's
+      # deploy/sim. Its SHA-256 is attached beside it.
+      - name: Upload simulator-service distribution
+        run: |
+          set -euo pipefail
+          ./gradlew :simulator-service:distTar
+          archive="simulator-service/build/distributions/simulator-service-${PLUGIN_VERSION}.tar.gz"
+          (cd "$(dirname "$archive")" && sha256sum "$(basename "$archive")" > "$(basename "$archive").sha256")
+          gh release upload "${{ needs.release-please.outputs.publish_tag }}" \
+            "$archive" "$archive.sha256" --clobber
       # A bridge for CLIs released before compose-ai-tools#5929, which still fetch
       # `compose-preview-mcp-<this version>.tar.gz` from the newest release HERE: re-attach
       # yschimke/compose-preview-mcp's newest distribution under that name. The CLI finds the

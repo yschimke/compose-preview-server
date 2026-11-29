@@ -47,9 +47,10 @@ Three consequences shape everything below:
 - **What runs builds holds no secret that matters.** preview.coo.ee runs on one VPS with the
   watch-face signing key, the GitHub OAuth client secret and cookie secret, the deploy key, and the
   admin tokens of every other service. There is only that one box, so builds run in **a guest VM on
-  it** ([Where it runs](#where-it-runs-one-box-a-guest-vm-on-it)), with a kernel of its own, its own
-  GitHub App, cookie secret and admin token, and no Docker network, volume or credential shared
-  with preview.coo.ee.
+  it** ([Where it runs](#where-it-runs-one-box-a-guest-vm-on-it)), with a kernel of its own, no
+  network card and no secret at all. The service that signs people in (`sim-web`, on the host) has
+  its own GitHub App, cookie secret and admin token, and no Docker network, volume or credential
+  shared with preview.coo.ee.
 - **Every simulator JVM runs in a jail, with no exceptions.** See
   [The jail](#the-jail-the-bubblewrap-sandbox-moved-into-the-launcher).
 - **A publish credential is a code-execution credential.** It is scoped, short-lived and attributed
@@ -443,17 +444,29 @@ declared length is over `maxBuildBytes`, or when the host's free disk is under a
 
 ## Where it runs: one box, a guest VM on it
 
-There is one server, and it exposes `/dev/kvm`. So the simulator runs in **a small local VM on that
-box** (cloud-hypervisor or QEMU; about 10–12 GB and 3–4 vCPUs), not in a container beside the other
+There is one server, and it exposes `/dev/kvm`. So the code that runs apps runs in **a small local
+VM on that box** (QEMU with KVM; about 10–12 GB and 3–4 vCPUs), not in a container beside the other
 services. That gives a jail escape a second, separate kernel to get through, which is the isolation
-a separate VPS would have given, on the same machine. Inside the guest, `simulator-service` runs
-every JVM in bubblewrap as above.
+a separate VPS would have given, on the same machine.
+
+`simulator-service` is two processes ([SIMULATOR.md](SIMULATOR.md)), and they are split across that
+boundary. **Decided** (2026-11-29):
+
+- **`sim-run`, in the guest.** It is the only process that runs app code, and every JVM it starts
+  is in bubblewrap as above. The guest holds no secret at all. It has **no network card**
+  (`-nic none`): an app, or an escape from its jail, has no network to reach, so no firewall rule
+  can be got wrong. Its image is built from pinned releases, android-all baked in, and the APKs it
+  runs arrive over the runner protocol.
+- **`sim-web`, on the host.** It is a container in a `sim` Compose project of its own, behind
+  Caddy. It serves the pages and the API, and holds the GitHub App's secrets, the cookie secret and
+  the admin token. It runs no app code and parses no APK beyond its manifest. It shares no network,
+  volume or secret with preview.coo.ee's containers: Caddy reaches it on a network of its own.
+- **The link:** `sim-web` talks to `sim-run`'s Unix socket through vsock, a host-to-guest channel
+  that needs no network. On each side `socat` bridges the socket to vsock. The host's end is a
+  socket that only `sim-web`'s group can open, and the guest's end connects only to `sim-run`.
 
 What else follows from sharing the box, from the two security audits of this design (2026-11-29):
 
-- **Networking:** the host's Caddy reaches the guest over one point-to-point `tap` link. Host
-  nftables drop everything from the guest to the host's ports, the Docker bridges, the private,
-  link-local and metadata ranges, and allow it only public `443`/`80` (and DNS).
 - **Disk:** the guest's disk is a fixed-size image, so a build that fills it, with bytes or inodes,
   fills only that.
 - **Memory:** the guest's memory is fixed at boot, and `preview` gets an explicit memory limit, so
@@ -476,7 +489,7 @@ the token-holding job, and a typed user code for `sim-publish` grants).
 | --- | --- |
 | `yschimke/android-simulator` | `bundle --archive` writes a `.simbuild`. A `publish` verb, with OIDC from `ACTIONS_ID_TOKEN_REQUEST_URL` in Actions and the device-code grant elsewhere, plus a credential store. The sandbox moves into `simulator-launch`, which gains a sandbox option on `AppSimulatorLauncher`. `SandboxProxy` refuses metadata and private ranges. A reusable `sim-publish` workflow, or a composite action pair (`build`, `publish`), that consumers call. |
 | `yschimke/compose-preview-server` | The builds registry, beside `SimulatorApps`. Projects, OIDC verification, the `sim-publish` and `sim-run` grant capabilities, GitHub App permission checks, the webhook, the sweeper, tombstones, `/b/{id}`. `features.builds`, refused without a passing jail probe. This document. |
-| `yschimke/preview-coo-ee` | A new VM and a `deploy/sim/` project on it (its own `.env`, Caddy, seccomp profile, nftables rules). DNS for `sim.coo.ee`, the GitHub App's secrets on that host only, and a `checks.txt` line. |
+| `yschimke/preview-coo-ee` | `deploy/sim/`: the guest image (pinned simulator-service and android-simulator releases, android-all baked in) and the unit that runs it with no network card; the vsock bridge; the `sim` Compose project for `sim-web` (its own `.env` and GitHub App secrets) and its Caddy site file. DNS for `sim.coo.ee`. |
 | `yschimke/skills` | Consumer docs: adding the workflow, registering a project, `publish` from a laptop or an agent. |
 
 ## Order of work
