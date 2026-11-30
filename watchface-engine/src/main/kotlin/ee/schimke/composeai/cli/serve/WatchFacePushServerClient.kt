@@ -29,7 +29,20 @@ class WatchFacePushServerClient(
   private val client: HttpClient =
     HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build(),
   private val requestTimeout: Duration = Duration.ofSeconds(180),
+  /**
+   * Shared bearer token sent on `/v1/` calls (`WATCHFACE_PUSH_SERVER_TOKEN`). The push-server
+   * requires it when its `PUSH_SERVER_TOKEN` is set, because `/v1/pack?signWithEnv=true` returns
+   * APKs signed with the marketplace key. `/readyz` is a health probe and is sent without it.
+   */
+  private val token: String? = configuredToken(),
 ) {
+  private val authorization: String? =
+    token?.trim()?.takeIf { it.isNotEmpty() }?.let { "Bearer $it" }
+
+  private fun HttpRequest.Builder.authorized(): HttpRequest.Builder = apply {
+    authorization?.let { header("Authorization", it) }
+  }
+
   val baseUrl: String = baseUrl.trimEnd('/')
 
   @Serializable
@@ -122,6 +135,7 @@ class WatchFacePushServerClient(
     val uri = URI("$baseUrl/v1/validate?pushMarketplace=${encodeQuery(marketplacePackage)}")
     val request =
       HttpRequest.newBuilder(uri)
+        .authorized()
         .timeout(requestTimeout)
         .header("Content-Type", "application/zip")
         .POST(HttpRequest.BodyPublishers.ofByteArray(zipBundle(files)))
@@ -140,6 +154,7 @@ class WatchFacePushServerClient(
     val uri = URI("$baseUrl/v1/pack?package=${encodeQuery(packageName)}&versionCode=1")
     val request =
       HttpRequest.newBuilder(uri)
+        .authorized()
         .timeout(requestTimeout)
         .header("Content-Type", "application/zip")
         .POST(HttpRequest.BodyPublishers.ofByteArray(zipBundle(files)))
@@ -178,6 +193,7 @@ class WatchFacePushServerClient(
       )
     val request =
       HttpRequest.newBuilder(uri)
+        .authorized()
         .timeout(requestTimeout)
         .header("Content-Type", "application/zip")
         .POST(HttpRequest.BodyPublishers.ofByteArray(zipBundle(files)))
@@ -245,6 +261,7 @@ class WatchFacePushServerClient(
 
   companion object {
     const val ENV_URL: String = "WATCHFACE_PUSH_SERVER_URL"
+    const val ENV_TOKEN: String = "WATCHFACE_PUSH_SERVER_TOKEN"
     const val DEFAULT_READYZ_SUCCESS_TTL_MILLIS: Long = 15_000L
     const val DEFAULT_READYZ_FAILURE_TTL_MILLIS: Long = 3_000L
     val DEFAULT_READYZ_PROBE_TIMEOUT: Duration = Duration.ofSeconds(2)
@@ -253,6 +270,9 @@ class WatchFacePushServerClient(
 
     fun configuredUrl(env: Map<String, String> = System.getenv()): String? =
       env[ENV_URL]?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun configuredToken(env: Map<String, String> = System.getenv()): String? =
+      env[ENV_TOKEN]?.trim()?.takeIf { it.isNotEmpty() }
 
     internal fun zipBundle(files: Map<String, ByteArray>): ByteArray {
       val out = ByteArrayOutputStream()
