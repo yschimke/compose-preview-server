@@ -5992,22 +5992,55 @@ internal data class ComponentSummaryV1(
 
 /** Above this an XML entry is listed by size only, so one large face cannot swamp the reply. */
 private const val MAX_BUNDLE_TEXT_BYTES = 256 * 1024
+private const val MAX_BUNDLE_ENTRIES = 4096
+private const val MAX_BUNDLE_UNCOMPRESSED_BYTES = 256L * 1024 * 1024
+private const val MAX_BUNDLE_RATIO = 200L
+/** Small archives of very compressible XML legitimately exceed the ratio; bombs do not fit here. */
+private const val MIN_BUNDLE_INFLATE_BUDGET = 16L * 1024 * 1024
 
 /** The entries of a zip as `{path, sizeBytes, text?}`, `text` for the XML files. */
-internal fun bundleEntries(zip: ByteArray): JsonArray =
-  JsonArray(
+/**
+ * The entries of a bundle export's archive: each file's path and size, plus the text of its XML
+ * files up to [MAX_BUNDLE_TEXT_BYTES]. The archive is the exporter's, but it carries user-authored
+ * content, so the read is bounded like any untrusted zip: at most [MAX_BUNDLE_ENTRIES] files, at
+ * most [MAX_BUNDLE_UNCOMPRESSED_BYTES] inflated in total and at most [MAX_BUNDLE_RATIO] times the
+ * archive's own size (never under 16 MiB, so a small archive of plain XML is not mistaken for a
+ * bomb). Only an XML file's text is held in memory; other files are counted, not buffered. A breach
+ * throws, and the caller drops the listing rather than the export.
+ */
+internal fun bundleEntries(zip: ByteArray): JsonArray {
+  val budget =
+    (zip.size.toLong() * MAX_BUNDLE_RATIO).coerceIn(
+      MIN_BUNDLE_INFLATE_BUDGET,
+      MAX_BUNDLE_UNCOMPRESSED_BYTES,
+    )
+  var inflated = 0L
+  val buffer = ByteArray(8192)
+  return JsonArray(
     buildList {
       java.util.zip.ZipInputStream(zip.inputStream()).use { input ->
         while (true) {
           val entry = input.nextEntry ?: break
           if (entry.isDirectory) continue
-          val bytes = input.readBytes()
+          check(size < MAX_BUNDLE_ENTRIES) { "bundle has more than $MAX_BUNDLE_ENTRIES entries" }
+          val text =
+            if (entry.name.endsWith(".xml")) input.readNBytes(MAX_BUNDLE_TEXT_BYTES + 1)
+            else ByteArray(0)
+          var entryBytes = text.size.toLong()
+          inflated += text.size
+          while (inflated <= budget) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            entryBytes += read
+            inflated += read
+          }
+          check(inflated <= budget) { "bundle inflates past $budget bytes" }
           add(
             buildJsonObject {
               put("path", entry.name)
-              put("sizeBytes", bytes.size)
-              if (entry.name.endsWith(".xml") && bytes.size <= MAX_BUNDLE_TEXT_BYTES) {
-                put("text", bytes.toString(Charsets.UTF_8))
+              put("sizeBytes", entryBytes)
+              if (text.isNotEmpty() && entryBytes <= MAX_BUNDLE_TEXT_BYTES) {
+                put("text", text.toString(Charsets.UTF_8))
               }
             },
           )
@@ -6015,6 +6048,7 @@ internal fun bundleEntries(zip: ByteArray): JsonArray =
       }
     },
   )
+}
 
 /**
  * The same JSON with every embedded `ServiceSnapshotV1`'s `catalog` removed. A snapshot is

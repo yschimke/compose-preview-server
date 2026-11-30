@@ -43,8 +43,10 @@ import ee.schimke.composeai.uibuilder.protocol.DesignDocumentV1
  * `ui-builder-export` capability check, so the design is one the actor may already export as
  * source. And the source is not the actor's: `ScreenGenerator` emits it from the component record,
  * refusing any callable outside [ScreenExportGate.EXPRESSION_PACKAGES] — a document naming
- * `java.nio.file.Files.readString` is a refusal, not a compile. The playground lane's own sandbox
- * still applies underneath.
+ * `java.nio.file.Files.readString` is a refusal, not a compile. Neither is containment, so on a
+ * public host the compile lane itself serves only inside a jail that passed its preflight
+ * ([ServePlaygroundContainment]); with no working jail this lane is absent, and the builder falls
+ * back to its export renderer. On a token-gated host a configured jail applies when it can launch.
  */
 internal class ServeUiBuilderNativePreview(
   private val executor: ScreenGeneratorComposeExportExecutor,
