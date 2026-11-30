@@ -28,6 +28,10 @@ ARG TOOLS_VERSION
 ARG DAEMON_VERSION
 # Overridable for a fork that publishes its own base, or for a local build against a tag you built.
 ARG RENDER_RUNTIME_IMAGE=ghcr.io/yschimke/compose-preview-render-runtime
+# render-run's host half (yschimke/android-simulator `simulator/render-run`), pinned by version and
+# by the SHA-256 of its release tarball. The render guest runs the same release.
+ARG RENDER_RUN_VERSION=0.12.0
+ARG RENDER_RUN_SHA256=@RENDER_RUN_SHA256@
 
 # ---------------------------------------------------------------------------
 # Stage 0: base — compose-preview-daemon's render runtime.
@@ -152,8 +156,29 @@ RUN set -eu; \
 # ---------------------------------------------------------------------------
 # Stage 2: runtime.
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Stage 1c: render-run, the runner live daemons of a producer trusted only in the render guest
+# (`"runner": "guest"` in the trust store) name as their jailCommand. `render-run exec` ships the
+# daemon JVM's inputs to the guest (a VM with no network and no secret) by SHA-256, runs it there
+# in bubblewrap and relays its stdio. Inert until SERVE_RENDER_RUN_SOCKET names the guest's socket;
+# without one such producers serve baked previews, never a daemon here.
+# ---------------------------------------------------------------------------
+FROM base AS render-run
+ARG RENDER_RUN_VERSION
+ARG RENDER_RUN_SHA256
+RUN set -eu; \
+    curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o /tmp/render-run.tgz \
+      "https://github.com/yschimke/android-simulator/releases/download/v${RENDER_RUN_VERSION}/render-run-${RENDER_RUN_VERSION}.tar.gz"; \
+    echo "${RENDER_RUN_SHA256}  /tmp/render-run.tgz" | sha256sum -c -; \
+    mkdir -p /opt/render-run; \
+    tar -xzf /tmp/render-run.tgz -C /opt/render-run --strip-components=1 \
+      --no-same-owner --no-same-permissions; \
+    rm /tmp/render-run.tgz; \
+    test -x /opt/render-run/bin/render-run
+
 FROM base AS runtime
 ARG SERVER_VERSION
+COPY --from=render-run /opt/render-run /opt/render-run
 COPY --from=server "/opt/compose-preview-server-${SERVER_VERSION}" "/opt/compose-preview-server-${SERVER_VERSION}"
 RUN ln -s "/opt/compose-preview-server-${SERVER_VERSION}" /opt/compose-preview-server
 # The Android daemon + Android SDK and the desktop daemon + renderer come from the base (the render

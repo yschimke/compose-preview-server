@@ -295,6 +295,14 @@ public interface ServeOptions {
   public val extraMavenRepos: List<String>
 
   /**
+   * The render guest's runner (`--render-run-socket`): live daemons of a producer whose trust entry
+   * says `"runner": "guest"` run there, in a VM with no network and no secret. Null: such producers
+   * are served baked, never live, and never from a daemon on this host.
+   */
+  public val renderRunner: RemoteRenderRunner?
+    get() = null
+
+  /**
    * Producer-trust store path ([TrustStore]) uploaded bundles are verified against. Absent ⇒ the
    * empty, fail-closed store (every upload `unverified`).
    */

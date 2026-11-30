@@ -462,6 +462,9 @@ services:
       # Google. Empty inherits the entrypoint's baked default (jitpack, apollo-snapshots, a8c-libs),
       # which is what the published catalogs need; `none` sends only Central + Google.
       SERVE_EXTRA_MAVEN_REPOS: "${SERVE_EXTRA_MAVEN_REPOS:-}"
+      # The render guest's socket; producers trusted only in the guest render live through it, and
+      # are served baked without it.
+      SERVE_RENDER_RUN_SOCKET: "${SERVE_RENDER_RUN_SOCKET:-}"
       PORT: "8080"
     # Persist the RUNTIME download caches across image rolls. A rollout (or Watchtower
     # recreate) replaces the container, discarding its writable layer — so without this the
@@ -576,6 +579,7 @@ services:
       SERVE_CATALOG_CACHE_DIR: "${SERVE_CATALOG_CACHE_DIR:-/catalog-cache}"
       SERVE_CATALOG_CACHE_MAX_BYTES: "${SERVE_CATALOG_CACHE_MAX_BYTES:-}"
       SERVE_EXTRA_MAVEN_REPOS: "${SERVE_EXTRA_MAVEN_REPOS:-}"
+      SERVE_RENDER_RUN_SOCKET: "${SERVE_RENDER_RUN_SOCKET:-}"
       # The repo-access gate, configured exactly as on `preview` so its sign-in is honoured here. A
       # session cookie carries a fingerprint of the sign-in repository, the image repository, the
       # allowed users and orgs, and the guest setting, and is rejected wherever any of them differs
