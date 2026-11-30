@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.205.0](https://github.com/yschimke/compose-preview-server/compare/v3.204.0...v3.205.0) (2026-11-30)
+
+
+### Features
+
+* **simulator-service:** run on simulator-launch 0.9.0, the hardened jail and bounded host reads ([#2155](https://github.com/yschimke/compose-preview-server/issues/2155)) ([29f7c41](https://github.com/yschimke/compose-preview-server/commit/29f7c41a72c3af6233688ea71d07aa95fea047ac))
+
 ## [3.204.0](https://github.com/yschimke/compose-preview-server/compare/v3.203.0...v3.204.0) (2026-11-29)
 
 
