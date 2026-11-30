@@ -10,12 +10,17 @@ import java.util.concurrent.ConcurrentHashMap
  * This is the "I generated a document, let someone else look at it" lane, the sibling of
  * [ServeBundleStore]'s bundle ingestion: the bundle store registers a whole *preview session*; this
  * one takes a single document and returns one shareable `/d/<id>` URL that plays it in the browser
- * and then goes away. Nothing here becomes a session — a document has no previews, no daemon, and
- * no server-side render.
+ * and then goes away. Nothing here becomes a session — a document has no previews and no daemon of
+ * its own.
  *
  * Safety model:
- * - **Data-only.** Documents are descriptions of what to draw. The server never executes them; the
- *   vendored player runs in the *viewer's* browser. So an anonymous upload is safe to host.
+ * - **Data, but rendered server-side on request.** Documents are descriptions of what to draw, and
+ *   the default `/d/<id>` page plays them in the *viewer's* browser. But `GET /d/<id>/render.png`
+ *   (and the playground's remote-compose capture) hands an RC document to a server-side RC player
+ *   JVM, so a stored document IS input to code running on the host: parser bugs there are reachable
+ *   from an upload. That is why a public host with GitHub sign-in refuses anonymous uploads
+ *   (`ServeHttpServer.anonymousDocUploadRefused`), and why the player children must not inherit the
+ *   server's environment.
  * - **Sniffed, not trusted.** Bytes must match a known format ([ServeDocFormats.detect]) — an
  *   arbitrary file (a zip, a script, an HTML page) is refused, so the host can't be used as a
  *   general file drop or to serve attacker-chosen HTML from its origin.

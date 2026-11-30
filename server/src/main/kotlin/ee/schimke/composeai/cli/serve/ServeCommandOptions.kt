@@ -1127,9 +1127,10 @@ public class ServeCommandOptions(
                           client can't steer the server at an arbitrary or internal address.
         --accept-docs     Enable the DOCUMENT lane: GET /docs (drop a file) + POST /docs ingest one
                           known document — Remote Compose (.rc) or Lottie (.json) — and hand back an
-                          expiring permalink (/d/<id>) that plays it in the viewer's browser. Data
-                          only: the server stores bytes and never renders them, so hosting an
-                          anonymous document runs nothing. Off by default.
+                          expiring permalink (/d/<id>) that plays it in the viewer's browser.
+                          /d/<id>/render.png also renders an RC document with a server-side player.
+                          With GitHub sign-in configured on a public host, uploading needs a
+                          signed-in member (or the operator token). Off by default.
         --doc-ttl <seconds>
                           How long a /d/<id> document link lives (default ${ServeDefaults.DOC_TTL_SECONDS}s). The document is
                           held in memory and dropped when it expires.
