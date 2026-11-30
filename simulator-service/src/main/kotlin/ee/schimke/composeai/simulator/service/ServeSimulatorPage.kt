@@ -73,6 +73,8 @@ internal fun simulatorIndexBody(
   viewer: String?,
   apps: List<SimulatorAppSummaryV1>?,
   signIn: SimulatorSignIn?,
+  /** False for a [viewer] signed in without the access this server asks for. */
+  mayRun: Boolean = true,
 ): String {
   val account =
     when {
@@ -87,6 +89,8 @@ internal fun simulatorIndexBody(
   val list =
     when {
       apps == null -> """<p class="message">This server does not run the simulator.</p>"""
+      viewer != null && !mayRun ->
+        """<p class="message">This GitHub account may not run apps here.</p>"""
       apps.isNotEmpty() ->
         apps.joinToString("", """<ul class="apps">""", "</ul>") { app ->
           val description = app.description?.let { "<p>${html(it)}</p>" }.orEmpty()

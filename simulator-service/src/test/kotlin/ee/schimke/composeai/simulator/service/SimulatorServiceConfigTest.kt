@@ -5,6 +5,7 @@ import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.io.TempDir
@@ -95,9 +96,40 @@ class SimulatorServiceConfigTest {
           "SIM_GITHUB_COOKIE_SECRET" to "c".repeat(40),
           "SIM_GITHUB_REPOSITORY" to "owner/repo",
           "SIM_PUBLIC_URL" to "https://sim.coo.ee",
+          "SIM_GITHUB_ALLOWED_USERS" to "someone",
         )
         .github!!
     assertNull(github.cookieDomain, "never a cookie another host shares")
     assertEquals("https://sim.coo.ee", github.callbackBaseUrl)
+  }
+
+  private val signIn =
+    arrayOf(
+      "SIM_ADMIN_TOKEN" to token,
+      "SIM_GITHUB_CLIENT_ID" to "id",
+      "SIM_GITHUB_CLIENT_SECRET" to "secret",
+      "SIM_GITHUB_COOKIE_SECRET" to "c".repeat(40),
+      "SIM_GITHUB_REPOSITORY" to "owner/repo",
+    )
+
+  @Test
+  fun `sign-in by allowlist needs a list, since an empty one admits every account`() {
+    assertTrue("SIM_GITHUB_ALLOWED_USERS" in refused(*signIn))
+    assertTrue("SIM_GITHUB_ALLOWED_USERS" in refused(*signIn, "SIM_GITHUB_ACCESS" to "allowlist"))
+    val byOrg = config(*signIn, "SIM_GITHUB_ALLOWED_ORGS" to "some-org")
+    assertFalse(byOrg.requireRepositoryAccess)
+  }
+
+  @Test
+  fun `sign-in by repository access needs no list, and is the only other mode`() {
+    val config = config(*signIn, "SIM_GITHUB_ACCESS" to "repository")
+    assertTrue(config.requireRepositoryAccess)
+    assertTrue(config.github!!.allowedUsers.isEmpty())
+    assertTrue("allowlist or repository" in refused(*signIn, "SIM_GITHUB_ACCESS" to "anyone"))
+    assertFalse(
+      config("SIM_ADMIN_TOKEN" to token, "SIM_GITHUB_ACCESS" to "repository")
+        .requireRepositoryAccess,
+      "without sign-in there is no repository to ask about",
+    )
   }
 }

@@ -132,7 +132,18 @@ private constructor(
           ServeUrls.tokensMatch(config.adminToken, call.request.headers[SIMULATOR_ADMIN_HEADER])
         },
         // A signed-in GitHub account, named as the preview server named it; none without sign-in.
-        signedInActor = { call -> githubAuth?.currentSignedInLogin(call)?.let { "github:$it" } },
+        // currentLogin, not currentSignedInLogin: a member, never a guest. With
+        // SIM_GITHUB_ACCESS=repository, also one with access to SIM_GITHUB_REPOSITORY.
+        signedInActor = { call ->
+          githubAuth
+            ?.let { auth ->
+              auth.currentLogin(call)?.takeIf {
+                !config.requireRepositoryAccess || auth.hasRepositoryAccess(call)
+              }
+            }
+            ?.let { "github:$it" }
+        },
+        signedInLogin = { call -> githubAuth?.currentLogin(call) },
         clientAddress = { call -> clientAddress(call, config.trustForwarded) },
         signIn =
           githubAuth?.let {

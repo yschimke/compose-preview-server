@@ -43,11 +43,18 @@ data class SimulatorServiceConfig(
   val trustForwarded: Boolean,
   /** GitHub sign-in, for apps whose access is `signed-in`; null admits only the operator. */
   val github: ServeGithubAuthConfig?,
+  /**
+   * `SIM_GITHUB_ACCESS=repository`: a signed-in account runs `signed-in` apps only with access to
+   * [ServeGithubAuthConfig.repository] (write on a public repository, any grant on a private one),
+   * as sign-in records it. `allowlist`, the default: the accounts sign-in admits, which must then
+   * be listed, since an empty list admits every GitHub account.
+   */
+  val requireRepositoryAccess: Boolean = false,
 ) {
   override fun toString(): String =
     "SimulatorServiceConfig(host=$host, port=$port, stateDir=$stateDir, " +
       "sandboxed=$sandboxed, network=${allowHosts?.let { "proxy $it" } ?: "none"}, " +
-      "signIn=${github != null})"
+      "signIn=${github != null}, access=${if (requireRepositoryAccess) "repository" else "allowlist"})"
 
   companion object {
     const val MIN_ADMIN_TOKEN_CHARS = 32
@@ -147,6 +154,16 @@ data class SimulatorServiceConfig(
           trustForwardedHeaders = value("SIM_TRUST_FORWARDED") == "1",
         )
       }
+      val access = value("SIM_GITHUB_ACCESS") ?: "allowlist"
+      require(access in setOf("allowlist", "repository")) {
+        "SIM_GITHUB_ACCESS is allowlist or repository, not $access"
+      }
+      if (github != null && access == "allowlist") {
+        require(github.allowedUsers.isNotEmpty() || github.allowedOrgs.isNotEmpty()) {
+          "SIM_GITHUB_ACCESS=allowlist needs SIM_GITHUB_ALLOWED_USERS or SIM_GITHUB_ALLOWED_ORGS: " +
+            "an empty list admits every GitHub account (or set SIM_GITHUB_ACCESS=repository)"
+        }
+      }
       return SimulatorServiceConfig(
         runnerSocket = runnerSocket,
         host = value("SIM_HOST") ?: "0.0.0.0",
@@ -167,6 +184,7 @@ data class SimulatorServiceConfig(
         robolectricDepsDir = value("SIM_ROBOLECTRIC_DEPS_DIR")?.let(::File),
         trustForwarded = value("SIM_TRUST_FORWARDED") == "1",
         github = github,
+        requireRepositoryAccess = github != null && access == "repository",
       )
     }
 
