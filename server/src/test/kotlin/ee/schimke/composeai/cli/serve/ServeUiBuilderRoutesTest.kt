@@ -43,6 +43,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.encodeToString
@@ -189,9 +190,11 @@ class ServeUiBuilderRoutesTest {
           mapOf("card" to published["card"]!!.document.toDesignDocumentV1()),
           payload.templates,
         )
-        assertEquals("no-store", response.header("Cache-Control"))
+        assertEquals("private, no-cache", response.header("Cache-Control"))
+        assertNotNull(response.header("ETag"))
       }
     assertEquals(UiBuilderRouteCapability.READ, capabilities.last())
+    assertRevalidates("/api/ui-builder/v1/catalogs/custom-kit/templates")
     // Refreshing templates must not be cached under a capability that still names the old pin.
     for (changed in listOf("revision", "runtime", "digest")) {
       publicationRevision = if (changed == "revision") "revision-8" else "revision-7"
@@ -210,6 +213,89 @@ class ServeUiBuilderRoutesTest {
           assertEquals("no-store", response.header("Cache-Control"))
         }
     }
+  }
+
+  @Test
+  fun `the catalog list is a revalidatable GET answering exactly what listCatalogs does`() {
+    listedCatalogs =
+      listOf(
+        CatalogCapabilityV1.Builder(
+            "compose-ui-builder-catalog/v1",
+            CatalogBenchmarkV1.Builder("custom-kit", "source", "custom-kit", "revision-7", "rt")
+              .build(),
+            emptyList(),
+          )
+          .build(),
+      )
+    val etag =
+      client
+        .newCall(
+          Request.Builder()
+            .url("http://127.0.0.1:${server.port}$UI_BUILDER_CATALOGS_PATH")
+            .header(ACTOR_HEADER, "reader")
+            .build(),
+        )
+        .execute()
+        .use { response ->
+          assertEquals(200, response.code)
+          assertEquals("private, no-cache", response.header("Cache-Control"))
+          val envelope = json.decodeFromString<HttpResponseEnvelopeV1>(response.body.string())
+          assertEquals(UI_BUILDER_CATALOGS_REQUEST_ID, envelope.requestId)
+          assertEquals(
+            listedCatalogs,
+            assertIs<ee.schimke.composeai.uibuilder.protocol.CatalogsResponseV1>(envelope.response)
+              .catalogs,
+          )
+          assertNotNull(response.header("ETag"))
+        }
+    assertEquals(UiBuilderRouteCapability.READ, capabilities.last())
+    assertRevalidates(UI_BUILDER_CATALOGS_PATH)
+    // A catalog refresh changes the body, so the old validator no longer answers 304.
+    listedCatalogs = emptyList()
+    client
+      .newCall(
+        Request.Builder()
+          .url("http://127.0.0.1:${server.port}$UI_BUILDER_CATALOGS_PATH")
+          .header(ACTOR_HEADER, "reader")
+          .header("If-None-Match", etag)
+          .build(),
+      )
+      .execute()
+      .use { assertEquals(200, it.code) }
+  }
+
+  @Test
+  fun `the catalog list refuses missing credentials and forbidden identities uncached`() {
+    for ((actor, expected) in listOf(null to 401, "forbidden" to 403)) {
+      val request =
+        Request.Builder().url("http://127.0.0.1:${server.port}$UI_BUILDER_CATALOGS_PATH")
+      if (actor != null) request.header(ACTOR_HEADER, actor)
+      client.newCall(request.build()).execute().use {
+        assertEquals(expected, it.code)
+        assertEquals("no-store", it.header("Cache-Control"))
+      }
+    }
+  }
+
+  /** A second fetch naming the first's `ETag` is answered `304` with no body. */
+  private fun assertRevalidates(path: String) {
+    fun get(ifNoneMatch: String?) =
+      client
+        .newCall(
+          Request.Builder()
+            .url("http://127.0.0.1:${server.port}$path")
+            .header(ACTOR_HEADER, "reader")
+            .apply { ifNoneMatch?.let { header("If-None-Match", it) } }
+            .build(),
+        )
+        .execute()
+    val etag = get(null).use { assertNotNull(it.header("ETag")) }
+    get(etag).use { response ->
+      assertEquals(304, response.code)
+      assertEquals(etag, response.header("ETag"))
+      assertEquals("", response.body.string())
+    }
+    get("W/$etag").use { assertEquals(304, it.code) }
   }
 
   @Test
