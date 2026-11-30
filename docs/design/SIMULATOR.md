@@ -229,8 +229,8 @@ Nothing they carry is code, and nothing reaches the host.
 
 ### Fixtures: the devices and data a session starts with (built)
 
-`config.fixture` (`PUT /admin/simulator/apps/{app}/config`) is the simulator's own `--state`
-document. Every key but `devices` is a control command, and its value is that command's arguments:
+An app's `fixture` (the field of the config body `PUT /admin/simulator/apps/{app}` takes) is the
+simulator's own `--state` document. Every key but `devices` is a control command, and its value is that command's arguments:
 one object, or a list applied in order. A fixture written for `android-simulator --state` works
 here:
 
