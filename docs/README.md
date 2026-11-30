@@ -61,6 +61,9 @@ This repository keeps only the boundary, contract, and server-side integration d
 - [design/SIMULATOR_BUILD_PUBLISHING.md](design/SIMULATOR_BUILD_PUBLISHING.md) — **proposal**:
   publishing PR and local app builds to a separate, jailed `sim.coo.ee`; maintainer-only
   publishing, repo-permission-gated viewing, and expiry an hour after the PR closes.
+- [design/RENDER_RUN_GUEST.md](design/RENDER_RUN_GUEST.md) — **proposal**: moving every
+  code-running lane (catalog daemons, RC players, DWF, compile engine) into `render-run`, a KVM
+  guest with no network card reached over vsock, shaped like `sim-run`.
 
 ## Repository boundary
 
