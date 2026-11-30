@@ -154,4 +154,53 @@ class WatchFacePushServerClientTest {
       server.stop(0)
     }
   }
+
+  @Test
+  fun bearerTokenIsSentOnV1CallsButNotOnReadyz() {
+    val seen = java.util.concurrent.ConcurrentHashMap<String, String>()
+    val server =
+      HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        createContext("/readyz") { ex ->
+          seen["/readyz"] = ex.requestHeaders.getFirst("Authorization") ?: "<none>"
+          val body = """{"ready":true}""".toByteArray(StandardCharsets.UTF_8)
+          ex.sendResponseHeaders(200, body.size.toLong())
+          ex.responseBody.use { it.write(body) }
+        }
+        createContext("/v1/validate") { ex ->
+          seen["/v1/validate"] = ex.requestHeaders.getFirst("Authorization") ?: "<none>"
+          ex.requestBody.readAllBytes()
+          val body = """{"passed":true}""".toByteArray(StandardCharsets.UTF_8)
+          ex.sendResponseHeaders(200, body.size.toLong())
+          ex.responseBody.use { it.write(body) }
+        }
+      }
+    server.start()
+    try {
+      val base = "http://127.0.0.1:${server.address.port}"
+      WatchFacePushServerClient(base, token = "s3cret").run {
+        readyz()
+        validate(mapOf("res/raw/watchface.xml" to ByteArray(1)))
+      }
+      assertEquals("<none>", seen["/readyz"])
+      assertEquals("Bearer s3cret", seen["/v1/validate"])
+
+      WatchFacePushServerClient(base, token = null).validate(mapOf("a" to ByteArray(1)))
+      assertEquals("<none>", seen["/v1/validate"])
+    } finally {
+      server.stop(0)
+    }
+  }
+
+  @Test
+  fun configuredTokenReadsTheEnvironmentAndIgnoresBlanks() {
+    assertEquals(
+      "t",
+      WatchFacePushServerClient.configuredToken(mapOf("WATCHFACE_PUSH_SERVER_TOKEN" to " t ")),
+    )
+    assertEquals(
+      null,
+      WatchFacePushServerClient.configuredToken(mapOf("WATCHFACE_PUSH_SERVER_TOKEN" to "  ")),
+    )
+    assertEquals(null, WatchFacePushServerClient.configuredToken(emptyMap()))
+  }
 }
