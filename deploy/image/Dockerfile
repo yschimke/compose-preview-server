@@ -31,7 +31,7 @@ ARG RENDER_RUNTIME_IMAGE=ghcr.io/yschimke/compose-preview-render-runtime
 # render-run's host half (yschimke/android-simulator `simulator/render-run`), pinned by version and
 # by the SHA-256 of its release tarball. The render guest runs the same release.
 ARG RENDER_RUN_VERSION=0.12.0
-ARG RENDER_RUN_SHA256=@RENDER_RUN_SHA256@
+ARG RENDER_RUN_SHA256=9dc9397076ba594a7fe5c35754aa76e0231f233fd373f807da6f14da1f79db97
 
 # ---------------------------------------------------------------------------
 # Stage 0: base — compose-preview-daemon's render runtime.
