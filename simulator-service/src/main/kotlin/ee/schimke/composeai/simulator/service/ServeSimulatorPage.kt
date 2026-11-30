@@ -60,6 +60,56 @@ internal fun simulatorViewerBody(
 <script>$SIMULATOR_JS</script>"""
 }
 
+/**
+ * The index: who is signed in and the apps they could start ([apps]; null while the simulator is
+ * off), each linked to its page. Signed out, it offers [signIn] instead.
+ */
+internal fun simulatorIndexBody(
+  viewer: String?,
+  apps: List<SimulatorAppSummaryV1>?,
+  signIn: SimulatorSignIn?,
+): String {
+  val account =
+    when {
+      viewer != null && signIn != null ->
+        """<span class="muted">Signed in as ${html(viewer)}</span>""" +
+          """<button id="sim-signout" type="button">Sign out</button>"""
+      viewer != null -> """<span class="muted">Signed in as ${html(viewer)}</span>"""
+      signIn != null ->
+        """<a class="button primary" href="${html(signIn.startPath)}?return=%2F">Sign in with GitHub</a>"""
+      else -> ""
+    }
+  val list =
+    when {
+      apps == null -> """<p class="message">This server does not run the simulator.</p>"""
+      apps.isNotEmpty() ->
+        apps.joinToString("", """<ul class="apps">""", "</ul>") { app ->
+          val description = app.description?.let { "<p>${html(it)}</p>" }.orEmpty()
+          """<li><a href="/simulator/${html(app.appId)}"><strong>${html(app.label)}</strong></a>""" +
+            """<span class="muted">${html(app.modes.joinToString(" · "))}</span>$description</li>"""
+        }
+      viewer == null && signIn != null ->
+        """<p class="message">Sign in to see the apps you can run.</p>"""
+      else -> """<p class="message">There are no apps you can run yet.</p>"""
+    }
+  // A JSON POST: this service refuses a form post that carries the session cookie.
+  val signOut =
+    if (viewer == null || signIn == null) ""
+    else
+      "<script>document.getElementById('sim-signout').addEventListener('click',()=>fetch(" +
+        jsString(signIn.logoutPath + "?return=%2F") +
+        ",{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'}," +
+        "body:'{}'}).finally(()=>location.assign('/')));</script>"
+  return """
+<main class="sim page">
+  <header class="bar"><strong>Android simulator</strong>$account</header>
+  $list
+</main>$signOut"""
+}
+
+/** [text] as a JavaScript string literal that cannot close its `<script>` element. */
+private fun jsString(text: String): String = JsonPrimitive(text).toString().replace("<", "\\u003c")
+
 private fun html(text: String): String =
   text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
@@ -91,6 +141,12 @@ button:hover{border-color:var(--accent)}#sim-start{background:var(--accent);bord
 .devices.asleep::after{content:attr(data-label);position:absolute;left:50%;transform:translateX(-50%);margin-top:-28px;background:var(--panel);border:1px solid var(--edge);border-radius:999px;padding:6px 14px;font-size:13px}
 .devices{position:relative}
 .log ol{max-height:220px;overflow:auto;font:12px ui-monospace,monospace;padding-left:20px}
+a{color:var(--accent)}
+a.button{display:inline-block;text-decoration:none;border:1px solid var(--edge);background:var(--panel);color:var(--fg);border-radius:8px;padding:6px 12px}
+a.button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.apps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.apps li{background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.apps li a{text-decoration:none;font-size:15px}.apps li p{flex-basis:100%;margin:0}
 """
 
 /**
