@@ -700,7 +700,15 @@ internal fun Route.installSimulatorRoutes(
     // A static shell: it learns nothing about the app until its start request is authorized, so
     // the page itself reveals nothing, and is the same for every caller.
     call.respondText(
-      page("Simulator", simulatorViewerBody(appId, embed = false, allowedParents = emptyList())),
+      page(
+        "Simulator",
+        simulatorViewerBody(
+          appId,
+          embed = false,
+          allowedParents = emptyList(),
+          signInPath = signIn?.startPath,
+        ),
+      ),
       ContentType.Text.Html,
     )
   }

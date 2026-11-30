@@ -318,6 +318,13 @@ class ServeSimulatorRoutesTest {
     assertContains(signedOut, """href="/auth/github/start?return=%2F"""")
     assertContains(signedOut, "Sign in to see the apps you can run.")
     assertFalse(signedOut.contains("/simulator/demo"), "signed out: no app is listed")
+    val viewer = call("/simulator/demo").second
+    assertContains(
+      viewer,
+      "\"signIn\":\"/auth/github/start\"",
+      message = "a refused start links here",
+    )
+    assertContains(viewer, """<a class="muted" href="/">All apps</a>""")
 
     signedIn = "github:someone"
     val page = call("/").second

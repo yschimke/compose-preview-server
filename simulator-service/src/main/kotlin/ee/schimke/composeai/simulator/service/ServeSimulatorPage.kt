@@ -18,6 +18,8 @@ internal fun simulatorPlainPage(title: String, body: String): String =
  * The viewer, for this server's page and for an embed alike. Its config names the app, whether it
  * is an embed, and the origins its parent may be ([allowedParents]): the only windows it talks to
  * with `postMessage`. Everything the app is, it learns from its start request, which is authorized.
+ * On this server's page, [signInPath] is where a start refused for want of sign-in points the
+ * visitor, back to this page.
  */
 internal fun simulatorViewerBody(
   appId: String,
@@ -25,6 +27,7 @@ internal fun simulatorViewerBody(
   allowedParents: List<String>,
   label: String? = null,
   modes: List<String> = emptyList(),
+  signInPath: String? = null,
 ): String {
   val config = buildJsonObject {
     put("appId", appId)
@@ -34,14 +37,16 @@ internal fun simulatorViewerBody(
     put("modes", JsonArray(modes.map(::JsonPrimitive)))
     put("api", SIMULATOR_API)
     put("adminHeader", SIMULATOR_ADMIN_HEADER)
+    signInPath?.takeUnless { embed }?.let { put("signIn", it) }
   }
     .toString()
   // Inside <script>: never let a value close the element.
   .replace("<", "\\u003c")
+  val home = if (embed) "" else """<a class="muted" href="/">All apps</a>"""
   return """
 <main class="sim ${if (embed) "embed" else "page"}">
   <header class="bar">
-    <strong id="sim-title">${html(label ?: appId)}</strong>
+    $home<strong id="sim-title">${html(label ?: appId)}</strong>
     <span id="sim-mode-wrap" hidden><select id="sim-mode" aria-label="Device"></select></span>
     <button id="sim-start" type="button">Run</button>
     <button id="sim-stop" type="button" hidden>End</button>
@@ -225,6 +230,16 @@ private const val SIMULATOR_JS =
     const body = await r.json().catch(() => ({}));
     if (!r.ok) {
       ${'$'}('sim-start').disabled = false;
+      if (body.code === 'simulator_sign_in_required' && cfg.signIn) {
+        // Signed out: say so with the way in, which comes back to this page.
+        say('Sign in to run this app. ');
+        const a = document.createElement('a');
+        a.href = cfg.signIn + '?return=' + encodeURIComponent(location.pathname + location.search);
+        a.textContent = 'Sign in with GitHub';
+        ${'$'}('sim-message').appendChild(a);
+        toParent('error', { code: body.code, reason: body.reason });
+        return;
+      }
       say(body.reason || ('The simulator could not start (' + r.status + ').'));
       toParent('error', { code: body.code, reason: body.reason });
       return;
