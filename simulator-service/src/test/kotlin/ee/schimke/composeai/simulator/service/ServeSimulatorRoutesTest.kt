@@ -47,6 +47,9 @@ class ServeSimulatorRoutesTest {
   private var port = 0
   private var signedIn: String? = null
 
+  /** Who is signed in without being allowed to run apps (a non-collaborator, say). */
+  private var signedInOnly: String? = null
+
   @AfterTest
   fun tearDown() {
     simulator?.close()
@@ -89,6 +92,7 @@ class ServeSimulatorRoutesTest {
             sim,
             isOperator = { it.request.headers[SIMULATOR_ADMIN_HEADER] == TOKEN },
             signedInActor = { signedIn },
+            signedInLogin = { signedIn?.substringAfter(':') ?: signedInOnly },
             enabled = enabled,
             signIn = signIn,
           )
@@ -368,6 +372,27 @@ class ServeSimulatorRoutesTest {
     assertFalse(page.contains("/simulator/demo"))
     assertFalse(page.contains("sim-signout"), "no sign-in configured: no sign-out button")
     assertContains(call("/", admin = true).second, """href="/simulator/demo"""")
+  }
+
+  @Test
+  fun `an account signed in without access is told so, not sent to sign in again`() {
+    start(signIn = SimulatorSignIn("/auth/github/start", "/auth/github/logout"))
+    registerPair("""{"access":"signed-in"}""")
+    signedInOnly = "stranger"
+    val (code, refused) = startSession("phone", admin = false)
+    assertEquals(403, code)
+    assertEquals("simulator_access_denied", refused["code"]!!.jsonPrimitive.content)
+    assertEquals("[]", call("$SIMULATOR_API/apps").second)
+    val page = call("/").second
+    assertContains(page, "Signed in as stranger")
+    assertContains(page, "This GitHub account may not run apps here.")
+    assertFalse(page.contains("/simulator/demo"))
+    signedInOnly = null
+    assertEquals(
+      401,
+      startSession("phone", admin = false).first,
+      "signed out: still told to sign in",
+    )
   }
 
   @Test

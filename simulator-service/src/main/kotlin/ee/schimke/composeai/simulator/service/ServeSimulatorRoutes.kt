@@ -193,14 +193,17 @@ private const val MAX_COMMAND_BYTES = 6 * 1024 * 1024
  * |`POST …/apps/{appId}/sessions`                                                           |the operator; a signed-in account for an app whose `access` is `signed-in`; an embed with a valid token, or of an `anonymous` embed app|
  * |`…/sessions/{id}` status, commands, screenshot, socket, `DELETE`                         |the session's secret, which only its starter holds                                                                                     |
  *
- * [isOperator] checks the admin token; [signedInActor] names the signed-in account, or null;
- * [clientAddress] keys embed rate limits; [enabled] is `features.simulator`. `GET /` lists the apps
- * the caller could start, each linked to its page, with [signIn]'s way in and out.
+ * [isOperator] checks the admin token; [signedInActor] names the signed-in account that may run
+ * `signed-in` apps, or null; [signedInLogin] names whoever is signed in, allowed or not, so a
+ * refused start says "not allowed" rather than "sign in"; [clientAddress] keys embed rate limits;
+ * [enabled] is `features.simulator`. `GET /` lists the apps the caller could start, each linked to
+ * its page, with [signIn]'s way in and out.
  */
 internal fun Route.installSimulatorRoutes(
   simulator: ServeSimulator,
   isOperator: (ApplicationCall) -> Boolean,
   signedInActor: suspend (ApplicationCall) -> String?,
+  signedInLogin: suspend (ApplicationCall) -> String? = { signedInActor(it)?.substringAfter(':') },
   clientAddress: (ApplicationCall) -> String = { it.request.local.remoteAddress },
   enabled: Boolean = true,
   page: (title: String, body: String) -> String = ::simulatorPlainPage,
@@ -510,11 +513,18 @@ internal fun Route.installSimulatorRoutes(
         app.config.access == SimulatorAppConfig.ACCESS_SIGNED_IN ->
           when (val actor = signedInActor(call)) {
             null ->
-              return@post call.problem(
-                HttpStatusCode.Unauthorized,
-                "simulator_sign_in_required",
-                "sign in to run $appId",
-              )
+              return@post if (signedInLogin(call) != null)
+                call.problem(
+                  HttpStatusCode.Forbidden,
+                  "simulator_access_denied",
+                  "this GitHub account may not run apps here",
+                )
+              else
+                call.problem(
+                  HttpStatusCode.Unauthorized,
+                  "simulator_sign_in_required",
+                  "sign in to run $appId",
+                )
             else -> Triple(SimulatorSessions.Kind.PAGE, SimulatorControlPolicy.Tier.VIEWER, actor)
           }
         else -> return@post unknown()
@@ -685,10 +695,14 @@ internal fun Route.installSimulatorRoutes(
   get("/") {
     val operator = isOperator(call)
     val actor = if (operator) null else signedInActor(call)
+    val login = if (operator) null else signedInLogin(call)
     val apps = if (enabled) startable(operator, signedIn = actor != null).map(::summary) else null
     call.response.headers.append(HttpHeaders.CacheControl, "no-store")
     call.respondText(
-      page("Android simulator", simulatorIndexBody(actor?.substringAfter(':'), apps, signIn)),
+      page(
+        "Android simulator",
+        simulatorIndexBody(login, apps, signIn, mayRun = operator || actor != null),
+      ),
       ContentType.Text.Html,
     )
   }
