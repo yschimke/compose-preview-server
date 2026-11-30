@@ -109,6 +109,9 @@ class ServeCatalogStore(
    * `fetchPerPreviewBundle` resolves a daemon-preview id to its own split bundle (fail-closed, null
    * when absent); split bundles share the monolithic bundle's resource pool, and a null resolve
    * falls back to the monolithic daemon.
+   *
+   * `guest` is true when the catalog's trust entry allows its code to run only in the render guest
+   * ([TrustStore.requiresGuest]): the callback then starts its daemons there or not at all.
    */
   private val buildTrustedBundle:
     (
@@ -118,8 +121,9 @@ class ServeCatalogStore(
       alias: Map<String, String>,
       bakedFallback: () -> ServeHost,
       perPreviewBundle: PerPreviewBundleAccess,
+      guest: Boolean,
     ) -> Boolean =
-    { _, _, _, _, _, _ ->
+    { _, _, _, _, _, _, _ ->
       false
     },
   /**
@@ -130,8 +134,9 @@ class ServeCatalogStore(
       system: String,
       bundles: List<TrustedModuleBundle>,
       bakedFallback: () -> ServeHost,
+      guest: Boolean,
     ) -> Boolean =
-    { _, _, _ ->
+    { _, _, _, _ ->
       false
     },
   /** Publish verified carried bundles to non-daemon consumers such as the playground compiler. */
@@ -783,6 +788,12 @@ class ServeCatalogStore(
       if (trust().trustsBranch(repo, branch))
         BundleVerifier.Verdict.Trusted(listOf(BundleVerifier.Basis.Branch(repo, branch)))
       else BundleVerifier.Verdict.Unverified("branch $repo@$branch is not trusted")
+    // A producer trusted only in the render guest: its code runs there or nowhere. No Gradle build
+    // of its source and no playground compile against its classes, both of which run on this host.
+    val guestOnly = verdict is BundleVerifier.Verdict.Trusted && trust().requiresGuest(repo, branch)
+    // Targets an earlier, unrestricted load recorded go now: every live path below can return
+    // before the final clear, and none of them may leave this producer compilable on the host.
+    if (guestOnly) clearTrustedBundles(safe)
     // A published RC document is executable input to the browser player. Only an explicitly
     // trusted delivery branch may advertise that lane, and the bytes arrive only when requested.
     val replayableRcDocs =
@@ -1087,7 +1098,7 @@ class ServeCatalogStore(
         }
         val preparedCompletely =
           prepared.size == declaredLiveBundles.size && prepared.all { it.alias.isNotEmpty() }
-        if (preparedCompletely) {
+        if (preparedCompletely && !guestOnly) {
           recordTrustedBundles(
             safe,
             prepared.map { VerifiedModuleBundle(module = it.module, file = it.file) },
@@ -1100,6 +1111,7 @@ class ServeCatalogStore(
               safe,
               prepared,
               { bakedFallback(emptyList(), deferredIds.toList()) },
+              guestOnly,
             )
         ) {
           publishGeneration(safe, dir, wasmDir, generation) {
@@ -1131,11 +1143,13 @@ class ServeCatalogStore(
             "the bundle could not be fetched from the delivery branch",
           )
       } else {
-        recordTrustedBundles(
-          safe,
-          listOf(VerifiedModuleBundle(module = liveBundle.module, file = bundleFile)),
-        )
-        trustedBundlesRecorded = true
+        if (!guestOnly) {
+          recordTrustedBundles(
+            safe,
+            listOf(VerifiedModuleBundle(module = liveBundle.module, file = bundleFile)),
+          )
+          trustedBundlesRecorded = true
+        }
         // Extract captured `.rc` documents re-keyed to catalog ids for the in-browser canvas lane.
         // Done regardless of daemon outcome, since that lane needs no daemon.
         extractCatalogRcDocs(bundleFile, alias, dir)
@@ -1178,6 +1192,7 @@ class ServeCatalogStore(
                   alias,
                   { bakedFallback(emptyList(), deferredIds.toList()) },
                   perPreviewBundle,
+                  guestOnly,
                 )
             ) {
               publishGeneration(safe, dir, wasmDir, generation) {
@@ -1216,6 +1231,7 @@ class ServeCatalogStore(
     val src = catalog.source
     if (
       verdict is BundleVerifier.Verdict.Trusted &&
+        !guestOnly &&
         src != null &&
         src.module.isNotBlank() &&
         buildTrustedSource(

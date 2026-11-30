@@ -232,6 +232,23 @@ public class ServeCommandOptions(
     args.flagValue("--extra-maven-repos")?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
       ?: emptyList()
 
+  /** Env `SERVE_RENDER_RUN_SOCKET` in the image. */
+  override val renderRunner: RemoteRenderRunner? =
+    args.flagValue("--render-run-socket")?.let { socket ->
+      RemoteRenderRunner(
+        launcher = File(args.flagValue("--render-run-launcher") ?: DEFAULT_RENDER_RUN_LAUNCHER),
+        socket = File(socket),
+        provided =
+          args
+            .flagValue("--render-run-provided")
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.map(::File)
+            .orEmpty(),
+      )
+    }
+
   override val trustStorePath: String? = args.flagValue("--trust-store")
 
   override val catalogsRaw: String? = args.flagValue("--catalogs")
@@ -1090,6 +1107,17 @@ public class ServeCommandOptions(
                           box that can't build the catalog source (e.g. the desktop-only public
                           image can't build the Android catalogs) — leave it off and let the
                           in-browser Wasm tier carry CMP.
+        --render-run-socket <path>
+                          The render guest's socket (render-run behind its vsock bridge). A
+                          producer whose trust entry says "runner": "guest" is rendered live only
+                          through it: its daemons run in a VM with no network and no secret, never
+                          on this host, and with no socket it is served baked.
+        --render-run-launcher <path>
+                          render-run's launcher on this host (default
+                          $DEFAULT_RENDER_RUN_LAUNCHER).
+        --render-run-provided <dir>[,<dir>…]
+                          Directories the guest image carries itself (the local Maven repository's
+                          Robolectric android-all, say), which are never shipped to it.
         --catalog-source-root <dir>
                           Git repo root the trusted-catalog builder (--allow-render-trusted)
                           worktrees + builds from, instead of the served --module's own project. Use
@@ -1477,6 +1505,9 @@ public class ServeCommandOptions(
   }
 
   internal companion object {
+    /** Where the image installs render-run's distribution. */
+    const val DEFAULT_RENDER_RUN_LAUNCHER: String = "/opt/render-run/bin/render-run"
+
     val UI_BUILDER_CATALOG_ID = Regex("[A-Za-z0-9][A-Za-z0-9._-]*")
     val UI_BUILDER_ADMIN_ACTOR = Regex("github:[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?")
 

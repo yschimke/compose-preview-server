@@ -1109,6 +1109,15 @@ export SERVE_CATALOG_NATIVE_RENDER="${SERVE_CATALOG_NATIVE_RENDER:-}"
 [[ "${SERVE_EXTRA_MAVEN_REPOS}" != "none" && -n "${SERVE_EXTRA_MAVEN_REPOS}" ]] &&
   args+=(--extra-maven-repos "${SERVE_EXTRA_MAVEN_REPOS}")
 
+# The render guest's socket (render-run behind its vsock bridge, mounted from the host). A producer
+# the trust store marks `"runner": "guest"` is rendered live only through it, in a VM with no
+# network and no secret; unset, such producers serve their baked previews. `--render-run-provided`
+# names what the guest image carries itself from the same render runtime, so it is never shipped.
+# Not /opt/lib-renderer: this image adds window-core jars to it, so the guest gets its copy shipped.
+[[ -n "${SERVE_RENDER_RUN_SOCKET:-}" ]] &&
+  args+=(--render-run-socket "${SERVE_RENDER_RUN_SOCKET}"
+    --render-run-provided "/opt/java/openjdk,/opt/lib-daemon-android,/opt/lib-daemon-desktop,/opt/lib-skiko,/opt/android-sdk,/opt/font-cache,/root/.m2/repository")
+
 # Generous render/build timeout so a slow host's first render doesn't trip the
 # CLI's 300s default (the warm cache is baked in, so it's normally fast anyway).
 args+=(--timeout "${SERVE_TIMEOUT:-1800}")

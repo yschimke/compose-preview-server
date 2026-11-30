@@ -2957,7 +2957,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trust },
         fetch = fetch,
-        buildTrustedBundle = { _, _, _, alias, _, _ ->
+        buildTrustedBundle = { _, _, _, alias, _, _, _ ->
           captured = alias
           true // pretend the live host took over, so no static host is registered
         },
@@ -2969,6 +2969,66 @@ class ServeCatalogStoreTest {
     assertEquals(mapOf("button-filled__ideal__default__dark" to "FilledButton_Dark"), captured)
     // The live builder claimed the session, so nothing was registered as a plain static host.
     assertTrue(registered["compose-m3"] == null)
+  }
+
+  @Test
+  fun `a producer trusted only in the render guest never builds or compiles on this host`() {
+    val json =
+      """
+      {"schema":"design-parity-catalog/v1","system":"compose-m3",
+       "liveBundle":{"path":"bundle/","file":"compose-m3-bundle.png"},
+       "source":{"repo":"yschimke/compose-ai-tools","ref":"main","module":":samples:m3"},
+       "components":[{"componentId":"Button/Filled","images":[
+         {"path":"images/button-filled/ideal__default__dark.png","theme":"dark","previewId":"FilledButton_Dark"}]}]}
+      """
+        .trimIndent()
+    val fetch: (String) -> ByteArray? = { url ->
+      when {
+        url.endsWith("/${ServeCatalogStore.CATALOG_FILE}") -> json.toByteArray()
+        url.endsWith("bundle/compose-m3-bundle.png") -> byteArrayOf(1, 2, 3)
+        url.endsWith(".png") -> png()
+        else -> null
+      }
+    }
+    fun load(runner: String?, liveLaneStarts: Boolean = false): List<Boolean?> {
+      var guest: Boolean? = null
+      var cleared = false
+      var recorded = false
+      var sourceBuilt = false
+      val store =
+        ServeCatalogStore(
+          root = tempRoot(),
+          register = { n, h -> registered[n] = h },
+          trust = {
+            TrustStore(
+              branches =
+                listOf(
+                  TrustedBranch("yschimke/compose-ai-tools", "design-artifacts/*", runner = runner),
+                ),
+            )
+          },
+          fetch = fetch,
+          // The guest lane is not running: the store must still not fall back to a host build.
+          buildTrustedBundle = { _, _, _, _, _, _, g ->
+            guest = g
+            liveLaneStarts
+          },
+          recordTrustedBundles = { _, _ -> recorded = true },
+          clearTrustedBundles = { cleared = true },
+          buildTrustedSource = { _, _, _, _ ->
+            sourceBuilt = true
+            false
+          },
+        )
+      assertTrue(store.load("compose-m3") is ServeCatalogStore.Result.Ok)
+      return listOf(guest, recorded, sourceBuilt, cleared)
+    }
+
+    assertEquals(listOf(true, false, false, true), load(TrustedBranch.RUNNER_GUEST))
+    // A guest lane that starts still drops what an earlier unrestricted load recorded.
+    assertEquals(listOf(true, false, false, true), load(TrustedBranch.RUNNER_GUEST, true))
+    // The same producer without the restriction keeps every host lane.
+    assertEquals(listOf(false, true, true, false), load(null))
   }
 
   @Test
@@ -3015,7 +3075,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trust },
         fetch = fetch,
-        buildTrustedBundles = { _, bundles, _ ->
+        buildTrustedBundles = { _, bundles, _, _ ->
           captured = bundles
           true
         },
@@ -3089,7 +3149,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trust },
         fetch = fetch,
-        buildTrustedBundles = { _, bundles, _ ->
+        buildTrustedBundles = { _, bundles, _, _ ->
           captured = bundles
           true
         },
@@ -3161,7 +3221,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trust },
         fetch = fetch,
-        buildTrustedBundles = { _, bundles, _ ->
+        buildTrustedBundles = { _, bundles, _, _ ->
           captured = bundles
           true
         },
@@ -3234,7 +3294,7 @@ class ServeCatalogStoreTest {
           )
         },
         fetch = fetch,
-        buildTrustedBundle = { _, _, _, alias, _, _ ->
+        buildTrustedBundle = { _, _, _, alias, _, _, _ ->
           captured = alias
           true
         },
@@ -3294,7 +3354,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trust },
         networkFetch = networkFetch,
-        buildTrustedBundle = { _, _, _, _, _, _ ->
+        buildTrustedBundle = { _, _, _, _, _, _, _ ->
           builderCalled = true
           true
         },
@@ -3355,7 +3415,7 @@ class ServeCatalogStoreTest {
         fetch = fetch,
         // Return false so the live builder yields and the baked static host is registered — that's
         // the host whose `remoteComposeDoc` serves the materialised `.rc`.
-        buildTrustedBundle = { _, _, _, _, _, _ -> false },
+        buildTrustedBundle = { _, _, _, _, _, _, _ -> false },
       )
     assertTrue(store.load("compose-m3") is ServeCatalogStore.Result.Ok)
 
@@ -3422,7 +3482,7 @@ class ServeCatalogStoreTest {
           if (url.endsWith("bundle/previews/FilledButton_Dark.png")) BranchFetch.Ok(ByteArray(0))
           else BranchFetch.NotFound
         },
-        buildTrustedBundle = { _, _, _, _, _, access ->
+        buildTrustedBundle = { _, _, _, _, _, access, _ ->
           perPreviewAccess = access
           true
         },
@@ -3492,7 +3552,7 @@ class ServeCatalogStoreTest {
           )
         },
         fetch = fetch,
-        buildTrustedBundle = { _, _, _, _, _, access ->
+        buildTrustedBundle = { _, _, _, _, _, access, _ ->
           fetchPerPreview = access.fetch
           true
         },
@@ -3542,7 +3602,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trust },
         fetch = fetch,
-        buildTrustedBundle = { _, _, _, _, _, access ->
+        buildTrustedBundle = { _, _, _, _, _, access, _ ->
           fetchPerPreview = access.fetch
           true
         },
@@ -3605,7 +3665,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trust },
         fetch = fetch,
-        buildTrustedBundle = { _, _, externalResourcesDir, _, _, _ ->
+        buildTrustedBundle = { _, _, externalResourcesDir, _, _, _, _ ->
           capturedDir = externalResourcesDir
           true
         },
@@ -3667,7 +3727,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trust },
         fetch = fetch,
-        buildTrustedBundle = { _, _, _, _, _, _ ->
+        buildTrustedBundle = { _, _, _, _, _, _, _ ->
           builderCalled = true
           true
         },
@@ -3725,7 +3785,7 @@ class ServeCatalogStoreTest {
             else -> null
           }
         },
-        buildTrustedBundle = { _, _, _, _, _, _ -> false },
+        buildTrustedBundle = { _, _, _, _, _, _, _ -> false },
       )
 
     assertTrue(store.load("compose-m3") is ServeCatalogStore.Result.Ok)
@@ -3779,7 +3839,7 @@ class ServeCatalogStoreTest {
             else -> null
           }
         },
-        buildTrustedBundle = { _, _, _, _, _, _ -> false },
+        buildTrustedBundle = { _, _, _, _, _, _, _ -> false },
       )
 
     assertTrue(store.load("compose-m3") is ServeCatalogStore.Result.Ok)
@@ -3845,7 +3905,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trust },
         fetch = fetch,
-        buildTrustedBundle = { _, _, externalResourcesDir, _, _, _ ->
+        buildTrustedBundle = { _, _, externalResourcesDir, _, _, _, _ ->
           capturedDir = externalResourcesDir
           true
         },
@@ -4084,7 +4144,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trustedBranch },
         fetch = liveBundleBranch(COMMIT, reads),
-        buildTrustedBundle = { _, _, _, _, _, _ -> true },
+        buildTrustedBundle = { _, _, _, _, _, _, _ -> true },
       )
 
     assertTrue(store.load("compose-m3") is ServeCatalogStore.Result.Ok)
@@ -4106,7 +4166,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trustedBranch },
         fetch = liveBundleBranch(COMMIT, reads),
-        buildTrustedBundle = { _, _, _, _, _, _ -> true },
+        buildTrustedBundle = { _, _, _, _, _, _, _ -> true },
         blobs = pool,
       )
 
@@ -4129,7 +4189,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trustedBranch },
         fetch = liveBundleBranch(COMMIT, reads, serveFeed = false),
-        buildTrustedBundle = { _, _, _, _, _, _ -> true },
+        buildTrustedBundle = { _, _, _, _, _, _, _ -> true },
         blobs = pool,
       )
 
@@ -4499,7 +4559,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trust },
         fetch = fetch,
-        buildTrustedBundle = { _, _, _, _, _, _ -> false },
+        buildTrustedBundle = { _, _, _, _, _, _, _ -> false },
       )
     assertTrue(store.load("compose-m3") is ServeCatalogStore.Result.Ok)
 
@@ -5002,7 +5062,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trustedBranches },
         fetch = deferredFetcher(),
-        buildTrustedBundle = { _, _, _, a, bakedFallback, _ ->
+        buildTrustedBundle = { _, _, _, a, bakedFallback, _, _ ->
           alias = a
           fronted = bakedFallback()
           true
@@ -5064,7 +5124,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trustedBranches },
         fetch = deferredFetcher(json),
-        buildTrustedBundle = { _, _, _, _, bakedFallback, _ ->
+        buildTrustedBundle = { _, _, _, _, bakedFallback, _, _ ->
           fronted = bakedFallback()
           true
         },
@@ -5112,7 +5172,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trustedBranches },
         fetch = deferredFetcher(json),
-        buildTrustedBundle = { _, _, _, _, bakedFallback, _ ->
+        buildTrustedBundle = { _, _, _, _, bakedFallback, _, _ ->
           fronted = bakedFallback()
           true
         },
@@ -5159,7 +5219,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trustedBranches },
         fetch = deferredFetcher(json),
-        buildTrustedBundle = { _, _, _, _, bakedFallback, _ ->
+        buildTrustedBundle = { _, _, _, _, bakedFallback, _, _ ->
           fronted = bakedFallback()
           true
         },
@@ -5210,7 +5270,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trustedBranches },
         fetch = deferredFetcher(json),
-        buildTrustedBundle = { _, _, _, _, bakedFallback, _ ->
+        buildTrustedBundle = { _, _, _, _, bakedFallback, _, _ ->
           fronted = bakedFallback()
           true
         },
@@ -5233,7 +5293,7 @@ class ServeCatalogStoreTest {
         trust = { trustedBranches },
         fetch = deferredFetcher(),
         // The builder declines (e.g. --allow-render-trusted off), so the baked host is terminal.
-        buildTrustedBundle = { _, _, _, _, _, _ -> false },
+        buildTrustedBundle = { _, _, _, _, _, _, _ -> false },
       )
     assertTrue(store.load("compose-m3") is ServeCatalogStore.Result.Ok)
 
@@ -5271,7 +5331,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trustedBranches },
         fetch = deferredFetcher(json),
-        buildTrustedBundle = { _, _, _, a, bakedFallback, _ ->
+        buildTrustedBundle = { _, _, _, a, bakedFallback, _, _ ->
           alias = a
           fronted = bakedFallback()
           true
@@ -5305,7 +5365,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trustedBranches },
         fetch = deferredFetcher(json),
-        buildTrustedBundle = { _, _, _, a, _, _ ->
+        buildTrustedBundle = { _, _, _, a, _, _, _ ->
           alias = a
           true
         },
@@ -5336,7 +5396,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trustedBranches },
         fetch = deferredFetcher(json),
-        buildTrustedBundle = { _, _, _, _, bakedFallback, _ ->
+        buildTrustedBundle = { _, _, _, _, bakedFallback, _, _ ->
           fronted = bakedFallback()
           true
         },
@@ -5376,7 +5436,7 @@ class ServeCatalogStoreTest {
         register = { n, h -> registered[n] = h },
         trust = { trustedBranches },
         fetch = fetch,
-        buildTrustedBundle = { _, _, _, _, _, _ -> true },
+        buildTrustedBundle = { _, _, _, _, _, _, _ -> true },
       )
     assertTrue(store.load("compose-m3") is ServeCatalogStore.Result.Failed)
   }

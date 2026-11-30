@@ -4337,9 +4337,15 @@ public class ServeRunner(
         continue
       }
       val verdict = BundleVerifier.verify(bundleFile, trustStore.get(), origin)
+      // A branch trusted only in the render guest keeps that limit whatever else trusts the bundle.
+      val guest = origin != null && trustStore.get().requiresGuest(origin.repo, origin.branch)
+      val runner =
+        if (allowRenderTrusted && verdict is BundleVerifier.Verdict.Trusted) {
+          liveRunner(spec.name, guest) { System.err.println("serve: bundle $it") }
+        } else null
       // Live lane: Trusted + operator opt-in. A desktop bundle materialises a daemon straight from
       // the bundle (no build); a non-desktop/foreign/empty bundle returns null → falls to baked.
-      if (allowRenderTrusted && verdict is BundleVerifier.Verdict.Trusted) {
+      if (runner != null) {
         val destDir = File(root, "${spec.name}-live").apply { mkdirs() }
         val state =
           ServeBundleDaemon.materialize(
@@ -4347,6 +4353,7 @@ public class ServeRunner(
             destDir,
             spec.name,
             extraMavenRepos = extraMavenRepos,
+            runner = runner.remote,
           )
         val host = state?.let { openHost(it) }
         if (state != null && host != null) {
@@ -4568,7 +4575,8 @@ public class ServeRunner(
           externalResourcesDir,
           alias,
           bakedFallback,
-          perPreviewBundle ->
+          perPreviewBundle,
+          guest ->
           buildTrustedCatalogBundle(
             system,
             bundleFile,
@@ -4578,15 +4586,17 @@ public class ServeRunner(
             perPreviewBundle,
             registry,
             openHost,
+            guest,
           )
         },
-        buildTrustedBundles = { system, bundles, bakedFallback ->
+        buildTrustedBundles = { system, bundles, bakedFallback, guest ->
           buildTrustedCatalogBundles(
             system,
             bundles,
             bakedFallback,
             registry,
             openHost,
+            guest,
           )
         },
         recordTrustedBundles = { system, bundles -> recordCatalogCompileTargets(system, bundles) },
@@ -4815,6 +4825,31 @@ public class ServeRunner(
    * [buildTrustedCatalogSource]. Adds the remaining gate: `--allow-render-trusted`. Returns true
    * once registered; false ⇒ fall back to the source build, then the static host.
    */
+  /** Where a live lane's daemons run: [remote] is the render guest's runner, or null for here. */
+  private class LiveRunner(val remote: RemoteRenderRunner?)
+
+  /**
+   * The runner for [system]'s live lane, or null (with the reason logged) when it may not have one:
+   * a [guest]-only producer runs in the render guest ([renderRunner]) or not at all, and with no
+   * runner configured it is served baked. Never a local daemon in its place.
+   */
+  private fun liveRunner(
+    system: String,
+    guest: Boolean,
+    log: (String) -> Unit = liveLaneLaunchLog.sink(system),
+  ): LiveRunner? {
+    if (!guest) return LiveRunner(null)
+    val runner = renderRunner
+    if (runner == null) {
+      log(
+        "$system: no live lane: its producer is trusted only in the render guest, and no " +
+          "--render-run-socket is configured",
+      )
+      return null
+    }
+    return LiveRunner(runner)
+  }
+
   private fun buildTrustedCatalogBundle(
     system: String,
     bundleFile: File,
@@ -4824,8 +4859,10 @@ public class ServeRunner(
     perPreviewBundle: ee.schimke.composeai.cli.serve.PerPreviewBundleAccess,
     registry: ServeSessionRegistry,
     openHost: (ServeSessionState) -> ServeHost?,
+    guest: Boolean = false,
   ): Boolean {
     if (!allowRenderTrusted) return false
+    val runner = liveRunner(system, guest) ?: return false
     val destDir =
       java.nio.file.Files.createTempDirectory("serve-catalog-bundle-$system").toFile().also {
         it.deleteOnExit()
@@ -4852,6 +4889,7 @@ public class ServeRunner(
             system,
             extraMavenRepos = extraMavenRepos,
             extraClasspathDirs = listOfNotNull(externalResourcesDir),
+            runner = runner.remote,
           ) ?: return@ServePerPreviewDaemonPool null
         openHost(ppState)
       }
@@ -4868,6 +4906,7 @@ public class ServeRunner(
         // Still prints as before; also keeps the last line, which on the failure path IS the
         // reason materialize returned null. ServeCatalogStore appends it to the degradation.
         onLog = liveLaneLaunchLog.sink(system),
+        runner = runner.remote,
       )
         ?: run {
           perPreviewPool.close()
@@ -4998,8 +5037,10 @@ public class ServeRunner(
     bakedFallback: () -> ServeHost,
     registry: ServeSessionRegistry,
     openHost: (ServeSessionState) -> ServeHost?,
+    guest: Boolean = false,
   ): Boolean {
     if (!allowRenderTrusted || bundles.isEmpty()) return false
+    val runner = liveRunner(system, guest) ?: return false
     data class Runtime(
       val published: ServeCatalogStore.TrustedModuleBundle,
       val state: ServeSessionState,
@@ -5030,6 +5071,7 @@ public class ServeRunner(
                 "$system:${published.module}",
                 extraMavenRepos = extraMavenRepos,
                 extraClasspathDirs = listOfNotNull(published.externalResourcesDir),
+                runner = runner.remote,
               ) ?: return@ServePerPreviewDaemonPool null
             openHost(state)?.let { ServeModuleLiveHost(it, published.localPreviewIds) }
           }
@@ -5047,6 +5089,7 @@ public class ServeRunner(
             // Keyed by catalog, not by module: the store looks the reason up by catalog id, and
             // the message materialize logs already names `<system>:<module>`.
             onLog = liveLaneLaunchLog.sink(system),
+            runner = runner.remote,
           )
             ?: run {
               pool.close()

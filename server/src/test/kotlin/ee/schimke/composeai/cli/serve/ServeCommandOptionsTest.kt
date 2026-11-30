@@ -9,6 +9,29 @@ import kotlin.test.assertTrue
 
 class ServeCommandOptionsTest {
   @Test
+  fun `the render guest runner is opt in`() {
+    assertNull(options(emptyList()).renderRunner)
+    val runner =
+      options(
+          listOf(
+            "--render-run-socket",
+            "/run/render/run.sock",
+            "--render-run-provided",
+            "/opt/android-sdk, /root/.m2/repository",
+          ),
+        )
+        .renderRunner
+    assertEquals(
+      RemoteRenderRunner(
+        launcher = java.io.File(ServeCommandOptions.DEFAULT_RENDER_RUN_LAUNCHER),
+        socket = java.io.File("/run/render/run.sock"),
+        provided = listOf(java.io.File("/opt/android-sdk"), java.io.File("/root/.m2/repository")),
+      ),
+      runner,
+    )
+  }
+
+  @Test
   fun `builder hostname and guide redirect are opt in and validated`() {
     assertNull(options(emptyList()).uiBuilderHost)
     assertNull(options(emptyList()).uiBuilderStartUrl)

@@ -492,7 +492,7 @@ class WatchFacePushCatalogFacesTest {
       register = register,
       trust = { trust },
       fetch = { url -> fetch()(url) },
-      buildTrustedBundle = { _, _, _, _, _, _ -> buildTrustedBundle() },
+      buildTrustedBundle = { _, _, _, _, _, _, _ -> buildTrustedBundle() },
     )
 
   private val storeFaceId = "catalog:wear-faces/digital__ideal__default__dark"
@@ -675,7 +675,7 @@ class WatchFacePushCatalogFacesTest {
         register = { n, h -> registered[n] = h },
         trust = { trust },
         fetch = fetch,
-        buildTrustedBundle = { _, _, _, _, _, _ -> false },
+        buildTrustedBundle = { _, _, _, _, _, _, _ -> false },
       )
     assertIs<ServeCatalogStore.Result.Ok>(store.load("wear-faces"))
     val previews =
