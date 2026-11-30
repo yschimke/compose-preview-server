@@ -1597,14 +1597,20 @@ public class ServeRunner(
         return null
       }
       is PlaygroundPublicGate.Decision.Allow -> {
+        // Repo-access gating admits a public lane, but only containment lets it serve.
+        ServePlaygroundContainment.refusal(public, configuredSandbox, probe)?.let { reason ->
+          System.err.println("serve: $reason")
+          workRoot.deleteRecursively()
+          return null
+        }
         System.err.println("serve: playground admitted — ${decision.detail}")
         admittedBy = decision.detail
       }
     }
     // A configured jail that can't launch here would silently break every snippet; drop the jail
     // and keep the caps (`-Xmx`, CPU cap, temp-dir confinement, TTL), see
-    // PlaygroundSandbox.droppingJail. Unreachable for the contained posture, which is refused above
-    // without a probe.
+    // PlaygroundSandbox.droppingJail. Token-gated hosts only: a public host was refused above by
+    // ServePlaygroundContainment rather than run uncontained.
     // Not for `systemd`/`strict`, whose resource caps live in the dropped `systemd-run` prefix:
     // refuse rather than run without the caps the operator asked for.
     if (probe != null && !probe.ran && configuredSandbox.profile.declaresResourceCaps) {
