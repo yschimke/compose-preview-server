@@ -2990,8 +2990,9 @@ class ServeCatalogStoreTest {
         else -> null
       }
     }
-    fun load(runner: String?): Triple<Boolean?, Boolean, Boolean> {
+    fun load(runner: String?, liveLaneStarts: Boolean = false): List<Boolean?> {
       var guest: Boolean? = null
+      var cleared = false
       var recorded = false
       var sourceBuilt = false
       val store =
@@ -3010,21 +3011,24 @@ class ServeCatalogStoreTest {
           // The guest lane is not running: the store must still not fall back to a host build.
           buildTrustedBundle = { _, _, _, _, _, _, g ->
             guest = g
-            false
+            liveLaneStarts
           },
           recordTrustedBundles = { _, _ -> recorded = true },
+          clearTrustedBundles = { cleared = true },
           buildTrustedSource = { _, _, _, _ ->
             sourceBuilt = true
             false
           },
         )
       assertTrue(store.load("compose-m3") is ServeCatalogStore.Result.Ok)
-      return Triple(guest, recorded, sourceBuilt)
+      return listOf(guest, recorded, sourceBuilt, cleared)
     }
 
-    assertEquals(Triple(true, false, false), load(TrustedBranch.RUNNER_GUEST))
+    assertEquals(listOf(true, false, false, true), load(TrustedBranch.RUNNER_GUEST))
+    // A guest lane that starts still drops what an earlier unrestricted load recorded.
+    assertEquals(listOf(true, false, false, true), load(TrustedBranch.RUNNER_GUEST, true))
     // The same producer without the restriction keeps every host lane.
-    assertEquals(Triple(false, true, true), load(null))
+    assertEquals(listOf(false, true, true, false), load(null))
   }
 
   @Test

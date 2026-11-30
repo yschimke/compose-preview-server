@@ -791,6 +791,9 @@ class ServeCatalogStore(
     // A producer trusted only in the render guest: its code runs there or nowhere. No Gradle build
     // of its source and no playground compile against its classes, both of which run on this host.
     val guestOnly = verdict is BundleVerifier.Verdict.Trusted && trust().requiresGuest(repo, branch)
+    // Targets an earlier, unrestricted load recorded go now: every live path below can return
+    // before the final clear, and none of them may leave this producer compilable on the host.
+    if (guestOnly) clearTrustedBundles(safe)
     // A published RC document is executable input to the browser player. Only an explicitly
     // trusted delivery branch may advertise that lane, and the bytes arrive only when requested.
     val replayableRcDocs =
