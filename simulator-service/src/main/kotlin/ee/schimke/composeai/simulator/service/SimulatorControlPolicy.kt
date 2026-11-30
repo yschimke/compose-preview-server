@@ -89,6 +89,51 @@ object SimulatorControlPolicy {
         if (value is JsonArray) Many(item, maxItems).check(value) else item.check(value)
     }
 
+    /** Text matching [pattern] whole, at most [maxLength] long. */
+    data class Matching(val pattern: Regex, val maxLength: Int) : Arg {
+      override fun check(value: JsonElement): JsonElement? {
+        val s = (value as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return null
+        return if (s.length <= maxLength && pattern.matches(s)) JsonPrimitive(s) else null
+      }
+    }
+
+    /**
+     * Bytes, as the simulator takes them: hex (`"0a1b"`), `{"text": …}`, `{"base64": …}` or an
+     * array of 0..255, at most [maxBytes].
+     */
+    data class Bytes(val maxBytes: Int) : Arg {
+      override fun check(value: JsonElement): JsonElement? =
+        when (value) {
+          is JsonPrimitive -> Matching(HEX, maxBytes * 2).check(value)
+          is JsonArray -> Many(Whole(0, 255), maxBytes).check(value)
+          is JsonObject -> {
+            val text = value["text"]?.let { Text(maxBytes).check(it) }
+            val base64 = value["base64"]?.let { Matching(BASE64, (maxBytes + 2) / 3 * 4).check(it) }
+            when {
+              value.size != 1 -> null
+              text != null -> JsonObject(mapOf("text" to text))
+              base64 != null -> JsonObject(mapOf("base64" to base64))
+              else -> null
+            }
+          }
+          else -> null
+        }
+    }
+
+    /** An object whose keys match [key] and whose values are [value]s, at most [maxEntries]. */
+    data class MapOf(val key: Regex, val value: Arg, val maxEntries: Int) : Arg {
+      override fun check(value: JsonElement): JsonElement? {
+        val obj = value as? JsonObject ?: return null
+        if (obj.size > maxEntries) return null
+        return JsonObject(
+          obj.entries.associate { (k, v) ->
+            if (k.length > 64 || !key.matches(k)) return null
+            k to (this.value.check(v) ?: return null)
+          },
+        )
+      }
+    }
+
     data class Obj(val fields: Map<String, Arg>) : Arg {
       override fun check(value: JsonElement): JsonElement? {
         val obj = value as? JsonObject ?: return null
@@ -159,6 +204,106 @@ object SimulatorControlPolicy {
     )
 
   private val KEY = Arg.Text(32, KEYS)
+
+  private val HEX = Regex("(?:[0-9a-fA-F]{2})*")
+  private val BASE64 = Regex("[A-Za-z0-9+/]*={0,2}")
+
+  /** A Bluetooth address, `AA:BB:CC:DD:EE:FF`. */
+  private val ADDRESS = Arg.Matching(Regex("[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}"), 17)
+
+  /** A 16-, 32- or 128-bit Bluetooth UUID. */
+  private val UUID =
+    Regex(
+      "[0-9a-fA-F]{4}|[0-9a-fA-F]{8}|" +
+        "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+    )
+  private val UUID_ARG = Arg.Matching(UUID, 36)
+
+  /** A characteristic's value or a notification's: small, as an ATT payload is. */
+  private val GATT_BYTES = Arg.Bytes(512)
+
+  private val GATT =
+    Arg.Obj(
+      mapOf(
+        "services" to
+          Arg.Many(
+            Arg.Obj(
+              mapOf(
+                "uuid" to UUID_ARG,
+                "characteristics" to
+                  Arg.Many(
+                    Arg.Obj(
+                      mapOf(
+                        "uuid" to UUID_ARG,
+                        "properties" to
+                          Arg.Many(
+                            Arg.Text(
+                              16,
+                              setOf("read", "write", "writeNoResponse", "notify", "indicate"),
+                            ),
+                            5,
+                          ),
+                        "value" to GATT_BYTES,
+                      ),
+                    ),
+                    32,
+                  ),
+              ),
+            ),
+            16,
+          ),
+      ),
+    )
+
+  /**
+   * `bluetooth`: the adapter, BLE peripherals (with a GATT server each) and classic audio and
+   * serial devices, as the simulator plays them. Operator-only: it puts devices in range and speaks
+   * for them, which a viewer of someone else's app should not.
+   */
+  private val BLUETOOTH =
+    mapOf(
+      "op" to
+        Arg.Text(
+          16,
+          setOf(
+            "status",
+            "enable",
+            "disable",
+            "request",
+            "advertise",
+            "found",
+            "remove",
+            "bond",
+            "unbond",
+            "connect",
+            "battery",
+            "rfcomm",
+            "rfcommClose",
+            "notify",
+            "disconnect",
+          ),
+        ),
+      "address" to ADDRESS,
+      "name" to Arg.Text(100),
+      "rssi" to Arg.Whole(-127, 20),
+      "txPower" to Arg.Whole(-127, 20),
+      "connectable" to Arg.Flag,
+      "serviceUuids" to Arg.Many(UUID_ARG, 16),
+      "serviceData" to Arg.MapOf(UUID, Arg.Bytes(64), 8),
+      "manufacturerData" to Arg.MapOf(Regex("0[xX][0-9a-fA-F]{1,4}|[0-9]{1,5}"), Arg.Bytes(64), 8),
+      "gatt" to GATT,
+      "characteristic" to UUID_ARG,
+      "value" to GATT_BYTES,
+      "profiles" to Arg.Many(Arg.Text(4, setOf("a2dp", "hfp")), 2),
+      "deviceClass" to Arg.Matching(Regex("[A-Za-z_]{1,40}"), 40),
+      "uuids" to Arg.Many(UUID_ARG, 16),
+      "rfcomm" to Arg.Many(UUID_ARG, 8),
+      "socket" to Arg.Whole(0, 1_000_000),
+      "battery" to Arg.Whole(0, 100),
+      "level" to Arg.Whole(0, 100),
+      "answer" to Arg.Text(6, setOf("accept", "reject")),
+      "policy" to Arg.Text(6, setOf("accept", "reject", "ask")),
+    )
 
   private val SPECS: Map<String, Spec> =
     mapOf(
@@ -325,6 +470,7 @@ object SimulatorControlPolicy {
           mapOf(
             "level" to Arg.Whole(0, 100),
             "plugged" to Arg.Text(8, setOf("ac", "usb", "wireless", "none")),
+            "charging" to Arg.Flag,
             "powerSave" to Arg.Flag,
           ),
         ),
@@ -335,8 +481,12 @@ object SimulatorControlPolicy {
             "lat" to Arg.Num(-90.0, 90.0),
             "lng" to Arg.Num(-180.0, 180.0),
             "accuracy" to Arg.Num(0.0, 100_000.0),
+            "altitude" to Arg.Num(-1_000.0, 100_000.0),
+            "bearing" to Arg.Num(0.0, 360.0),
+            "speed" to Arg.Num(0.0, 1_000.0),
           ),
         ),
+      "bluetooth" to Spec(Tier.OPERATOR, BLUETOOTH),
       "timezone" to Spec(Tier.OPERATOR, mapOf("value" to Arg.Text(64))),
       "fontScale" to Spec(Tier.OPERATOR, mapOf("value" to Arg.Num(0.5, 3.0))),
       "qualifiers" to Spec(Tier.OPERATOR, mapOf("value" to Arg.Text(64))),

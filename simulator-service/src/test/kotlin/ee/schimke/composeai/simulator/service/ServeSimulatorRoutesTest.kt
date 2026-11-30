@@ -194,6 +194,28 @@ class ServeSimulatorRoutesTest {
   }
 
   @Test
+  fun `an app's fixture is stored through its config, and a bad one refused`() {
+    start()
+    registerPair(
+      """{"fixture":{"bluetooth":{"op":"connect","address":"00:11:22:33:44:55","name":"Buds"},
+          "devices":{"watch":{"battery":{"level":15}}}}}""",
+    )
+    val app = json(call("/admin/simulator/apps/demo", admin = true).second)
+    val fixture = app["config"]!!.jsonObject["fixture"]!!.jsonObject
+    assertEquals("Buds", fixture["bluetooth"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+    val (code, text) =
+      call(
+        "/admin/simulator/apps/demo",
+        "PUT",
+        """{"fixture":{"tap":{"x":1,"y":1}}}""".toByteArray(),
+        admin = true,
+      )
+    // Refused as any invalid config is, with the fixture's reason.
+    assertEquals(400, code, text)
+    assertTrue("not a fixture command" in text, text)
+  }
+
+  @Test
   fun `the registry is the operator's alone`() {
     start()
     assertEquals(404, call("/admin/simulator/apps").first)

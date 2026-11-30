@@ -130,6 +130,8 @@ class SimulatorSessions(
     val createdAtMillis: Long,
     val deadlineMillis: Long,
     internal val launch: SimulatorLaunch,
+    /** The app's test devices and data ([SimulatorFixture]), applied on every start. */
+    internal val fixture: List<SimulatorFixture.Step> = emptyList(),
   ) {
     @Volatile
     var stage: SimulatorStage = SimulatorStage.QUEUED
@@ -288,6 +290,17 @@ class SimulatorSessions(
         registry.apkFile(appId, it)
           ?: return Started.Invalid(422, "simulator_mode_unavailable", "$appId has no ${it.id} APK")
       }
+    val fixture =
+      when (
+        val parsed =
+          app.config.fixture?.let { SimulatorFixture.steps(it, mode.devices) }
+            ?: SimulatorFixture.Parsed.Ok(emptyList())
+      ) {
+        is SimulatorFixture.Parsed.Ok -> parsed.steps
+        // Checked when the app was registered; a policy that has since narrowed refuses it here.
+        is SimulatorFixture.Parsed.Invalid ->
+          return Started.Invalid(422, "simulator_fixture_invalid", parsed.reason)
+      }
     when (val availability = runtime.availability()) {
       is SimulatorRuntime.Availability.Unavailable ->
         return Started.Unavailable(availability.code, availability.reason)
@@ -343,6 +356,7 @@ class SimulatorSessions(
                 network = app.config.network,
                 launcher = app.config.launcher,
               ),
+            fixture = fixture,
           )
           .also {
             sessions[it.id] = it
@@ -453,6 +467,12 @@ class SimulatorSessions(
         }
         Thread.sleep(BOOT_POLL_MILLIS)
       }
+      // The test devices and data before anything else: the app's restored screen, and the first
+      // viewer, find the device already set up.
+      applyFixture(session, process)?.let { problem ->
+        fail(session, "simulator_fixture_failed", problem, process.stderrTail())
+        return
+      }
       restoreState(session)
       for (device in session.devices) runCatching { learnDisplay(session, device) }
       if (!session.stage.ended) {
@@ -468,6 +488,29 @@ class SimulatorSessions(
       if (session.stage.ended) runCatching { process.close() }
       pump()
     }
+  }
+
+  /**
+   * Runs [session]'s fixture steps in order; the first that fails stops it, and its reason (the
+   * simulator's own, redacted) is returned, as `--state` stops a launch on a failing command.
+   */
+  private fun applyFixture(session: Session, process: SimulatorProcess): String? {
+    for (step in session.fixture) {
+      if (session.stage.ended) return null
+      val failure =
+        runCatching {
+          process.command(step.device, step.decision.command, COMMAND_TIMEOUT_MILLIS)
+        }
+          .exceptionOrNull() ?: continue
+      val reason =
+        SimulatorControlPolicy.redact(
+            JsonPrimitive(failure.message ?: "$failure"),
+            runtime.hostRoots(),
+          )
+          .let { (it as JsonPrimitive).content }
+      return "the app's fixture failed at \"${step.decision.cmd}\" on ${step.device.id}: $reason"
+    }
+    return null
   }
 
   /** A woken hibernated session: each device's top activity, recreated from what it saved. */

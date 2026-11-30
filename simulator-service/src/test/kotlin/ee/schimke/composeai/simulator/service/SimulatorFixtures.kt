@@ -96,6 +96,8 @@ internal class FakeSimulatorRuntime(
   /** An answer to give instead of the default, by command name. */
   val answers = java.util.concurrent.ConcurrentHashMap<String, JsonElement>()
   var bootEvents: Boolean = true
+  /** Commands the simulator refuses, by name, with its message. */
+  val failing = java.util.concurrent.ConcurrentHashMap<String, String>()
 
   inner class Process(
     val launch: SimulatorLaunch,
@@ -117,6 +119,7 @@ internal class FakeSimulatorRuntime(
       check(!paused) { "a command reached a frozen simulator" }
       commands += Sent(launch.sessionId, device, command)
       val cmd = (command["cmd"] as JsonPrimitive).content
+      failing[cmd]?.let { throw SimulatorCommandException(it) }
       answers[cmd]?.let {
         return it
       }
