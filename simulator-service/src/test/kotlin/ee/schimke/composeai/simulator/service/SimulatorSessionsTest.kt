@@ -388,4 +388,51 @@ class SimulatorSessionsTest {
 
   private fun kotlinx.serialization.json.JsonElement.jsonObject() =
     this as kotlinx.serialization.json.JsonObject
+
+  @Test
+  fun `an app's fixture is applied on each device before the session goes live`() {
+    pool(SimulatorSessions.Capacity(memoryBudgetMb = 100_000))
+    val fixture =
+      kotlinx.serialization.json.Json.parseToJsonElement(
+          """{"battery":{"level":9},"devices":{"watch":{"bluetooth":
+             {"op":"connect","address":"00:11:22:33:44:55","name":"Buds"}}}}""",
+        )
+        .let { it as kotlinx.serialization.json.JsonObject }
+    registry.putConfig("demo", SimulatorAppConfig(fixture = fixture))
+    val s = start(mode = SimulatorMode.PAIRED)
+    boot(s)
+    val sent =
+      runtime.commands
+        .filter { it.sessionId == s.id }
+        .map {
+          "${it.device.id}/${(it.command["cmd"] as kotlinx.serialization.json.JsonPrimitive).content}"
+        }
+    val fixtureSteps = listOf("phone/battery", "watch/battery", "watch/bluetooth")
+    assertEquals(
+      fixtureSteps,
+      sent.filter { it.substringAfter('/') in setOf("battery", "bluetooth") },
+    )
+    // Before anything a viewer could send, and before the display is learnt.
+    assertEquals(fixtureSteps, sent.take(3))
+  }
+
+  @Test
+  fun `a fixture step the simulator refuses fails the session, with its reason redacted`() {
+    pool(SimulatorSessions.Capacity(memoryBudgetMb = 100_000))
+    registry.putConfig(
+      "demo",
+      SimulatorAppConfig(
+        fixture =
+          kotlinx.serialization.json.Json.parseToJsonElement("""{"battery":{"level":9}}""")
+            as kotlinx.serialization.json.JsonObject,
+      ),
+    )
+    runtime.failing["battery"] = "no battery at /srv/simulator/state/x"
+    val s = start()
+    processOf(s).ready()
+    awaitStage(s, SimulatorStage.FAILED)
+    assertEquals("simulator_fixture_failed", s.failureCode)
+    assertTrue("\"battery\" on phone" in s.failureReason!!, s.failureReason)
+    assertTrue("/srv/simulator" !in s.failureReason!!, s.failureReason)
+  }
 }

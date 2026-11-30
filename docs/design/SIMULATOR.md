@@ -75,7 +75,7 @@ Robolectric is not a sandbox: the app's code runs in an ordinary JVM on this hos
    kept argument is a host path. Viewers (a page, an embed) get input and reading what is on screen;
    the operator tier (the admin token, an agent testing the app) adds app and device state:
    permissions, network, `startActivity`, notifications, logcat dumps, the Data Layer, battery,
-   location. Results and events pass through `redact`, which drops path-valued keys and any string
+   location, and Bluetooth devices (peripherals with a GATT server, headphones, RFCOMM). Results and events pass through `redact`, which drops path-valued keys and any string
    naming a host directory; viewers see only listed events and fields.
 3. **A session is a capability.** Its 32-byte secret, returned only to its starter, is required by
    its socket and every per-session route, whatever else the route checks.
@@ -219,6 +219,112 @@ offers "try it".
   metadata. A render-host `AppSimulatorLauncher` (as `DwfSimulatorLauncher` is for watch faces) would
   remove the former; an AppCDS archive of the simulator classpath could share much of the latter
   between JVMs and shorten boots.
+
+## Test devices, responders and scripts
+
+Three features let a session show more than an app on an empty device. Fixtures are built. The
+other two are designed here and not built yet. All three reuse one check: every command they send
+goes through `SimulatorControlPolicy`, at a stated tier, exactly as if a client had sent it.
+Nothing they carry is code, and nothing reaches the host.
+
+### Fixtures: the devices and data a session starts with (built)
+
+`config.fixture` (`PUT /admin/simulator/apps/{app}/config`) is the simulator's own `--state`
+document. Every key but `devices` is a control command, and its value is that command's arguments:
+one object, or a list applied in order. A fixture written for `android-simulator --state` works
+here:
+
+```json
+{
+  "battery": {"level": 9},
+  "bluetooth": [
+    {"op": "connect", "address": "00:11:22:33:44:55", "name": "Pixel Buds", "battery": 80},
+    {"op": "advertise", "address": "C0:FF:EE:00:00:01", "name": "HRM", "serviceUuids": ["180D"],
+     "gatt": {"services": [{"uuid": "180D", "characteristics": [
+       {"uuid": "2A37", "properties": ["read", "notify"], "value": "0048"}]}]}}
+  ],
+  "devices": {"watch": {"battery": {"level": 15}}}
+}
+```
+
+- **What it may hold:** device state only (`SimulatorFixture.COMMANDS`). That covers Bluetooth,
+  battery, location, network, permissions, notifications, the Data Layer's capabilities, time zone,
+  font scale, qualifiers and the clipboard. Input and screen-reading commands are refused.
+- **How it is checked:** each step is checked as an operator command. That adds `bluetooth` to the
+  operator tier, with:
+  - addresses, UUIDs and the `op` set checked;
+  - advertising data, manufacturer data and service data as bounded maps;
+  - a GATT spec's services, characteristics and properties;
+  - byte values as hex, `{text}`, `{base64}` or a 0–255 array, at most 512 bytes.
+
+  It is checked when stored, against both devices, and again when a session starts.
+- **Order:** the shared sections run on each device of the session, then the device's own section
+  under `devices`. A paired app's watch can carry its own headphones or battery level.
+- **When it runs:** once every device reports `ready`, before a hibernated session's screens are
+  restored and before the session goes live. A woken session gets the fixture again, since its new
+  simulator starts with none of it.
+- **If a step fails:** the session fails with `simulator_fixture_failed`, naming the step, with the
+  simulator's reason redacted. This matches `--state`, which stops a launch on a failing command
+  rather than starting with a silently different device.
+- **Limits:** 64 steps and 64 KB.
+
+### Responders: scripted answers from a test device (designed)
+
+A fixture puts a device in range, but something must play it. On the CLI that is the agent, or a
+**peer**: an arbitrary process given the device's events. A peer is code the publisher chose, so
+the service doesn't run one. Instead, `config.responders` is a list of declarative rules that
+sim-web evaluates against the session's events:
+
+```json
+{"on": {"event": "gatt", "op": "write", "address": "C0:FF:EE:00:00:01", "characteristic": "2A39",
+        "value": "01"},
+ "send": [{"cmd": "bluetooth", "op": "notify", "address": "C0:FF:EE:00:00:01",
+           "characteristic": "2A37", "value": "0050"}],
+ "delayMs": 200}
+```
+
+- **`on`** matches an event's fields exactly. The allowed fields are `event`, `op`, `address`,
+  `characteristic`, `socket`, and `value` as bytes, with a prefix match allowed.
+- **`send`** is fixture-style steps, checked the same way when stored.
+- **`delayMs`** is bounded.
+- **Limits:**
+  - at most 32 rules;
+  - at most 8 sends per match;
+  - a rate limit per session, so two rules can't feed each other forever;
+  - no state beyond an optional `once`.
+
+That covers a heart-rate monitor answering a control-point write, headphones answering an HFP AT
+command over RFCOMM, or a serial device echoing. Anything that needs real logic stays a CLI peer
+until a jailed peer exists. A jailed peer would run in the guest beside its app, under the same
+bubblewrap profile, and is not planned.
+
+### Scripts: running a scenario against a session (designed)
+
+The simulator's `--scenario` format already has steps: control commands, `tap: <label>`, `waitFor`
+a label or an event, `expect` and snapshots, with groups and includes. Its runner, `ScenarioRunner`,
+is in the CLI, which sim-run does not use.
+
+The plan:
+
+1. **Move the step interpreter into `simulator-launch`**, so the CLI and this service run one format.
+2. **Run it in sim-web,** against a live session. `POST …/sessions/{id}/scenario` with the document
+   returns a `report.json` and the snapshots, as the CLI writes them. Each step that becomes a
+   command is checked by the policy at the caller's tier:
+   - a viewer's script may only tap, type, wait and read;
+   - the operator's may also set device state.
+3. **Refuse what touches the host:** `shell`, `files`, `peer`, `pick files`, the browser's host
+   mode, `include` of a file (only the document's own `groups`), and any step the policy doesn't
+   name.
+4. **Bound a run:** its steps, its total time (within the session's lifetime) and its snapshots.
+
+This serves a "run this script" control on a session, and later a publisher's headless check of a
+published build.
+
+### Paired phone and watch apps
+
+Already supported: an app with both APKs offers the `paired` mode, which runs both simulators joined
+by the simulated Wearable Data Layer (the hubs on Unix sockets inside sim-run's jail). Both APKs must
+share a package name. A fixture's `devices` section sets each one up on its own.
 
 ## Not done
 

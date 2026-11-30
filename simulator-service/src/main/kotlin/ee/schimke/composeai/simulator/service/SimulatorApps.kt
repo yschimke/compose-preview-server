@@ -8,6 +8,7 @@ import java.security.MessageDigest
 import java.util.zip.ZipFile
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /** A device of a simulator session. The ids are the CLI's own `--pair` device names. */
 enum class SimulatorDevice(val id: String) {
@@ -61,6 +62,11 @@ data class SimulatorAppConfig(
   /** The longest a session may live, in minutes, however active. */
   val maxSessionMinutes: Int = 15,
   val embed: SimulatorEmbedPolicy = SimulatorEmbedPolicy(),
+  /**
+   * Test devices and data every session starts with ([SimulatorFixture]): Bluetooth headphones and
+   * peripherals, the battery, a location fix, permissions. The `--state` format; null for none.
+   */
+  val fixture: JsonObject? = null,
 ) {
   /** Why this config cannot be stored, or null. */
   fun problem(): String? {
@@ -70,6 +76,9 @@ data class SimulatorAppConfig(
     if (network !in NETWORK_MODES) return "network must be one of $NETWORK_MODES"
     if (maxSessionMinutes !in 1..MAX_SESSION_MINUTES) {
       return "maxSessionMinutes must be 1..$MAX_SESSION_MINUTES"
+    }
+    fixture?.let(SimulatorFixture::problem)?.let {
+      return "fixture: $it"
     }
     return embed.problem()
   }
