@@ -9,7 +9,7 @@ interim containment it replaces.
 
 Every lane that runs code someone else supplied moves out of the secret-holding server containers
 and into **`render-run`**, a process in a KVM guest on the same box, shaped exactly like
-[`sim-run`](SIMULATOR_BUILD_PUBLISHING.md#where-it-runs-one-box-a-guest-vm-on-it):
+[`sim-run`](https://github.com/yschimke/android-simulator/blob/main/docs/design/SIMULATOR_BUILD_PUBLISHING.md#where-it-runs-one-box-a-guest-vm-on-it):
 
 - the guest has **no network card** (`-nic none`) and **holds no secret**;
 - its only link is **one vsock port**, reached from a host socket only the server containers can
@@ -199,9 +199,10 @@ the DWF daemon is capped at `768m`; RC workers are small and pooled.
 1. **Hostile test first.** A test bundle and a test `.rc` that read `/proc/1/environ`, `~/.ssh`,
    `169.254.169.254` and the host's loopback, open a raw socket and fork-bomb, run under
    `render-run` end to end. Nothing below ships until it is green (as for `sim-run`).
-2. **`render-run` and `render-exec`** in `:simulator-service`'s neighbour module (`:render-run`),
-   reusing `RunnerWire`, the SHA-256 transfer from `SimulatorRunner`, and `simulator-launch`'s
-   jail. Unit-tested over a socketpair; no VM needed.
+2. **`render-run` and `render-exec`** in a module of their own (`:render-run`), reusing
+   `simulator-launch`'s jail and the shape of `simulator-service`'s runner protocol (`RunnerWire`,
+   the SHA-256 transfer in `SimulatorRunner`). Those moved to yschimke/android-simulator with the
+   service; copy the small wire, or publish it from there, rather than depend on the service. Unit-tested over a socketpair; no VM needed.
 3. **`deploy/render/`** in preview-coo-ee, copied from `deploy/sim/`: `host/install.sh`,
    `render-vm.service` (CID 43, `-nic none`, `snapshot=on`), `render-vsock.service`, the guest
    image from pins, `test-render-layout.sh` in `verify.yml`.

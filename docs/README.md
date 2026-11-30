@@ -58,9 +58,10 @@ This repository keeps only the boundary, contract, and server-side integration d
   scoped acceptance.
 - [design/MULTIPLAYER_WORKFLOW.md](design/MULTIPLAYER_WORKFLOW.md) — **proposal**: what a
   multiplayer design/engineering/product workflow would look like over what exists today.
-- [design/SIMULATOR_BUILD_PUBLISHING.md](design/SIMULATOR_BUILD_PUBLISHING.md) — **proposal**:
-  publishing PR and local app builds to a separate, jailed `sim.coo.ee`; maintainer-only
-  publishing, repo-permission-gated viewing, and expiry an hour after the PR closes.
+- The hosted simulator (`sim.coo.ee`, `simulator-service`) moved to
+  [yschimke/android-simulator](https://github.com/yschimke/android-simulator), beside the jail it
+  runs apps in: its design is `docs/SIMULATOR_SERVICE.md` there, and publishing builds to it is
+  `docs/design/SIMULATOR_BUILD_PUBLISHING.md`.
 - [design/RENDER_RUN_GUEST.md](design/RENDER_RUN_GUEST.md) — **proposal**: moving every
   code-running lane (catalog daemons, RC players, DWF, compile engine) into `render-run`, a KVM
   guest with no network card reached over vsock, shaped like `sim-run`.
