@@ -265,6 +265,64 @@ class ServeUiBuilderRoutesTest {
   }
 
   @Test
+  fun `the summary view lists every catalog without what only editing reads`() {
+    val full =
+      CatalogCapabilityV1.Builder(
+          "compose-ui-builder-catalog/v1",
+          CatalogBenchmarkV1.Builder("custom-kit", "source", "custom-kit", "revision-7", "rt")
+            .build(),
+          emptyList(),
+        )
+        .also {
+          it.statusSemantics =
+            kotlinx.serialization.json.buildJsonObject {
+              put("newDesign", kotlinx.serialization.json.JsonObject(emptyMap()))
+              put("platform", kotlinx.serialization.json.JsonPrimitive("mobile"))
+              put("components", kotlinx.serialization.json.JsonObject(emptyMap()))
+              put("builtins", kotlinx.serialization.json.JsonObject(emptyMap()))
+            }
+        }
+        .build()
+    listedCatalogs = listOf(full)
+    fun list(query: String) =
+      client
+        .newCall(
+          Request.Builder()
+            .url("http://127.0.0.1:${server.port}$UI_BUILDER_CATALOGS_PATH$query")
+            .header(ACTOR_HEADER, "reader")
+            .build(),
+        )
+        .execute()
+    val summary =
+      list("?view=summary").use { response ->
+        assertEquals(200, response.code)
+        assertEquals("private, no-cache", response.header("Cache-Control"))
+        assertNotNull(response.header("ETag"))
+        val envelope = json.decodeFromString<HttpResponseEnvelopeV1>(response.body.string())
+        assertIs<ee.schimke.composeai.uibuilder.protocol.CatalogsResponseV1>(envelope.response)
+          .catalogs
+          .single()
+      }
+    assertEquals(full.benchmark, summary.benchmark)
+    assertEquals(full.schema, summary.schema)
+    assertEquals(emptyList(), summary.components)
+    assertEquals(setOf("newDesign", "platform"), summary.statusSemantics.keys)
+    // The full list is untouched by the view.
+    list("").use {
+      val envelope = json.decodeFromString<HttpResponseEnvelopeV1>(it.body.string())
+      assertEquals(
+        listOf(full),
+        assertIs<ee.schimke.composeai.uibuilder.protocol.CatalogsResponseV1>(envelope.response)
+          .catalogs,
+      )
+    }
+    list("?view=everything").use {
+      assertEquals(400, it.code)
+      assertEquals("no-store", it.header("Cache-Control"))
+    }
+  }
+
+  @Test
   fun `the catalog list refuses missing credentials and forbidden identities uncached`() {
     for ((actor, expected) in listOf(null to 401, "forbidden" to 403)) {
       val request =
