@@ -3361,6 +3361,10 @@ class ServeHttpServer(
   /** `GET /docs`: the upload surface — drop a known document, get an expiring permalink back. */
   private suspend fun RoutingContext.handleDocUploadPage(store: ServeDocStore) {
     if (rejectBadToken()) return
+    if (anonymousDocUploadRefused()) {
+      githubAuth?.let { call.respondRedirect(it.loginPath(call)) }
+      return
+    }
     markGeneration("static-page", pageCacheControl())
     call.respondText(
       ServeWeb.docUploadPage(
@@ -3379,8 +3383,30 @@ class ServeHttpServer(
    * `POST /docs` (body = document, or `?url=`): ingest and answer with its expiring permalink.
    * `?name=` is a display label only; the store content-sniffs the format.
    */
+  /**
+   * True when a public host with GitHub sign-in configured is asked to ingest a document by someone
+   * who is neither a signed-in member nor the operator. A stored document is input to the RC
+   * players (`/d/<id>/render.png`) and to the browser player, so a host that has sign-in keeps
+   * strangers from supplying it. A public host without sign-in keeps the anonymous lane it opted
+   * into with `--accept-docs`; a private host already required the token in
+   * [rejectBadTokenForIngest].
+   */
+  private fun RoutingContext.anonymousDocUploadRefused(): Boolean {
+    val auth = githubAuth ?: return false
+    if (!isPublic) return false
+    if (call.presentsOperatorCredential()) return false
+    return auth.currentLogin(call) == null
+  }
+
   private suspend fun RoutingContext.handleDocUpload(store: ServeDocStore) {
     if (rejectBadTokenForIngest()) return
+    if (anonymousDocUploadRefused()) {
+      call.respondText(
+        "Uploading a document needs a GitHub sign-in.",
+        status = HttpStatusCode.Unauthorized,
+      )
+      return
+    }
     val name = call.request.queryParameters["name"]
     val url = call.request.queryParameters["url"]
     // Cap the body as it streams in — receiving it whole first would let a client OOM the server
