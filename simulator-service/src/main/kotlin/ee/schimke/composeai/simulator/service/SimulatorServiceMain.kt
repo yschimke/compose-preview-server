@@ -134,6 +134,10 @@ private constructor(
         // A signed-in GitHub account, named as the preview server named it; none without sign-in.
         signedInActor = { call -> githubAuth?.currentSignedInLogin(call)?.let { "github:$it" } },
         clientAddress = { call -> clientAddress(call, config.trustForwarded) },
+        signIn =
+          githubAuth?.let {
+            SimulatorSignIn(ServeGithubAuth.START_PATH, ServeGithubAuth.LOGOUT_PATH)
+          },
       )
     }
   }

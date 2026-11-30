@@ -12,7 +12,9 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
@@ -51,7 +53,12 @@ class ServeSimulatorRoutesTest {
     server?.stop(100, 500)
   }
 
-  private fun start(enabled: Boolean = true, maxSessions: Int = 4, maxQueued: Int = 8) {
+  private fun start(
+    enabled: Boolean = true,
+    maxSessions: Int = 4,
+    maxQueued: Int = 8,
+    signIn: SimulatorSignIn? = null,
+  ) {
     val registry = SimulatorAppRegistry(File(dir.toFile(), "apps"), onLog = {})
     val sim =
       ServeSimulator(
@@ -83,6 +90,7 @@ class ServeSimulatorRoutesTest {
             isOperator = { it.request.headers[SIMULATOR_ADMIN_HEADER] == TOKEN },
             signedInActor = { signedIn },
             enabled = enabled,
+            signIn = signIn,
           )
         }
       }
@@ -299,6 +307,51 @@ class ServeSimulatorRoutesTest {
         it.jsonObject["appId"]!!.jsonPrimitive.content
       },
     )
+  }
+
+  @Test
+  fun `the index offers sign-in, then links the apps a signed-in visitor may run`() {
+    start(signIn = SimulatorSignIn("/auth/github/start", "/auth/github/logout"))
+    registerPair("""{"access":"signed-in","label":"Demo <app>","description":"A & B"}""")
+
+    val signedOut = call("/").second
+    assertContains(signedOut, """href="/auth/github/start?return=%2F"""")
+    assertContains(signedOut, "Sign in to see the apps you can run.")
+    assertFalse(signedOut.contains("/simulator/demo"), "signed out: no app is listed")
+    val viewer = call("/simulator/demo").second
+    assertContains(
+      viewer,
+      "\"signIn\":\"/auth/github/start\"",
+      message = "a refused start links here",
+    )
+    assertContains(viewer, """<a class="muted" href="/">All apps</a>""")
+
+    signedIn = "github:someone"
+    val page = call("/").second
+    assertContains(page, "Signed in as someone")
+    assertContains(page, """<a href="/simulator/demo"><strong>Demo &lt;app&gt;</strong></a>""")
+    assertContains(page, "phone · watch · paired")
+    assertContains(page, "<p>A &amp; B</p>")
+    assertContains(page, """fetch("/auth/github/logout?return=%2F"""")
+    assertFalse(page.contains("Sign in with GitHub"))
+  }
+
+  @Test
+  fun `the index lists no operator-only app to a signed-in visitor, and every app to the operator`() {
+    start()
+    registerPair()
+    signedIn = "github:someone"
+    val page = call("/").second
+    assertContains(page, "There are no apps you can run yet.")
+    assertFalse(page.contains("/simulator/demo"))
+    assertFalse(page.contains("sim-signout"), "no sign-in configured: no sign-out button")
+    assertContains(call("/", admin = true).second, """href="/simulator/demo"""")
+  }
+
+  @Test
+  fun `the index says when the simulator is off`() {
+    start(enabled = false)
+    assertContains(call("/").second, "This server does not run the simulator.")
   }
 
   @Test

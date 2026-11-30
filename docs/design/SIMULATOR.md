@@ -5,8 +5,9 @@
 The server runs operator-registered Android apps in compose-ai-tools' Robolectric simulator and
 streams them to a browser as interactive sessions: a **phone**, a **watch**, or **both paired** over
 the simulated Wearable Data Layer. A person drives a session on this server's page
-(`/simulator/<app>`), an agent drives it over REST, and a third-party site can **embed** it in an
-iframe and script it with `postMessage`.
+(`/simulator/<app>`, linked from `/`, which lists the apps the visitor may run and offers sign-in),
+an agent drives it over REST, and a third-party site can **embed** it in an iframe and script it
+with `postMessage`.
 
 It is **its own service**, `simulator-service` (`:simulator-service`), not part of the preview
 server: a registered app's code runs on the host that serves it, and the preview server holds the

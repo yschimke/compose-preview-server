@@ -157,6 +157,11 @@ internal data class SimulatorServiceStatusV1(
   val activeSessions: Int,
 )
 
+/**
+ * Where the index page sends a visitor to sign in and out; null where sign-in is not configured.
+ */
+internal data class SimulatorSignIn(val startPath: String, val logoutPath: String)
+
 @Serializable internal data class SimulatorEmbedTokenRequestV1(val ttlSeconds: Long = 900)
 
 @Serializable
@@ -188,7 +193,8 @@ private const val MAX_COMMAND_BYTES = 6 * 1024 * 1024
  * |`…/sessions/{id}` status, commands, screenshot, socket, `DELETE`                         |the session's secret, which only its starter holds                                                                                     |
  *
  * [isOperator] checks the admin token; [signedInActor] names the signed-in account, or null;
- * [clientAddress] keys embed rate limits; [enabled] is `features.simulator`.
+ * [clientAddress] keys embed rate limits; [enabled] is `features.simulator`. `GET /` lists the apps
+ * the caller could start, each linked to its page, with [signIn]'s way in and out.
  */
 internal fun Route.installSimulatorRoutes(
   simulator: ServeSimulator,
@@ -197,6 +203,7 @@ internal fun Route.installSimulatorRoutes(
   clientAddress: (ApplicationCall) -> String = { it.request.local.remoteAddress },
   enabled: Boolean = true,
   page: (title: String, body: String) -> String = ::simulatorPlainPage,
+  signIn: SimulatorSignIn? = null,
 ) {
   val registry = simulator.registry
   val sessions = simulator.sessions
@@ -425,15 +432,15 @@ internal fun Route.installSimulatorRoutes(
     )
   }
 
+  /** The apps the operator, or a signed-in caller ([signedIn]), could start. */
+  suspend fun startable(operator: Boolean, signedIn: Boolean): List<SimulatorAppV1> =
+    withContext(Dispatchers.IO) { registry.list() }
+      .filter { it.modes.isNotEmpty() }
+      .filter { operator || (signedIn && it.config.access == SimulatorAppConfig.ACCESS_SIGNED_IN) }
+
   get("$SIMULATOR_API/apps") {
     val operator = isOperator(call)
-    val signedIn = !operator && signedInActor(call) != null
-    val apps =
-      withContext(Dispatchers.IO) { registry.list() }
-        .filter { it.modes.isNotEmpty() }
-        .filter {
-          operator || (signedIn && it.config.access == SimulatorAppConfig.ACCESS_SIGNED_IN)
-        }
+    val apps = startable(operator, signedIn = !operator && signedInActor(call) != null)
     call.json(
       HttpStatusCode.OK,
       SIM_JSON.encodeToString(
@@ -673,6 +680,18 @@ internal fun Route.installSimulatorRoutes(
 
   // --- Pages -----------------------------------------------------------------------------------
 
+  // The apps this visitor could start, linked to their pages; signed out, a way to sign in.
+  get("/") {
+    val operator = isOperator(call)
+    val actor = if (operator) null else signedInActor(call)
+    val apps = if (enabled) startable(operator, signedIn = actor != null).map(::summary) else null
+    call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+    call.respondText(
+      page("Android simulator", simulatorIndexBody(actor?.substringAfter(':'), apps, signIn)),
+      ContentType.Text.Html,
+    )
+  }
+
   get("/simulator/{appId}") {
     val appId = call.parameters["appId"].orEmpty()
     if (!SimulatorAppRegistry.isAppId(appId))
@@ -681,7 +700,15 @@ internal fun Route.installSimulatorRoutes(
     // A static shell: it learns nothing about the app until its start request is authorized, so
     // the page itself reveals nothing, and is the same for every caller.
     call.respondText(
-      page("Simulator", simulatorViewerBody(appId, embed = false, allowedParents = emptyList())),
+      page(
+        "Simulator",
+        simulatorViewerBody(
+          appId,
+          embed = false,
+          allowedParents = emptyList(),
+          signInPath = signIn?.startPath,
+        ),
+      ),
       ContentType.Text.Html,
     )
   }

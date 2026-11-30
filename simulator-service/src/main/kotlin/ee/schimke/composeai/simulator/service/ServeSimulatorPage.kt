@@ -18,6 +18,8 @@ internal fun simulatorPlainPage(title: String, body: String): String =
  * The viewer, for this server's page and for an embed alike. Its config names the app, whether it
  * is an embed, and the origins its parent may be ([allowedParents]): the only windows it talks to
  * with `postMessage`. Everything the app is, it learns from its start request, which is authorized.
+ * On this server's page, [signInPath] is where a start refused for want of sign-in points the
+ * visitor, back to this page.
  */
 internal fun simulatorViewerBody(
   appId: String,
@@ -25,6 +27,7 @@ internal fun simulatorViewerBody(
   allowedParents: List<String>,
   label: String? = null,
   modes: List<String> = emptyList(),
+  signInPath: String? = null,
 ): String {
   val config = buildJsonObject {
     put("appId", appId)
@@ -34,14 +37,16 @@ internal fun simulatorViewerBody(
     put("modes", JsonArray(modes.map(::JsonPrimitive)))
     put("api", SIMULATOR_API)
     put("adminHeader", SIMULATOR_ADMIN_HEADER)
+    signInPath?.takeUnless { embed }?.let { put("signIn", it) }
   }
     .toString()
   // Inside <script>: never let a value close the element.
   .replace("<", "\\u003c")
+  val home = if (embed) "" else """<a class="muted" href="/">All apps</a>"""
   return """
 <main class="sim ${if (embed) "embed" else "page"}">
   <header class="bar">
-    <strong id="sim-title">${html(label ?: appId)}</strong>
+    $home<strong id="sim-title">${html(label ?: appId)}</strong>
     <span id="sim-mode-wrap" hidden><select id="sim-mode" aria-label="Device"></select></span>
     <button id="sim-start" type="button">Run</button>
     <button id="sim-stop" type="button" hidden>End</button>
@@ -59,6 +64,56 @@ internal fun simulatorViewerBody(
 <script type="application/json" id="sim-config">$config</script>
 <script>$SIMULATOR_JS</script>"""
 }
+
+/**
+ * The index: who is signed in and the apps they could start ([apps]; null while the simulator is
+ * off), each linked to its page. Signed out, it offers [signIn] instead.
+ */
+internal fun simulatorIndexBody(
+  viewer: String?,
+  apps: List<SimulatorAppSummaryV1>?,
+  signIn: SimulatorSignIn?,
+): String {
+  val account =
+    when {
+      viewer != null && signIn != null ->
+        """<span class="muted">Signed in as ${html(viewer)}</span>""" +
+          """<button id="sim-signout" type="button">Sign out</button>"""
+      viewer != null -> """<span class="muted">Signed in as ${html(viewer)}</span>"""
+      signIn != null ->
+        """<a class="button primary" href="${html(signIn.startPath)}?return=%2F">Sign in with GitHub</a>"""
+      else -> ""
+    }
+  val list =
+    when {
+      apps == null -> """<p class="message">This server does not run the simulator.</p>"""
+      apps.isNotEmpty() ->
+        apps.joinToString("", """<ul class="apps">""", "</ul>") { app ->
+          val description = app.description?.let { "<p>${html(it)}</p>" }.orEmpty()
+          """<li><a href="/simulator/${html(app.appId)}"><strong>${html(app.label)}</strong></a>""" +
+            """<span class="muted">${html(app.modes.joinToString(" · "))}</span>$description</li>"""
+        }
+      viewer == null && signIn != null ->
+        """<p class="message">Sign in to see the apps you can run.</p>"""
+      else -> """<p class="message">There are no apps you can run yet.</p>"""
+    }
+  // A JSON POST: this service refuses a form post that carries the session cookie.
+  val signOut =
+    if (viewer == null || signIn == null) ""
+    else
+      "<script>document.getElementById('sim-signout').addEventListener('click',()=>fetch(" +
+        jsString(signIn.logoutPath + "?return=%2F") +
+        ",{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'}," +
+        "body:'{}'}).finally(()=>location.assign('/')));</script>"
+  return """
+<main class="sim page">
+  <header class="bar"><strong>Android simulator</strong>$account</header>
+  $list
+</main>$signOut"""
+}
+
+/** [text] as a JavaScript string literal that cannot close its `<script>` element. */
+private fun jsString(text: String): String = JsonPrimitive(text).toString().replace("<", "\\u003c")
 
 private fun html(text: String): String =
   text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
@@ -91,6 +146,12 @@ button:hover{border-color:var(--accent)}#sim-start{background:var(--accent);bord
 .devices.asleep::after{content:attr(data-label);position:absolute;left:50%;transform:translateX(-50%);margin-top:-28px;background:var(--panel);border:1px solid var(--edge);border-radius:999px;padding:6px 14px;font-size:13px}
 .devices{position:relative}
 .log ol{max-height:220px;overflow:auto;font:12px ui-monospace,monospace;padding-left:20px}
+a{color:var(--accent)}
+a.button{display:inline-block;text-decoration:none;border:1px solid var(--edge);background:var(--panel);color:var(--fg);border-radius:8px;padding:6px 12px}
+a.button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.apps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.apps li{background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.apps li a{text-decoration:none;font-size:15px}.apps li p{flex-basis:100%;margin:0}
 """
 
 /**
@@ -169,6 +230,16 @@ private const val SIMULATOR_JS =
     const body = await r.json().catch(() => ({}));
     if (!r.ok) {
       ${'$'}('sim-start').disabled = false;
+      if (body.code === 'simulator_sign_in_required' && cfg.signIn) {
+        // Signed out: say so with the way in, which comes back to this page.
+        say('Sign in to run this app. ');
+        const a = document.createElement('a');
+        a.href = cfg.signIn + '?return=' + encodeURIComponent(location.pathname + location.search);
+        a.textContent = 'Sign in with GitHub';
+        ${'$'}('sim-message').appendChild(a);
+        toParent('error', { code: body.code, reason: body.reason });
+        return;
+      }
       say(body.reason || ('The simulator could not start (' + r.status + ').'));
       toParent('error', { code: body.code, reason: body.reason });
       return;
