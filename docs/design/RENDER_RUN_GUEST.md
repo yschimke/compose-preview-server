@@ -84,6 +84,32 @@ still owns a process whose stdio speaks the lane's protocol. `render-exec` is a 
 3. opens the session and pumps stdin, stdout and stderr through it as frames;
 4. on exit, fetches each `out:<n>` and writes it to the host path the argv originally named.
 
+### Files a session writes while it is still running
+
+Exit-time copying covers one-shot children (`RcJvmServerRenderer`, dex2jar, `aapt2`), not the
+long-lived ones. A render daemon writes a frame and reports its path on stdout *mid-session*, and the
+host reads it at once: `PlaygroundAndroidRenderService.renderFirstFrame` takes
+`renderFinished.pngPath` and calls `File(path).readBytes()` before it closes the session, and the
+catalog daemons' `renderFinished` works the same way. An argv prefix plus exit-time copy would hand
+the host a path that names a guest file.
+
+So each session has a **mirrored work directory**, transparent to the lane protocols:
+
+- `render-exec` creates the session's host work dir (as the lane does today) and the guest binds its
+  own session dir **at the same absolute path** inside bubblewrap, so every path a child prints is
+  valid on both sides and nothing in the lane protocol is rewritten.
+- `render-run` watches that dir (inotify `IN_CLOSE_WRITE`) and sends each closed file to the host as
+  `file` frames `{session, path, sha256, size, chunk, last}`; `render-exec` writes it into the host
+  work dir. Paths are checked to stay inside the session dir, and files and totals are capped as the
+  CAS is.
+- **Ordering is what makes it transparent:** before relaying any `stdout` bytes, `render-run` drains
+  pending inotify events and flushes their `file` frames. A child closes its PNG before it writes the
+  `renderFinished` line, so the close event is already queued when that line is read, and the host
+  has the file before it sees the path.
+
+Lanes that keep a file open and rewrite it in place would need an explicit `get`; none of the
+current ones do, and a lane that starts to fails visibly (a missing file), not silently.
+
 ### The wire
 
 `RunnerWire` as `sim-run` uses it: a big-endian length, then one JSON object, every frame checked
@@ -97,6 +123,7 @@ against `MAX_FRAME` before anything is allocated. The ops:
 | `stdin` / `stdout` / `stderr` | both | `{session, bytes}` (base64), flow-controlled by a per-session window. |
 | `exit` | guest → host | `{session, code, signal, outs:[{n, sha256, size}]}`. |
 | `get` | host → guest | `{session, n}` → the output's bytes in chunks. |
+| `file` | guest → host | `{session, path, sha256, size, chunk, last}`: a file closed in the session's mirrored work dir, sent before any later `stdout`. |
 | `kill` | host → guest | Ends a session; idle and TTL kills come from the guest's own timers too. |
 
 The guest refuses an `exec` whose argv names a path outside its CAS and the session's own work
