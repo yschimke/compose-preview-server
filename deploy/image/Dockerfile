@@ -22,10 +22,14 @@ ARG TOOLS_VERSION
 # the Android SDK, the prefetched Robolectric runtime and the baked fonts; compose-preview-daemon
 # builds and publishes it on each release (its docs/daemon/RENDER_RUNTIME_IMAGE.md is the layout
 # contract this file relies on). TOOLS_VERSION names only what still ships from compose-ai-tools
-# (`lib-rcjvm/`, `lib-bta/`, `lib-simulator/`, `lib-dex2jar/`). No default: automatic releases read
+# (`lib-rcjvm/`, `lib-bta/`). No default: automatic releases read
 # `composeai-preview-daemon` from gradle/libs.versions.toml, so the sidecars always match the
 # daemon client the server links.
 ARG DAEMON_VERSION
+# The yschimke/android-simulator release supplying `lib-simulator/` and `lib-dex2jar/`, which left
+# compose-ai-tools' tarball with the simulator (compose-ai-tools#6769). No default: releases read
+# `android-simulator` from gradle/libs.versions.toml.
+ARG SIMULATOR_VERSION
 # Overridable for a fork that publishes its own base, or for a local build against a tag you built.
 ARG RENDER_RUNTIME_IMAGE=ghcr.io/yschimke/compose-preview-render-runtime
 # render-run's host half (yschimke/android-simulator `simulator/render-run`), pinned by version and
@@ -83,7 +87,8 @@ ENV PATH="/opt/compose-preview-server/bin:${PATH}"
 # `lib-rcjvm/*` + `lib-daemon-desktop/*`), `lib-bta/` (the Kotlin Build Tools jars
 # `PlaygroundBtaCompiler.fromInstall` compiles playground snippets with), and `lib-simulator/` +
 # `lib-dex2jar/` (the `dwf-apk` watch-face renderer, `DwfApkDaemonBridge`) are lifted from the CLI
-# tarball; the rest of it (the `compose-preview` launcher, its own `lib/`, the Wasm players) is not
+# tarball, the last two from android-simulator's since the simulator left compose-ai-tools; the rest
+# of it (the `compose-preview` launcher, its own `lib/`, the Wasm players) is not
 # this image's job, since the server is the entrypoint. Each is located the way the daemon sidecars
 # are, `-Dcomposeai.cli.<name>Dir`, else `$APP_HOME/<name>`. A missing one disables a lane silently
 # (a 503 on `?rcPlayer=cmp-jvm`, a playground admitted and then unavailable), hence the assertions.
@@ -98,6 +103,7 @@ ENV PATH="/opt/compose-preview-server/bin:${PATH}"
 # ---------------------------------------------------------------------------
 FROM base AS tools-sidecars
 ARG TOOLS_VERSION
+ARG SIMULATOR_VERSION
 COPY release-assets/ /tmp/release-assets/
 RUN set -eu; \
     local="/tmp/release-assets/compose-preview-${TOOLS_VERSION}.tar.gz"; \
@@ -108,8 +114,14 @@ RUN set -eu; \
         "https://github.com/yschimke/compose-ai-tools/releases/download/v${TOOLS_VERSION}/compose-preview-${TOOLS_VERSION}.tar.gz"; \
     fi; \
     tar -xzf /tmp/cli.tgz -C /opt --strip-components=1 --wildcards \
-      "*/lib-rcjvm" "*/lib-bta" "*/lib-simulator" "*/lib-dex2jar"; \
+      "*/lib-rcjvm" "*/lib-bta"; \
     rm /tmp/cli.tgz; \
+    test -n "${SIMULATOR_VERSION}"; \
+    curl -fsSL --retry 20 --retry-delay 30 --retry-all-errors -o /tmp/sim.tgz \
+      "https://github.com/yschimke/android-simulator/releases/download/v${SIMULATOR_VERSION}/android-simulator-${SIMULATOR_VERSION}.tar.gz"; \
+    tar -xzf /tmp/sim.tgz -C /opt --strip-components=1 --wildcards \
+      "*/lib-simulator" "*/lib-dex2jar"; \
+    rm /tmp/sim.tgz; \
     test -d /opt/lib-rcjvm; \
     test -d /opt/lib-bta; \
     test -d /opt/lib-simulator; \
