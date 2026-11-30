@@ -1,5 +1,28 @@
 # Changelog
 
+## [3.206.0](https://github.com/yschimke/compose-preview-server/compare/v3.205.0...v3.206.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **playground:** fail closed when a public host's compile jail cannot contain ([#2161](https://github.com/yschimke/compose-preview-server/issues/2161))
+
+### Features
+
+* **simulator-service:** let repository collaborators run apps, and admit members only ([#2169](https://github.com/yschimke/compose-preview-server/issues/2169)) ([0f7163e](https://github.com/yschimke/compose-preview-server/commit/0f7163e64f646b0380f4ac0a97b803d65c5512a4))
+* **simulator-service:** list the apps a visitor may run at / ([#2158](https://github.com/yschimke/compose-preview-server/issues/2158)) ([d347168](https://github.com/yschimke/compose-preview-server/commit/d34716832f2bde0c3fc3075f5e952b80fbdcc9cc))
+* **simulator-service:** test devices and data per app, and Bluetooth for the operator tier ([#2157](https://github.com/yschimke/compose-preview-server/issues/2157)) ([a2cf435](https://github.com/yschimke/compose-preview-server/commit/a2cf4355dcbc18cf570b026a6fb2b56c5f0fd0d3))
+* **watchface:** send a bearer token to the watchface-push server ([#2159](https://github.com/yschimke/compose-preview-server/issues/2159)) ([5397fdf](https://github.com/yschimke/compose-preview-server/commit/5397fdf60280d3dfa4c44cfd013909f5ece147de))
+
+
+### Bug Fixes
+
+* **deps:** update dependency ee.schimke.composeai:compose-ai-tools-bom to v2.106.0 ([#2167](https://github.com/yschimke/compose-preview-server/issues/2167)) ([7b3d3cf](https://github.com/yschimke/compose-preview-server/commit/7b3d3cf6c0a95300eb9481b398faec761a7b0285))
+* **deps:** update dependency ee.schimke.composeai:livery-bom to v0.27.0 ([#2168](https://github.com/yschimke/compose-preview-server/issues/2168)) ([dd87611](https://github.com/yschimke/compose-preview-server/commit/dd8761196179d19debaa70db85a9b051674fb11b))
+* **docs:** require GitHub sign-in to upload a document on a public host ([#2160](https://github.com/yschimke/compose-preview-server/issues/2160)) ([cc608a9](https://github.com/yschimke/compose-preview-server/commit/cc608a9a0bbb6de00e0dcbc4dff38ef3857b85ca))
+* **playground:** fail closed when a public host's compile jail cannot contain ([#2161](https://github.com/yschimke/compose-preview-server/issues/2161)) ([eca7aa1](https://github.com/yschimke/compose-preview-server/commit/eca7aa13c1c867a62b75591e1dca2f6357800587))
+* **ui-builder:** bound the bundle-export listing's zip read ([#2163](https://github.com/yschimke/compose-preview-server/issues/2163)) ([1c387d8](https://github.com/yschimke/compose-preview-server/commit/1c387d8e9e6776a3bd8617eb4e8c6d0113e411f4))
+
 ## [3.205.0](https://github.com/yschimke/compose-preview-server/compare/v3.204.0...v3.205.0) (2026-11-30)
 
 
