@@ -5284,10 +5284,11 @@ public class ServeRunner(
   }
 
   /**
-   * Re-read every tracked catalog whose source branch [updated] trusts and [before] did not. Trust
-   * is baked in at load and the refresher skips unchanged SHAs, so without this a registry catalog
-   * trusted after loading keeps serving as `unverified`. Only forgets heads (no unregister): the
-   * catalog serves correct content meanwhile. Scoped to the delta to avoid re-fetching everything.
+   * Re-read every tracked catalog whose source branch [updated] trusts and [before] did not, or
+   * that [updated] no longer confines to the render guest. Trust is baked in at load and the
+   * refresher skips unchanged SHAs, so without this a registry catalog trusted after loading keeps
+   * serving as `unverified`. Only forgets heads (no unregister): the catalog serves correct content
+   * meanwhile. Scoped to the delta to avoid re-fetching everything.
    */
   private fun reverifyNewlyTrusted(
     before: TrustStore,
@@ -5299,7 +5300,14 @@ public class ServeRunner(
       loads.snapshot().filter { state ->
         val repo = state.config.repo
         val branch = state.config.branch
-        updated.trustsBranch(repo, branch) && !before.trustsBranch(repo, branch)
+        val newlyTrusted = updated.trustsBranch(repo, branch) && !before.trustsBranch(repo, branch)
+        // Released from the render guest: what it was refused (a live lane here, compile targets)
+        // is now allowed, but an unchanged head would never reload it.
+        val released =
+          updated.trustsBranch(repo, branch) &&
+            before.requiresGuest(repo, branch) &&
+            !updated.requiresGuest(repo, branch)
+        newlyTrusted || released
       }
     if (affected.isEmpty()) return
     for (state in affected) {
