@@ -16,6 +16,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -944,6 +948,32 @@ class ServeAdminRoutingTest {
     assertTrue(trust.get().trustsBranch("yschimke/horologist", "design-artifacts/horologist"))
     assertTrue(trustStoreFile.load().trustsBranch("yschimke/horologist", "design-artifacts/x"))
     assertTrue(send("/admin/trust").second.contains("yschimke/horologist"))
+  }
+
+  @Test
+  fun `the list route shows a branch's runner, and nothing for one without`() {
+    val guest =
+      """{"kind":"branch","repo":"yschimke/compose-preview-imports-out",""" +
+        """"branch":"design-artifacts/*","runner":"guest"}"""
+    assertEquals(200, send("/admin/trust", method = "POST", body = guest).first)
+    assertEquals(
+      200,
+      send(
+          "/admin/trust",
+          method = "POST",
+          body = """{"kind":"branch","repo":"yschimke/horologist","branch":"design-artifacts/*"}""",
+        )
+        .first,
+    )
+
+    val branches =
+      Json.parseToJsonElement(send("/admin/trust").second).jsonObject["branches"]!!.jsonArray.map {
+        it.jsonObject
+      }
+    val imports = branches.single { it["repo"]!!.jsonPrimitive.content.endsWith("imports-out") }
+    assertEquals("guest", imports["runner"]!!.jsonPrimitive.content, "$imports")
+    val plain = branches.single { it["repo"]!!.jsonPrimitive.content == "yschimke/horologist" }
+    assertFalse("runner" in plain, "an unrestricted branch lists no runner: $plain")
   }
 
   @Test

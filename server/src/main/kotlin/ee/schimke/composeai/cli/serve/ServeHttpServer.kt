@@ -124,6 +124,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -6582,7 +6584,7 @@ class ServeHttpServer(
       JSON.encodeToString(
         AdminTrustResponse.serializer(),
         AdminTrustResponse(
-          branches = store.branches.map { AdminTrustBranchDto(it.repo, it.branch) },
+          branches = store.branches.map { AdminTrustBranchDto(it.repo, it.branch, it.runner) },
           keys = store.keys.map { AdminTrustKeyDto(it.keyId, it.name) },
           oidc = store.oidc.map { it.identity },
         ),
@@ -20195,8 +20197,18 @@ private data class AdminSiteResult(
   val warning: String? = null,
 )
 
-/** One trusted branch on `GET /admin/trust`. */
-@Serializable private data class AdminTrustBranchDto(val repo: String, val branch: String)
+/**
+ * One trusted branch on `GET /admin/trust`, with its [runner] when it has one (`guest`: the
+ * producer's code runs only in the render guest). Absent for an unrestricted branch, so a listing
+ * without it reads as it always did.
+ */
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+private data class AdminTrustBranchDto(
+  val repo: String,
+  val branch: String,
+  @EncodeDefault(EncodeDefault.Mode.NEVER) val runner: String? = null,
+)
 
 /** One pinned key on `GET /admin/trust`: id and label only, never key material. */
 @Serializable private data class AdminTrustKeyDto(val keyId: String, val name: String? = null)
