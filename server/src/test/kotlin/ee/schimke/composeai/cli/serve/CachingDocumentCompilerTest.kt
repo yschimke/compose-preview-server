@@ -14,12 +14,10 @@ class CachingDocumentCompilerTest {
   fun `the same content is compiled once and different content again`() {
     val calls = mutableListOf<String>()
     val compiler =
-      CachingDocumentCompiler(
-        { content ->
-          calls += content
-          content.toByteArray()
-        },
-      )
+      CachingDocumentCompiler({ content ->
+        calls += content
+        content.toByteArray()
+      })
 
     assertContentEquals("a".toByteArray(), compiler.compile("a"))
     assertContentEquals("a".toByteArray(), compiler.compile("a"))
@@ -33,13 +31,11 @@ class CachingDocumentCompilerTest {
     var fail = true
     val calls = AtomicInteger()
     val compiler =
-      CachingDocumentCompiler(
-        {
-          calls.incrementAndGet()
-          if (fail) throw IllegalStateException("Kobento refused this server's token (HTTP 401)")
-          byteArrayOf(1)
-        },
-      )
+      CachingDocumentCompiler({
+        calls.incrementAndGet()
+        if (fail) throw IllegalStateException("Kobento refused this server's token (HTTP 401)")
+        byteArrayOf(1)
+      })
 
     assertFailsWith<IllegalStateException> { compiler.compile("a") }
     fail = false
@@ -103,13 +99,11 @@ class CachingDocumentCompilerTest {
     val calls = AtomicInteger()
     val release = CountDownLatch(1)
     val compiler =
-      CachingDocumentCompiler(
-        {
-          calls.incrementAndGet()
-          release.await(5, TimeUnit.SECONDS)
-          byteArrayOf(7)
-        },
-      )
+      CachingDocumentCompiler({
+        calls.incrementAndGet()
+        release.await(5, TimeUnit.SECONDS)
+        byteArrayOf(7)
+      })
     val pool = Executors.newFixedThreadPool(8)
     try {
       val results = (1..8).map { pool.submit<ByteArray> { compiler.compile("same") } }

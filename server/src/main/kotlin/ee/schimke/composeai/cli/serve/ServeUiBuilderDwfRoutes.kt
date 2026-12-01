@@ -69,14 +69,12 @@ internal constructor(
    * default; the host wires [WatchFaceValidatorAvailability.production].
    */
   internal val validation: WatchFaceValidation =
-    WatchFaceValidation(
-      {
-        WatchFaceValidatorAvailability.Unavailable(
-          DwfPreviewSurface.PACKAGING_UNAVAILABLE,
-          "this server does not validate watch faces",
-        )
-      },
-    ),
+    WatchFaceValidation({
+      WatchFaceValidatorAvailability.Unavailable(
+        DwfPreviewSurface.PACKAGING_UNAVAILABLE,
+        "this server does not validate watch faces",
+      )
+    }),
   /** How often a ticking session redraws. One second is the watch's own granularity. */
   internal val tickMillis: Long = 1000,
   /**

@@ -173,14 +173,12 @@ class WatchFacePushRoutesTest {
         isDwfCatalog = { true },
         sourceFor = push.sourceFor,
         validation =
-          WatchFaceValidation(
-            {
-              WatchFaceValidatorAvailability.Ready {
-                validatorRuns++
-                """{"schemaVersion":1,"passed":true,"checks":[]}"""
-              }
-            },
-          ),
+          WatchFaceValidation({
+            WatchFaceValidatorAvailability.Ready {
+              validatorRuns++
+              """{"schemaVersion":1,"passed":true,"checks":[]}"""
+            }
+          }),
       )
     feed = WatchFacePushChangeFeed(service) { id, access -> push.automatic.noteChanged(id, access) }
     return ServeHttpServer(

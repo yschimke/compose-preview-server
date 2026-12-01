@@ -549,15 +549,13 @@ class ServeUiBuilderHistoryMcpTest {
   @Test
   fun `the four tools are always declared, with closed output schemas`() {
     val declared =
-      ServeUiBuilderMcp.declarations(
-        { name, description, schema ->
-          kotlinx.serialization.json.buildJsonObject {
-            put("name", kotlinx.serialization.json.JsonPrimitive(name))
-            put("description", kotlinx.serialization.json.JsonPrimitive(description))
-            put("inputSchema", Json.parseToJsonElement(schema))
-          }
-        },
-      )
+      ServeUiBuilderMcp.declarations({ name, description, schema ->
+        kotlinx.serialization.json.buildJsonObject {
+          put("name", kotlinx.serialization.json.JsonPrimitive(name))
+          put("description", kotlinx.serialization.json.JsonPrimitive(description))
+          put("inputSchema", Json.parseToJsonElement(schema))
+        }
+      })
     val names = declared.map { it["name"]!!.jsonPrimitive.content }
     assertTrue(names.containsAll(ServeUiBuilderHistoryTools.TOOL_NAMES), names.toString())
     assertTrue(ServeUiBuilderMcp.TOOL_NAMES.containsAll(ServeUiBuilderHistoryTools.TOOL_NAMES))
