@@ -1,5 +1,25 @@
 # Changelog
 
+## [3.207.0](https://github.com/yschimke/compose-preview-server/compare/v3.206.0...v3.207.0) (2026-12-01)
+
+
+### Features
+
+* **serve:** keep a trust entry's runner through the admin API ([#2178](https://github.com/yschimke/compose-preview-server/issues/2178)) ([f1d95f7](https://github.com/yschimke/compose-preview-server/commit/f1d95f76924a3de2a30da925bbe7149711ac5803))
+* **serve:** render live lanes of guest-only producers through render-run ([#2176](https://github.com/yschimke/compose-preview-server/issues/2176)) ([c6ca518](https://github.com/yschimke/compose-preview-server/commit/c6ca5189045847d10a10ed6fbd6c2bdfa5af522e))
+* **serve:** summary view of the UI-builder catalog list ([#2177](https://github.com/yschimke/compose-preview-server/issues/2177)) ([df679c1](https://github.com/yschimke/compose-preview-server/commit/df679c1b4761cf8fa0c21f6ff2ceb72a04166068))
+
+
+### Bug Fixes
+
+* **deploy:** take lib-simulator and lib-dex2jar from android-simulator, not compose-ai-tools ([#2174](https://github.com/yschimke/compose-preview-server/issues/2174)) ([20972fb](https://github.com/yschimke/compose-preview-server/commit/20972fbc66be7b4b99a96810ef9d41d771ea36f3))
+* **deps:** update dependency ee.schimke.composeai:compose-ai-tools-bom to v2.107.0 ([#2175](https://github.com/yschimke/compose-preview-server/issues/2175)) ([ada011f](https://github.com/yschimke/compose-preview-server/commit/ada011fd058b871b35d470d25f7cb7561c2b4850))
+
+
+### Performance Improvements
+
+* **serve:** revalidatable GET for the UI-builder catalog list and templates ([#2172](https://github.com/yschimke/compose-preview-server/issues/2172)) ([a689718](https://github.com/yschimke/compose-preview-server/commit/a6897180bbecee6f8a991b0023adc294f7aa5981))
+
 ## [3.206.0](https://github.com/yschimke/compose-preview-server/compare/v3.205.0...v3.206.0) (2026-11-30)
 
 
