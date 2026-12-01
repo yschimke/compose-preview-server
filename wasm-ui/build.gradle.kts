@@ -62,12 +62,11 @@ kotlin {
 tasks.register<Sync>("wasmFrontendDist") {
   description = "Assemble the experimental preview-server Wasm frontend."
   group = "distribution"
-  dependsOn("wasmJsDevelopmentExecutableCompileSync", "processSkikoRuntimeForKWasm")
+  // Compose Multiplatform 1.13+ registers `unpackSkikoRuntimeForWasmJs` and wires `skiko.mjs` /
+  // `skiko.wasm` directly into `wasmJsDevelopmentExecutableCompileSync`.
+  dependsOn("wasmJsDevelopmentExecutableCompileSync")
   dependsOn("wasmJsProcessResources")
   from(layout.buildDirectory.dir("compileSync/wasmJs/main/developmentExecutable/kotlin"))
-  from(layout.buildDirectory.dir("compose/skiko-runtime-processed-wasmjs")) {
-    include("skiko.mjs", "skiko.wasm")
-  }
   from(layout.projectDirectory.dir("src/wasmJsMain/resources")) {
     include("index.html", "js-joda.esm.js")
   }
