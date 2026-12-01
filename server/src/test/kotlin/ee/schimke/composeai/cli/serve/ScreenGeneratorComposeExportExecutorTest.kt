@@ -460,9 +460,9 @@ class ScreenGeneratorComposeExportExecutorTest {
     // explicitly and would not catch a different default.
     val document = ScreenGeneratorScreenFixture.document()
     val artifact =
-      ScreenGeneratorComposeExportExecutor(
-          { ComponentRecordSource.Lookup.Found(ScreenGeneratorScreenFixture.components()) },
-        )
+      ScreenGeneratorComposeExportExecutor({
+          ComponentRecordSource.Lookup.Found(ScreenGeneratorScreenFixture.components())
+        })
         .export(
           RevisionPinnedUiBuilderExport(
             actor = AuthenticatedUiBuilderActor("tester"),

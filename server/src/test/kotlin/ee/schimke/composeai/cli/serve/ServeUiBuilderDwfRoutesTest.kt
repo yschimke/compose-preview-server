@@ -86,15 +86,13 @@ class ServeUiBuilderDwfRoutesTest {
         assets = assets,
         validation =
           validation
-            ?: WatchFaceValidation(
-              {
-                validator?.let(WatchFaceValidatorAvailability::Ready)
-                  ?: WatchFaceValidatorAvailability.Unavailable(
-                    "NO_VALIDATOR",
-                    "not in this test",
-                  )
-              },
-            ),
+            ?: WatchFaceValidation({
+              validator?.let(WatchFaceValidatorAvailability::Ready)
+                ?: WatchFaceValidatorAvailability.Unavailable(
+                  "NO_VALIDATOR",
+                  "not in this test",
+                )
+            }),
       )
     return ServeHttpServer(
         host = "127.0.0.1",
@@ -398,9 +396,9 @@ class ServeUiBuilderDwfRoutesTest {
   @Test
   fun `a design recreated under the same id never reads the old one's report`() {
     val validation =
-      WatchFaceValidation(
-        { WatchFaceValidatorAvailability.Ready { packagerReport(passed = true) } },
-      )
+      WatchFaceValidation({
+        WatchFaceValidatorAvailability.Ready { packagerReport(passed = true) }
+      })
     val source = DwfSource(wffXml = "<WatchFace/>")
     runBlocking { validation.validate("watch-1", 100L, 3, source, actor.actorId) }
     assertNotNull(validation.latest("watch-1", 100L, 3))
