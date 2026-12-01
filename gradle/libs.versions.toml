@@ -171,7 +171,7 @@ composeai-tools = "2.107.0"
 # `DwfApkDaemonBridge`). compose-ai-tools stopped bundling both when the simulator moved there
 # (compose-ai-tools#6769), and its CLI now delegates to a standalone android-simulator release.
 # Read by .github/workflows/preview-host-image.yml at the server's tag; no Gradle module uses it.
-android-simulator = "0.11.0"
+android-simulator = "0.12.0"
 # The render daemons, the renderers, the preview annotations and data API, and the data extractors,
 # published from yschimke/compose-preview-daemon since its 3.0.0 (compose-ai-tools#5336). Layer 1a
 # in that repository's `docs/design/REPOSITORY_LAYERS.md`: between the contracts and
