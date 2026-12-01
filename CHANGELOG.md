@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.208.0](https://github.com/yschimke/compose-preview-server/compare/v3.207.0...v3.208.0) (2026-12-01)
+
+
+### Bug Fixes
+
+* **serve:** reload catalogs released from the render guest ([#2182](https://github.com/yschimke/compose-preview-server/issues/2182)) ([abc241e](https://github.com/yschimke/compose-preview-server/commit/abc241efa43ff5225bf7da4f13d21abe869b7f28))
+* **serve:** show a trusted branch's runner on GET /admin/trust ([#2185](https://github.com/yschimke/compose-preview-server/issues/2185)) ([6027fe5](https://github.com/yschimke/compose-preview-server/commit/6027fe55e4f2576eb6624e1400fe03b946dc4f22))
+
 ## [3.207.0](https://github.com/yschimke/compose-preview-server/compare/v3.206.0...v3.207.0) (2026-12-01)
 
 
