@@ -3387,7 +3387,9 @@ public class ServeRunner(
           file = trustStoreFile,
           // Revoking trust retires what it bought: affected sessions are dropped and rows marked
           // failed, so the refresher re-fetches them as `unverified`.
-          onRevoke = { updated -> retireNewlyUntrusted(updated, catalogLoads, registry) },
+          onRevoke = { before, updated ->
+            retireNewlyUntrusted(before, updated, catalogLoads, registry)
+          },
           // Granting trust re-verifies affected catalogs; otherwise the refresher's unchanged-SHA
           // short-circuit keeps them `unverified`.
           onGrant = { before, updated -> reverifyNewlyTrusted(before, updated, catalogLoads) },
@@ -5312,11 +5314,12 @@ public class ServeRunner(
   }
 
   /**
-   * Drop every registered catalog whose source branch [updated] no longer trusts. Unregistering
-   * stops daemons started under the old verdict; marking rows failed and forgetting heads gets them
-   * re-fetched.
+   * Drop every registered catalog whose source branch [updated] no longer trusts, or now confines
+   * to the render guest where [before] did not. Unregistering stops daemons started under the old
+   * verdict; marking rows failed and forgetting heads gets them re-fetched.
    */
   private fun retireNewlyUntrusted(
+    before: TrustStore,
     updated: TrustStore,
     tracker: CatalogLoadTracker?,
     registry: ServeSessionRegistry,
@@ -5327,7 +5330,10 @@ public class ServeRunner(
       for (state in loads.snapshot()) {
         val repo = state.config.repo
         val branch = state.config.branch
-        if (updated.trustsBranch(repo, branch)) continue
+        // Still trusted, and not newly confined to the render guest: nothing to retire. A newly
+        // confined producer is retired too, since its daemons may be running on this host.
+        val confined = updated.requiresGuest(repo, branch) && !before.requiresGuest(repo, branch)
+        if (updated.trustsBranch(repo, branch) && !confined) continue
         // Only a catalog that actually loaded under the old trust needs tearing down; a pending or
         // already-failed row has nothing serving to revoke.
         if (!state.available) continue
@@ -5335,7 +5341,8 @@ public class ServeRunner(
         loads.recordFailure(state.config.system, "producer trust revoked; awaiting re-verification")
         retired += state.config.system
         System.err.println(
-          "serve: retired ${state.config.system} — $repo@$branch is no longer trusted",
+          "serve: retired ${state.config.system} — $repo@$branch is " +
+            if (confined) "now confined to the render guest" else "no longer trusted",
         )
       }
     }

@@ -234,7 +234,7 @@ class ServeTrustAdminTest {
       ServeTrustAdmin(
         MutableTrustStore(file.load()),
         file,
-        onRevoke = { revoked += it },
+        onRevoke = { _, updated -> revoked += updated },
         onLog = {},
       )
 
@@ -249,11 +249,65 @@ class ServeTrustAdminTest {
     val (_, _, file) = fixture()
     var fired = 0
     val admin =
-      ServeTrustAdmin(MutableTrustStore(file.load()), file, onRevoke = { fired++ }, onLog = {})
+      ServeTrustAdmin(
+        MutableTrustStore(file.load()),
+        file,
+        onRevoke = { _, _ -> fired++ },
+        onLog = {},
+      )
 
     admin.add(AdminTrustEntry(kind = "branch", repo = "a/one", branch = "design-artifacts/*"))
 
     assertEquals(0, fired)
+  }
+
+  @Test
+  fun `a runner is kept, and changing it updates the entry`() {
+    val (_, _, file) =
+      fixture(TrustStore(branches = listOf(TrustedBranch("a/one", "design-artifacts/*"))))
+    val revoked = mutableListOf<Pair<TrustStore, TrustStore>>()
+    var granted = 0
+    val admin =
+      ServeTrustAdmin(
+        MutableTrustStore(file.load()),
+        file,
+        onRevoke = { before, updated -> revoked += before to updated },
+        onGrant = { _, _ -> granted++ },
+        onLog = {},
+      )
+    fun guest() =
+      AdminTrustEntry(
+        kind = "branch",
+        repo = "a/one",
+        branch = "design-artifacts/*",
+        runner = TrustedBranch.RUNNER_GUEST,
+      )
+
+    // Confining a producer already trusted is a reduction: what it runs on this host is retired.
+    assertTrue(admin.add(guest()) is ServeTrustAdmin.Result.Ok)
+    val (before, updated) = revoked.single()
+    assertFalse(before.requiresGuest("a/one", "design-artifacts/x"))
+    assertTrue(updated.requiresGuest("a/one", "design-artifacts/x"))
+    assertEquals(1, file.load().branches.size, "updated in place, not added beside the old one")
+    assertTrue(file.load().requiresGuest("a/one", "design-artifacts/x"), "persisted")
+
+    // The same entry again is a conflict, as for any repeated add.
+    assertTrue(admin.add(guest()) is ServeTrustAdmin.Result.Conflict)
+
+    // Releasing it widens trust: the grant hook, not the revocation one.
+    val released = AdminTrustEntry(kind = "branch", repo = "a/one", branch = "design-artifacts/*")
+    assertTrue(admin.add(released) is ServeTrustAdmin.Result.Ok)
+    assertEquals(1, revoked.size)
+    assertEquals(1, granted)
+    assertFalse(file.load().requiresGuest("a/one", "design-artifacts/x"))
+
+    // A new producer confined from the start is a grant too.
+    assertTrue(admin.add(guest().copy(repo = "b/two")) is ServeTrustAdmin.Result.Ok)
+    assertEquals(1, revoked.size)
+    assertEquals(2, granted)
+
+    // Only the runners the trust store knows are accepted.
+    assertTrue(admin.add(guest().copy(runner = "host")) is ServeTrustAdmin.Result.Invalid)
   }
 
   @Test

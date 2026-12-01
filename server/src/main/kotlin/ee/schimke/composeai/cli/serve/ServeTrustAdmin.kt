@@ -99,6 +99,11 @@ data class AdminTrustEntry(
   val name: String? = null,
   /** `oidc`: the workload-identity pattern. */
   val identity: String? = null,
+  /**
+   * `branch`: where the producer's code may run when re-rendered live ([TrustedBranch.runner]):
+   * `guest` for the render guest only. Absent: anywhere a live lane runs.
+   */
+  val runner: String? = null,
 )
 
 /**
@@ -120,7 +125,7 @@ class ServeTrustAdmin(
    * live daemons) are retired now; otherwise they'd stay executable until their branch moved or the
    * box restarted.
    */
-  private val onRevoke: (TrustStore) -> Unit = {},
+  private val onRevoke: (before: TrustStore, updated: TrustStore) -> Unit = { _, _ -> },
   /**
    * Called with the store before and after trust is added, so catalogs already loaded as
    * `unverified` are re-verified (verdicts are baked in at load and unchanged SHAs skip reloads).
@@ -201,13 +206,20 @@ class ServeTrustAdmin(
   private fun addBranch(entry: AdminTrustEntry): Result {
     val repo = entry.repo
     if (repo.isNullOrBlank()) return Result.Invalid("branch entry needs a repo")
-    val branch = TrustedBranch(repo = repo, branch = entry.branch ?: "*")
+    val branch = TrustedBranch(repo = repo, branch = entry.branch ?: "*", runner = entry.runner)
     TrustStore.validateBranch(branch)?.let {
       return Result.Invalid(it)
     }
     return mutate("branch ${branch.repo}@${branch.branch}") { current ->
-      if (current.branches.any { it.repo == branch.repo && it.branch == branch.branch }) null
-      else current.copy(branches = current.branches + branch)
+      val existing =
+        current.branches.firstOrNull { it.repo == branch.repo && it.branch == branch.branch }
+      when {
+        existing == null -> current.copy(branches = current.branches + branch)
+        // The same entry again is a conflict; a different runner updates it in place, which is
+        // how a producer already trusted is confined to the render guest (or released from it).
+        existing.runner == branch.runner -> null
+        else -> current.copy(branches = current.branches.map { if (it == existing) branch else it })
+      }
     }
   }
 
@@ -273,7 +285,7 @@ class ServeTrustAdmin(
       // Retire anything trusted only under the old store now, inside the lock so a concurrent add
       // can't re-trust mid-teardown. Failures are logged, since the change already took effect.
       if (isReduction(current, updated)) {
-        runCatching { onRevoke(updated) }
+        runCatching { onRevoke(current, updated) }
           .onFailure { onLog("serve: revocation cleanup after $summary failed: ${it.message}") }
       } else {
         // The grant direction: re-verify catalogs loaded under the narrower store. Failures are
@@ -284,9 +296,18 @@ class ServeTrustAdmin(
       Result.Ok(summary, warning)
     }
 
-  /** True when [updated] trusts strictly less than [before] — i.e. this was a revocation. */
+  /**
+   * True when [updated] allows strictly less than [before] — i.e. this was a revocation: trust
+   * removed, or a branch now confined to the render guest that was not.
+   */
   private fun isReduction(before: TrustStore, updated: TrustStore): Boolean =
     updated.branches.size < before.branches.size ||
       updated.keys.size < before.keys.size ||
-      updated.oidc.size < before.oidc.size
+      updated.oidc.size < before.oidc.size ||
+      updated.branches.any { b ->
+        b.runner == TrustedBranch.RUNNER_GUEST &&
+          before.branches.any {
+            it.repo == b.repo && it.branch == b.branch && it.runner != b.runner
+          }
+      }
 }
