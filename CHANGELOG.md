@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.210.0](https://github.com/yschimke/compose-preview-server/compare/v3.209.0...v3.210.0) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** update compose-ai-tools to 2.107.3, compose-preview-daemon to 3.30.0 and contracts to 3.48.0 ([#2191](https://github.com/yschimke/compose-preview-server/issues/2191)) ([6538810](https://github.com/yschimke/compose-preview-server/commit/6538810affab02ed09d453a461a70e3ce985149c))
+* **deps:** update compose-multiplatform to v1.13.0 ([#2188](https://github.com/yschimke/compose-preview-server/issues/2188)) ([228b6d6](https://github.com/yschimke/compose-preview-server/commit/228b6d6818695079110df5bf961ebfa67a7f2ed8))
+
 ## [3.209.0](https://github.com/yschimke/compose-preview-server/compare/v3.208.0...v3.209.0) (2026-12-01)
 
 
