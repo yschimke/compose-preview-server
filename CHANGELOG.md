@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.209.0](https://github.com/yschimke/compose-preview-server/compare/v3.208.0...v3.209.0) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** take compose-ai-tools 2.107.2 and android-simulator 0.13.0 ([#2186](https://github.com/yschimke/compose-preview-server/issues/2186)) ([a40ffe7](https://github.com/yschimke/compose-preview-server/commit/a40ffe7967a79de088620bf969581bef13ea1bfa))
+
 ## [3.208.0](https://github.com/yschimke/compose-preview-server/compare/v3.207.0...v3.208.0) (2026-12-01)
 
 
