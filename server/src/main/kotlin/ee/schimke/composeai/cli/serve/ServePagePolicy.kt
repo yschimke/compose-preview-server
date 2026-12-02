@@ -14,7 +14,7 @@ import io.ktor.util.pipeline.PipelinePhase
 /**
  * The `Content-Security-Policy` every HTML response from this server carries, written once. The
  * edge proxy sets none (`deploy/image/Caddyfile`) because the policy describes the markup.
- * [install] applies it to `text/html` only.
+ * [install] applies it to `text/html`, and [SVG_POLICY] to `image/svg+xml`.
  *
  * What each directive allows:
  * * Scripts: this origin only (serve-web bundles, vendored players, Wasm `.mjs` glue).
@@ -58,6 +58,18 @@ internal object ServePagePolicy {
 
   /** The directive an app shell runs under when it must not have this origin. */
   const val SANDBOX: String = "sandbox allow-scripts"
+
+  /**
+   * The policy on every `image/svg+xml` response lacking one. Much of what this server serves as
+   * SVG is not its own markup (catalog vector renders, Wasm-app files, exports), and an SVG opened
+   * as a document runs any script it holds with this origin. As an `<img>` or a CSS image the
+   * policy has no effect (those never run script); opened directly, the document gets an opaque
+   * origin, no script, and only the inline styles and `data:` fonts and images the renders are
+   * drawn with.
+   */
+  const val SVG_POLICY: String =
+    "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; " +
+      "font-src 'self' data:"
 
   /** The fetch-metadata request header naming what a request is for (a document, a frame, …). */
   const val FETCH_DEST_HEADER: String = "Sec-Fetch-Dest"
@@ -226,17 +238,21 @@ internal object ServePagePolicy {
   }
 
   /**
-   * Set [HEADER] on every `text/html` response lacking one. [formActions] is read per response
-   * since sign-in destinations can change at runtime. Runs just before `ContentEncoding`, where the
-   * content still has its declared type.
+   * Set [HEADER] on every `text/html` response lacking one, and [SVG_POLICY] on every
+   * `image/svg+xml` one. [formActions] is read per response since sign-in destinations can change
+   * at runtime. Runs just before `ContentEncoding`, where the content still has its declared type.
    */
   fun install(application: Application, formActions: () -> Collection<String>) {
     application.sendPipeline.insertPhaseBefore(ApplicationSendPipeline.ContentEncoding, PHASE)
     application.sendPipeline.intercept(PHASE) { message ->
       val content = message as? OutgoingContent ?: return@intercept
       val type = content.contentType ?: return@intercept
-      if (!type.match(ContentType.Text.Html)) return@intercept
       if (call.response.headers[HEADER] != null) return@intercept
+      if (type.match(ContentType.Image.SVG)) {
+        call.response.headers.append(HEADER, SVG_POLICY)
+        return@intercept
+      }
+      if (!type.match(ContentType.Text.Html)) return@intercept
       val extras = formActions() + call.attributes.getOrNull(EXTRA_FORM_ACTIONS).orEmpty()
       val path = call.attributes.getOrNull(POLICY_PATH) ?: call.request.path()
       val fetchDest = call.request.headers[FETCH_DEST_HEADER]
