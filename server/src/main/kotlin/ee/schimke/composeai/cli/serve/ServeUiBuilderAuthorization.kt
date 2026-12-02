@@ -104,14 +104,13 @@ internal fun UiBuilderRouteCapability.agentGrantCapability(): AgentGrantCapabili
  * when it changes state or opens a socket. Reads over plain `GET` are unchanged: a page elsewhere
  * cannot read their answers.
  */
-internal fun ServeUiBuilderAuthorization.acceptingSessionWritesFromSameOrigin(
-  siteHosts: () -> Set<String>,
-): ServeUiBuilderAuthorization {
+internal fun ServeUiBuilderAuthorization.acceptingSessionWritesFromSameOrigin():
+  ServeUiBuilderAuthorization {
   val delegate = this
   return ServeUiBuilderAuthorization { call, capability, presented ->
     if (
       ServeSameOriginRequests.isStateChangingOrUpgrade(call) &&
-        ServeSameOriginRequests.isForeignSessionRequest(call, siteHosts())
+        ServeSameOriginRequests.isForeignSessionRequest(call)
     ) {
       UiBuilderAuthorizationDecision.Forbidden
     } else {

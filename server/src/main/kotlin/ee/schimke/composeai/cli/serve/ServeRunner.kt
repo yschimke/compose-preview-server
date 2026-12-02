@@ -3424,7 +3424,6 @@ public class ServeRunner(
         token,
         githubAuth,
         agentGrantStore,
-        siteHosts = { sites.hosts },
         isPublic = public,
         secureRequest = { isSecure(it, trustForwardedHeaders = trustForwardedFor) },
       )

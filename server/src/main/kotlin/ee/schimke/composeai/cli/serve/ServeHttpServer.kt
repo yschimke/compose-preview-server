@@ -1153,7 +1153,10 @@ class ServeHttpServer(
 
   private val server: EmbeddedServer<*, *> =
     embeddedServer(CIO, host = host, port = port) {
-      install(WebSockets)
+      // Every message a client sends on these sockets is a small control message (input, overrides,
+      // visibility); the UI-builder update sockets read none. Without a cap Ktor takes a frame of
+      // any length into the heap of the one JVM that serves every host.
+      install(WebSockets) { maxFrameSize = MAX_CLIENT_WEBSOCKET_FRAME_BYTES }
       // Any request slower than [SLOW_REQUEST_MILLIS] is logged with its method, matched route and
       // status, so "it's slow" can be read off the log; [ServeStallWatchdog] says whether the whole
       // process was stalled at the time. The route TEMPLATE, never the path: a query, and some path
@@ -1186,7 +1189,7 @@ class ServeHttpServer(
         val current: ApplicationCall = context
         if (
           ServeSameOriginRequests.isWebSocketUpgrade(current) &&
-            ServeSameOriginRequests.isForeignSessionRequest(current, browserHosts)
+            ServeSameOriginRequests.isForeignSessionRequest(current)
         ) {
           current.respondText("socket origin not accepted", status = HttpStatusCode.Forbidden)
           finish()
@@ -1446,11 +1449,9 @@ class ServeHttpServer(
         }
         if (designService != null && uiBuilderAuthorization != null) {
           // The REST and protocol routes below read the same credentials the form routes do, and a
-          // write carried by the session cookie is accepted only from a page this server served.
+          // write carried by the session cookie is accepted only from a page on the same host.
           val sameOriginUiBuilderAuthorization =
-            uiBuilderAuthorization.acceptingSessionWritesFromSameOrigin {
-              browserHosts
-            }
+            uiBuilderAuthorization.acceptingSessionWritesFromSameOrigin()
           uiBuilderDwfPreview?.let {
             installUiBuilderDwfRoutes(
               designService,
@@ -1687,7 +1688,7 @@ class ServeHttpServer(
           post(ServeAgentGrants.LEAVE_PATH) {
             // Same-origin only: a foreign page must not be able to sign this browser out of its
             // grant any more than into one.
-            if (!ServeSameOriginRequests.isSameOrigin(call, browserHosts)) {
+            if (!ServeSameOriginRequests.isSameOrigin(call)) {
               call.response.headers.append(HttpHeaders.CacheControl, "no-store")
               call.respond(HttpStatusCode.Forbidden)
               return@post
@@ -1870,7 +1871,7 @@ class ServeHttpServer(
         // (`serve-web/src/push/pushWorker.ts`). Ungated because the browser fetches worker updates
         // without credentials, and served even with push off so existing subscribers update.
         get(PUSH_SERVICE_WORKER_PATH) { respondPushServiceWorker() }
-        push?.let { lane -> installPushRoutes(lane) { browserHosts } }
+        push?.let { lane -> installPushRoutes(lane) }
         // The manifest's install-dialog screenshots: committed captures, ungated like the icons.
         get(ServeSiteIcon.SCREENSHOT_NARROW_PATH) { respondScreenshot() }
         get(ServeSiteIcon.SCREENSHOT_WIDE_PATH) { respondScreenshot() }
@@ -3774,7 +3775,7 @@ class ServeHttpServer(
    * credentials pass ([ServeSameOriginRequests]).
    */
   private suspend fun RoutingContext.rejectForeignSessionRequest(json: Boolean = false): Boolean {
-    if (ServeSameOriginRequests.isForeignSessionRequest(call, browserHosts)) {
+    if (ServeSameOriginRequests.isForeignSessionRequest(call)) {
       call.respondText("request origin not accepted", status = HttpStatusCode.Forbidden)
       return true
     }
@@ -14924,7 +14925,7 @@ class ServeHttpServer(
     val sameOrigin =
       call.request.headers["Sec-Fetch-Site"] == "same-origin" ||
         (call.request.headers[HttpHeaders.Origin] != null &&
-          ServeSameOriginRequests.isSameOrigin(call, browserHosts))
+          ServeSameOriginRequests.isSameOrigin(call))
     if (!sameOrigin) {
       call.respond(HttpStatusCode.Forbidden)
       return
@@ -14970,7 +14971,7 @@ class ServeHttpServer(
     // A signed-in browser identity outranks an ambient grant cookie; an explicit cpat above still
     // wins.
     if (githubAuth?.currentSignedInLogin(call) != null) return null
-    return ServeAgentGrantCookie.grant(call, store, browserHosts, call.cookiesSecure())
+    return ServeAgentGrantCookie.grant(call, store, call.cookiesSecure())
   }
 
   /**
@@ -18630,6 +18631,9 @@ class ServeHttpServer(
       linkedMapOf(".apng" to "image/apng", ".gif" to "image/gif")
 
     const val TOKEN_HEADER: String = "X-Compose-Preview-Token"
+
+    /** The largest WebSocket frame a client may send; see `install(WebSockets)`. */
+    const val MAX_CLIENT_WEBSOCKET_FRAME_BYTES: Long = 1024L * 1024
 
     /** The negotiated MCP versions whose clients can answer `elicitation/create` forms. */
     private val ELICITING_PROTOCOL_VERSIONS =

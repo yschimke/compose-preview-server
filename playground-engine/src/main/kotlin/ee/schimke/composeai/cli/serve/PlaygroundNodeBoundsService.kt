@@ -129,7 +129,8 @@ class PlaygroundNodeBoundsService(
           session.fetchData(previewId, ComposeSemanticsProduct.KIND, inline = true)
         }
           .getOrNull() ?: return@use emptyMap()
-      val payload = runCatching { decode(fetched) }.getOrNull() ?: return@use emptyMap()
+      val payload =
+        runCatching { decode(fetched, session.workspaceRoot) }.getOrNull() ?: return@use emptyMap()
       // Apply any caller-provided semantics retagging (for example, projecting Remote Compose
       // content-description node ids onto testTag) before indexing bounds.
       ServeSemanticsTags.index(retagSemantics(payload))
@@ -151,7 +152,7 @@ class PlaygroundNodeBoundsService(
    * request, not a guarantee. Reading only the inline payload would make the capture work against
    * one backend and silently produce no overlay on another.
    */
-  private fun decode(result: DataFetchResult): ComposeSemanticsPayload {
+  private fun decode(result: DataFetchResult, workspaceRoot: String): ComposeSemanticsPayload {
     result.payload?.let {
       return json.decodeFromJsonElement(ComposeSemanticsPayload.serializer(), it)
     }
@@ -160,7 +161,10 @@ class PlaygroundNodeBoundsService(
       return json.decodeFromString(ComposeSemanticsPayload.serializer(), text)
     }
     result.path?.let {
-      return json.decodeFromString(ComposeSemanticsPayload.serializer(), File(it).readText())
+      val file =
+        PlaygroundDaemonOutput.confine(it, workspaceRoot)
+          ?: error("data/fetch named a path outside the session's workspace")
+      return json.decodeFromString(ComposeSemanticsPayload.serializer(), file.readText())
     }
     error("empty data/fetch result (no payload, bytes, or path)")
   }

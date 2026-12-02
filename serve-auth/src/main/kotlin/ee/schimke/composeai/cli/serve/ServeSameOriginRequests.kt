@@ -13,8 +13,13 @@ import io.ktor.server.request.httpMethod
  * The session cookie is `SameSite=Lax`, so a browser attaches it to a request from any page on the
  * same *site*, and the cookie domain can make that site a whole family of hosts. The routes that
  * change state on the strength of that cookie therefore also ask the browser where the request came
- * from, and accept it only from a page this server served: this request's own host, or one of the
- * configured site hosts.
+ * from, and accept it only from a page on this request's own host.
+ *
+ * Not from a sibling host, even one this server also answers for (a configured site host, the UI
+ * builder's host, a white-label profile's host). Those hosts are all the same *site*, so the
+ * browser attaches this host's cookie to a request a page on any of them sends here, and some of
+ * those hostnames also serve content this server did not write (other backends behind the same
+ * edge). A page that is not on this host has no business changing state with this host's session.
  *
  * Only the cookie is judged. A request carrying a header credential
  * ([ServeHttpServer.TOKEN_HEADER], [ServeHttpServer.ADMIN_TOKEN_HEADER] or `Authorization`) is a
@@ -31,18 +36,18 @@ object ServeSameOriginRequests {
   const val HOST_SESSION_COOKIE: String = "__Host-cp_gh_auth"
 
   /**
-   * Whether this request was sent by a page on this server.
+   * Whether this request was sent by a page on this request's own host.
    *
-   * `Sec-Fetch-Site` answers directly when the browser sent it. Otherwise `Origin` is compared with
-   * the host the request was addressed to, and with the configured [siteHosts]. A request with
+   * `Sec-Fetch-Site` answers directly when the browser sent it as `same-origin` or `none`.
+   * Otherwise `Origin` is compared with the host the request was addressed to. A request with
    * neither header is not from a browser page at all (curl, a script), and is left alone.
    */
-  fun isSameOrigin(call: ApplicationCall, siteHosts: Set<String>): Boolean {
+  fun isSameOrigin(call: ApplicationCall): Boolean {
     val headers = call.request.headers
     val fetchSite = headers["Sec-Fetch-Site"]
     if (fetchSite == "same-origin" || fetchSite == "none") return true
     val origin = headers[HttpHeaders.Origin]
-    if (origin != null) return originMatches(origin, call, siteHosts)
+    if (origin != null) return originMatches(origin, call)
     return fetchSite == null
   }
 
@@ -50,8 +55,8 @@ object ServeSameOriginRequests {
    * True when this request is authenticated by the session cookie alone and did not come from a
    * page on this server — the requests the session-cookie routes refuse.
    */
-  fun isForeignSessionRequest(call: ApplicationCall, siteHosts: Set<String>): Boolean =
-    carriesSessionOnly(call) && !isSameOrigin(call, siteHosts)
+  fun isForeignSessionRequest(call: ApplicationCall): Boolean =
+    carriesSessionOnly(call) && !isSameOrigin(call)
 
   /**
    * True when a session-cookie request to a JSON route declares some other body type. A page's own
@@ -101,11 +106,7 @@ object ServeSameOriginRequests {
   private const val TOKEN_HEADER: String = "X-Compose-Preview-Token"
   private const val ADMIN_TOKEN_HEADER: String = "X-Compose-Preview-Admin-Token"
 
-  private fun originMatches(
-    origin: String,
-    call: ApplicationCall,
-    siteHosts: Set<String>,
-  ): Boolean {
+  private fun originMatches(origin: String, call: ApplicationCall): Boolean {
     // `Origin` is scheme://host[:port], or `null` from an opaque origin, which matches nothing.
     // Authorities are compared rather than full origins: behind a proxy that terminates TLS the
     // schemes legitimately differ.
@@ -118,8 +119,6 @@ object ServeSameOriginRequests {
         headers[HttpHeaders.Host],
         headers["X-Forwarded-Host"]?.substringBefore(',')?.trim(),
       )
-    if (addressed.any { it.equals(authority, ignoreCase = true) }) return true
-    val originHost = ServeSites.normalizeHost(authority) ?: return false
-    return originHost in siteHosts
+    return addressed.any { it.equals(authority, ignoreCase = true) }
   }
 }

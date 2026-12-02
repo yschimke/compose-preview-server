@@ -69,7 +69,7 @@ object ServeBrowseCookie {
     val presented = call.request.cookies.rawCookies[name(secure)] ?: return false
     if (!ServeUrls.tokensMatch(value(serverToken), presented)) return false
     return !ServeSameOriginRequests.isStateChangingOrUpgrade(call) ||
-      ServeSameOriginRequests.isSameOrigin(call, emptySet())
+      ServeSameOriginRequests.isSameOrigin(call)
   }
 
   fun cookie(serverToken: String, secure: Boolean): Cookie =

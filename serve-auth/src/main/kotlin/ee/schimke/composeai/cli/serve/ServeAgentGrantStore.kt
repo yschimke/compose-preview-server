@@ -58,6 +58,12 @@ class ServeAgentGrantStore(
    */
   private val maxActiveGrantsPerApprover: Int = DEFAULT_MAX_ACTIVE_GRANTS_PER_APPROVER,
   private val maxPendingRequests: Int = DEFAULT_MAX_PENDING_REQUESTS,
+  /**
+   * Pending and denied requests one `client` may hold at once. The anonymous routes pass the
+   * caller's address as `client`, so one address can't fill [maxPendingRequests] and refuse every
+   * other agent until its rows expire.
+   */
+  private val maxPendingRequestsPerClient: Int = DEFAULT_MAX_PENDING_REQUESTS_PER_CLIENT,
   private val clock: () -> Long = System::currentTimeMillis,
   private val mintId: () -> String = ::randomId,
   private val mintSecret: () -> String = ::randomSecret,
@@ -276,7 +282,8 @@ class ServeAgentGrantStore(
 
   /**
    * Open a request, or null when [maxPendingRequests] pending ones are tracked and none can be
-   * purged, rather than growing a map an anonymous caller controls.
+   * purged, or [client] already holds [maxPendingRequestsPerClient] of them, rather than growing a
+   * map an anonymous caller controls.
    */
   fun openRequest(
     label: String,
@@ -330,13 +337,20 @@ class ServeAgentGrantStore(
         it.state == Request.State.PENDING || it.state == Request.State.DENIED
       }
     if (charged >= maxPendingRequests) return null
+    val sanitizedClient = sanitizeLabel(client)
+    val chargedToClient =
+      requests.values.count {
+        (it.state == Request.State.PENDING || it.state == Request.State.DENIED) &&
+          it.client == sanitizedClient
+      }
+    if (chargedToClient >= maxPendingRequestsPerClient) return null
     val request =
       Request(
         id = mintId(),
         deviceSecret = mintSecret(),
         userCode = mintUserCode(),
         label = sanitizeLabel(label),
-        client = sanitizeLabel(client),
+        client = sanitizedClient,
         requestedScope = minOf(requestedScope, maxScope),
         requestedTtlSeconds = requestedTtlSeconds.coerceIn(1, maxGrantTtlSeconds),
         // Kept whole: the approval page decides what is selectable and shows the rest as withheld
@@ -1508,6 +1522,9 @@ class ServeAgentGrantStore(
     const val DEFAULT_MAX_ACTIVE_GRANTS_PER_APPROVER = 8
 
     const val DEFAULT_MAX_PENDING_REQUESTS = 32
+
+    /** Per client — see [maxPendingRequestsPerClient]. */
+    const val DEFAULT_MAX_PENDING_REQUESTS_PER_CLIENT = 4
 
     /** How often a well-behaved poller should ask. Advertised in the request response. */
     const val POLL_INTERVAL_SECONDS = 3L
