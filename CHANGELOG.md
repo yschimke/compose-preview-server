@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.211.0](https://github.com/yschimke/compose-preview-server/compare/v3.210.0...v3.211.0) (2026-12-02)
+
+
+### Features
+
+* **serve:** offer the rust-gpui Remote Compose player and bake rc-gpui-render ([#2192](https://github.com/yschimke/compose-preview-server/issues/2192)) ([1fee4a2](https://github.com/yschimke/compose-preview-server/commit/1fee4a257edb1d7b81c93bdfb047d36ec5ebeacc))
+
 ## [3.210.0](https://github.com/yschimke/compose-preview-server/compare/v3.209.0...v3.210.0) (2026-12-01)
 
 
