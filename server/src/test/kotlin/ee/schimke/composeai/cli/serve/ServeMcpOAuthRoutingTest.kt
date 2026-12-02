@@ -425,6 +425,47 @@ class ServeMcpOAuthRoutingTest {
   }
 
   @Test
+  fun `an error before consent is not bounced to a registered web redirect`() {
+    // Anyone can register a client with any redirect URI. Were a malformed request redirected
+    // there, a link on this host would send a visitor to any site with no click in between.
+    for (target in listOf("https://evil.example/steal", "http://127.evil.example/steal")) {
+      val (_, registered, _) =
+        post(
+          ServeMcpOAuth.REGISTER_PATH,
+          """{"client_name":"Anyone","redirect_uris":["$target"]}""",
+        )
+      val clientId = str(registered, "client_id")
+      val (code, body, location) =
+        get(
+          "${ServeMcpOAuth.AUTHORIZE_PATH}?response_type=token&client_id=$clientId" +
+            "&redirect_uri=$target&code_challenge=$challenge&code_challenge_method=S256",
+          token = operatorToken,
+        )
+      assertEquals(400, code, target)
+      assertNull(location, target)
+      assertTrue(body.contains("cannot be completed"), body)
+    }
+  }
+
+  @Test
+  fun `an error before consent still reaches a loopback client`() {
+    // A native client listens on loopback for exactly this answer, and nothing else is reachable.
+    val clientId = registerClient()
+    val (code, _, location) =
+      get(
+        "${ServeMcpOAuth.AUTHORIZE_PATH}?response_type=token&client_id=$clientId" +
+          "&redirect_uri=$redirectUri&code_challenge=$challenge&code_challenge_method=S256" +
+          "&state=s1",
+        token = operatorToken,
+      )
+    assertEquals(302, code)
+    val target = assertNotNull(location)
+    assertTrue(target.startsWith(redirectUri), target)
+    assertEquals("unsupported_response_type", query(target, "error"))
+    assertEquals("s1", query(target, "state"))
+  }
+
+  @Test
   fun `a code is worthless without its verifier`() {
     val clientId = registerClient()
     val authorizationCode = approvedCode(clientId)
