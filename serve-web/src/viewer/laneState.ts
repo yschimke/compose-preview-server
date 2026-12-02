@@ -22,6 +22,7 @@ export interface LaneFlags {
  * | `cmp-android`       | CMP player (`rc-player-compose`) on Android       | daemon, by `playerId` |
  * | `cmp-jvm`           | CMP player on the desktop JVM                     | server subprocess     |
  * | `swift-appkit`      | native Swift player's AppKit renderer (macOS)     | server subprocess     |
+ * | `rust-gpui`         | headless Rust GPUI player (`rc-gpui-render`)      | server subprocess     |
  * | `cmp-wasm`          | CMP player compiled to Wasm                       | browser               |
  * | `camaelon-js`       | vendored TypeScript player                        | browser               |
  */
@@ -31,6 +32,7 @@ export const RC_PLAYER = {
     cmpAndroid: "cmp-android",
     cmpJvm: "cmp-jvm",
     swiftAppKit: "swift-appkit",
+    rustGpui: "rust-gpui",
     cmpWasm: "cmp-wasm",
     camaelonJs: "camaelon-js",
 } as const;
@@ -42,6 +44,7 @@ const SERVER_SIDE_PLAYERS: ReadonlySet<string> = new Set([
     RC_PLAYER.cmpAndroid,
     RC_PLAYER.cmpJvm,
     RC_PLAYER.swiftAppKit,
+    RC_PLAYER.rustGpui,
 ]);
 
 /**

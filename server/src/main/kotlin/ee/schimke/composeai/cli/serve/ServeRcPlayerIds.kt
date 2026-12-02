@@ -33,6 +33,7 @@ internal object ServeRcPlayerIds {
   const val CMP_ANDROID: String = "cmp-android"
   const val CMP_JVM: String = "cmp-jvm"
   const val SWIFT_APPKIT: String = "swift-appkit"
+  const val RUST_GPUI: String = "rust-gpui"
   const val CMP_WASM: String = "cmp-wasm"
   const val CAMAELON_JS: String = "camaelon-js"
 
@@ -43,14 +44,24 @@ internal object ServeRcPlayerIds {
    * Every player the viewer lists on this host, in display order (browser, daemon, desktop
    * subprocess); unreported ones are listed disabled.
    *
-   * [SWIFT_APPKIT] is listed only on a host that can run it at all (macOS on Apple silicon,
-   * [RcSwiftServerRenderer.isSupportedHost]). Anywhere else it is not an unavailable option but no
-   * option: a Linux deployment, and `compose-preview browse` on Linux, never offer it.
+   * [SWIFT_APPKIT] and [RUST_GPUI] are listed only on hosts that can run them at all
+   * ([RcSwiftServerRenderer.isSupportedHost], [RcGpuiServerRenderer.isSupportedHost]). Anywhere
+   * else they are not unavailable options but no option at all.
    */
-  val UNIVERSE: List<Player> = universe(swiftAppKitHost = RcSwiftServerRenderer.isSupportedHost())
+  val UNIVERSE: List<Player> =
+    universe(
+      swiftAppKitHost = RcSwiftServerRenderer.isSupportedHost(),
+      rustGpuiHost = RcGpuiServerRenderer.isSupportedHost(),
+    )
 
-  /** [UNIVERSE] for a host that can ([swiftAppKitHost]) or cannot run the Swift AppKit player. */
-  internal fun universe(swiftAppKitHost: Boolean): List<Player> = buildList {
+  /**
+   * [UNIVERSE] for a host that can or cannot run the Swift AppKit ([swiftAppKitHost]) and Rust GPUI
+   * ([rustGpuiHost]) players.
+   */
+  internal fun universe(
+    swiftAppKitHost: Boolean,
+    rustGpuiHost: Boolean = RcGpuiServerRenderer.isSupportedHost(),
+  ): List<Player> = buildList {
     add(Player(CAMAELON_JS, "Camaelon JS", serverSide = false))
     add(Player(CMP_WASM, "CMP Wasm", serverSide = false))
     add(Player(ANDROIDX_VIEW, "AndroidX View", serverSide = true))
@@ -58,6 +69,7 @@ internal object ServeRcPlayerIds {
     add(Player(CMP_ANDROID, "CMP Android", serverSide = true))
     add(Player(CMP_JVM, "CMP JVM", serverSide = true))
     if (swiftAppKitHost) add(Player(SWIFT_APPKIT, "Swift AppKit", serverSide = true))
+    if (rustGpuiHost) add(Player(RUST_GPUI, "Rust GPUI", serverSide = true))
   }
 
   private val CANONICAL: Set<String> = UNIVERSE.mapTo(mutableSetOf()) { it.id }
@@ -241,13 +253,21 @@ internal object ServeRcPlayerIds {
   fun isSwiftAppKit(raw: String?): Boolean = raw != null && normalizeRequest(raw) == SWIFT_APPKIT
 
   /**
-   * The server-subprocess lane a `?rcPlayer=` value selects — [RcPlayerBackend.CMP_JVM] or
-   * [RcPlayerBackend.SWIFT_APPKIT] — or null for every other player.
+   * Whether a `?rcPlayer=` value selects the headless Rust GPUI subprocess (`rc-gpui-render`,
+   * [RcGpuiServerRenderer]).
+   */
+  fun isRustGpui(raw: String?): Boolean = raw != null && normalizeRequest(raw) == RUST_GPUI
+
+  /**
+   * The server-subprocess lane a `?rcPlayer=` value selects — [RcPlayerBackend.CMP_JVM],
+   * [RcPlayerBackend.SWIFT_APPKIT], or [RcPlayerBackend.RUST_GPUI] — or null for every other
+   * player.
    */
   fun subprocessLaneOf(raw: String?): RcPlayerBackend? =
     when {
       isCmpJvm(raw) -> RcPlayerBackend.CMP_JVM
       isSwiftAppKit(raw) -> RcPlayerBackend.SWIFT_APPKIT
+      isRustGpui(raw) -> RcPlayerBackend.RUST_GPUI
       else -> null
     }
 

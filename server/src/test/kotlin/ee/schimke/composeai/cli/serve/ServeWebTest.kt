@@ -1290,6 +1290,11 @@ class ServeWebTest {
       html.contains("value=\"rc:swift-appkit\""),
       "swift-appkit is offered exactly when this host can run it",
     )
+    assertEquals(
+      RcGpuiServerRenderer.isSupportedHost(),
+      html.contains("value=\"rc:rust-gpui\""),
+      "rust-gpui is offered exactly when this host can run it",
+    )
     // Lane values and labels ([ServeRcPlayerIds]) name the implementation that draws. Asserted
     // literally: comparing chip to combo would pass even if both were wrong. AndroidX Embedded is
     // the seeded default (a real Compose tree: editable figma-svg geometry and semantics);
