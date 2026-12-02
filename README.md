@@ -3,7 +3,19 @@
 The server behind `compose-preview serve`: catalog hosting, live render sessions, the playground,
 and the browser viewer surfaces. Its history was extracted from
 [`yschimke/compose-ai-tools`](https://github.com/yschimke/compose-ai-tools); the CLI remains there and
-launches this repository's distribution.
+forwards to this repository's distribution.
+
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/yschimke/compose-preview-server/main/scripts/install.sh | bash
+```
+
+Installs the newest `compose-preview-server` release under
+`${XDG_DATA_HOME:-~/.local/share}/compose-preview-server/<version>/` and symlinks
+`~/.local/bin/compose-preview-server` (pass a version argument to pin one, e.g. `bash -s -- 3.211.0`).
+Once on `PATH`, both `compose-preview-server serve` and forwarded `compose-preview serve` /
+`browse` / `ui-builder` / `design` / `a2ui` commands use it.
 
 ## What this repository ships
 
