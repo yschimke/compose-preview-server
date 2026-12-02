@@ -18057,6 +18057,42 @@ class ServeHttpServer(
     }
   }
 
+  /**
+   * An authorization error raised before the human has seen anything. Anyone can register a client
+   * with any redirect URI, so bouncing these to it would make a link on this host an open redirect
+   * to any site, with no click in between. They go back to the client only on loopback, where a
+   * native client listens for them and nothing else can be reached; otherwise this host shows the
+   * error itself. Errors after the approval page (a denial) still go back: the human chose them.
+   */
+  private suspend fun RoutingContext.respondPreConsentOAuthError(
+    redirectUri: String,
+    error: String,
+    description: String,
+    state: String,
+    status: HttpStatusCode,
+  ) {
+    if (isLoopbackRedirect(redirectUri)) {
+      call.respondRedirect(ServeMcpOAuth.redirectWithError(redirectUri, error, description, state))
+    } else {
+      respondAgentGrantNotice(
+        heading = "That authorization request cannot be completed",
+        message = description,
+        status = status,
+      )
+    }
+  }
+
+  private fun isLoopbackRedirect(uri: String): Boolean {
+    val parsed = runCatching { java.net.URI(uri) }.getOrNull() ?: return false
+    if (parsed.scheme?.lowercase() !in setOf("http", "https")) return false
+    if (parsed.rawUserInfo != null) return false
+    val host = parsed.host?.lowercase()?.removePrefix("[")?.removeSuffix("]") ?: return false
+    // An IPv4 literal only: a name such as `127.attacker.example` resolves wherever it likes.
+    return host == "localhost" ||
+      host == "::1" ||
+      Regex("""127\.\d{1,3}\.\d{1,3}\.\d{1,3}""").matches(host)
+  }
+
   private suspend fun RoutingContext.authorizeThroughApprovalPage(store: ServeAgentGrantStore) {
     val query = call.request.queryParameters
     val clientId = query["client_id"]
@@ -18084,13 +18120,12 @@ class ServeHttpServer(
         return
       }
       is ServeMcpOAuth.AuthorizeRejection.Redirectable -> {
-        call.respondRedirect(
-          ServeMcpOAuth.redirectWithError(
-            redirectUri!!,
-            rejection.error,
-            rejection.description,
-            state,
-          ),
+        respondPreConsentOAuthError(
+          redirectUri!!,
+          rejection.error,
+          rejection.description,
+          state,
+          HttpStatusCode.BadRequest,
         )
         return
       }
@@ -18108,13 +18143,12 @@ class ServeHttpServer(
         requestedCapabilities = wanted.capabilities,
       )
     if (request == null) {
-      call.respondRedirect(
-        ServeMcpOAuth.redirectWithError(
-          redirectUri!!,
-          "temporarily_unavailable",
-          "Too many pending access requests on this server; try again shortly.",
-          state,
-        ),
+      respondPreConsentOAuthError(
+        redirectUri!!,
+        "temporarily_unavailable",
+        "Too many pending access requests on this server; try again shortly.",
+        state,
+        HttpStatusCode.ServiceUnavailable,
       )
       return
     }
@@ -18128,13 +18162,12 @@ class ServeHttpServer(
         resource = query["resource"].orEmpty(),
       )
     if (authorization == null) {
-      call.respondRedirect(
-        ServeMcpOAuth.redirectWithError(
-          redirectUri,
-          "temporarily_unavailable",
-          "Too many authorizations in flight on this server; try again shortly.",
-          state,
-        ),
+      respondPreConsentOAuthError(
+        redirectUri,
+        "temporarily_unavailable",
+        "Too many authorizations in flight on this server; try again shortly.",
+        state,
+        HttpStatusCode.ServiceUnavailable,
       )
       return
     }
