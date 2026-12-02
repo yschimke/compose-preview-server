@@ -1153,7 +1153,10 @@ class ServeHttpServer(
 
   private val server: EmbeddedServer<*, *> =
     embeddedServer(CIO, host = host, port = port) {
-      install(WebSockets)
+      // Every message a client sends on these sockets is a small control message (input, overrides,
+      // visibility); the UI-builder update sockets read none. Without a cap Ktor takes a frame of
+      // any length into the heap of the one JVM that serves every host.
+      install(WebSockets) { maxFrameSize = MAX_CLIENT_WEBSOCKET_FRAME_BYTES }
       // Any request slower than [SLOW_REQUEST_MILLIS] is logged with its method, matched route and
       // status, so "it's slow" can be read off the log; [ServeStallWatchdog] says whether the whole
       // process was stalled at the time. The route TEMPLATE, never the path: a query, and some path
@@ -18628,6 +18631,9 @@ class ServeHttpServer(
       linkedMapOf(".apng" to "image/apng", ".gif" to "image/gif")
 
     const val TOKEN_HEADER: String = "X-Compose-Preview-Token"
+
+    /** The largest WebSocket frame a client may send; see `install(WebSockets)`. */
+    const val MAX_CLIENT_WEBSOCKET_FRAME_BYTES: Long = 1024L * 1024
 
     /** The negotiated MCP versions whose clients can answer `elicitation/create` forms. */
     private val ELICITING_PROTOCOL_VERSIONS =

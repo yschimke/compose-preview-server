@@ -383,6 +383,26 @@ class ServeAgentGrantStoreTest {
   }
 
   @Test
+  fun `one client cannot hold the whole pending pool`() {
+    // The anonymous request route passes the caller's address as `client`. Without a per-client
+    // cap one address could fill the pool and refuse every other agent until its rows expire.
+    val store = store(maxPendingRequests = 32)
+    val perClient = ServeAgentGrantStore.DEFAULT_MAX_PENDING_REQUESTS_PER_CLIENT
+    repeat(perClient) {
+      assertNotNull(store.openRequest("flood-$it", "203.0.113.7", AgentGrantScope.PREVIEW, 600))
+    }
+    assertNull(store.openRequest("flood-more", "203.0.113.7", AgentGrantScope.PREVIEW, 600))
+    assertNotNull(
+      store.openRequest("someone else", "198.51.100.2", AgentGrantScope.PREVIEW, 600),
+      "another client still gets a slot",
+    )
+    // Denials are charged to the client too, so deny-and-resubmit doesn't escape the cap.
+    val first = store.pendingRequests().first { it.client == "203.0.113.7" }
+    store.deny(first.id, "@yuri")
+    assertNull(store.openRequest("after-deny", "203.0.113.7", AgentGrantScope.PREVIEW, 600))
+  }
+
+  @Test
   fun `the pending cap holds under concurrent anonymous callers`() {
     // Check and insert must be atomic, or a burst could exceed the cap this ungated route relies
     // on.

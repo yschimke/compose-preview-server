@@ -461,6 +461,43 @@ class ServeUiBuilderCommentsIntegrationTest {
   }
 
   @Test
+  fun `a socket frame over the size cap closes the socket instead of filling the heap`() {
+    val server = start()
+    createDesign(server)
+    val closed = CountDownLatch(1)
+    val closeCode = java.util.concurrent.atomic.AtomicInteger(-1)
+    val socket =
+      client.newWebSocket(
+        Request.Builder()
+          .url(
+            "ws://127.0.0.1:${server.server.port}/api/ui-builder/v1/designs/$DESIGN_ID/comments/updates",
+          )
+          .header(ServeHttpServer.TOKEN_HEADER, OPERATOR_TOKEN)
+          .build(),
+        object : WebSocketListener() {
+          override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
+            webSocket.send("x".repeat(ServeHttpServer.MAX_CLIENT_WEBSOCKET_FRAME_BYTES.toInt() + 1))
+          }
+
+          override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            closeCode.set(code)
+            closed.countDown()
+          }
+
+          override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) {
+            closed.countDown()
+          }
+        },
+      )
+    try {
+      assertTrue(closed.await(30, java.util.concurrent.TimeUnit.SECONDS), "the socket stayed open")
+      assertTrue(closeCode.get() == -1 || closeCode.get() == 1009, "close code ${closeCode.get()}")
+    } finally {
+      socket.cancel()
+    }
+  }
+
+  @Test
   fun `a tool that cannot read the design carries none of its discussion`() {
     val server = start()
     createDesign(server)
