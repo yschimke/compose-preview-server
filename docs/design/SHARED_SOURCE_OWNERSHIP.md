@@ -7,16 +7,7 @@ This table records the one owner, consumer mechanism, and update procedure for e
 | --- | --- | --- | --- |
 | Slot preview runtime | `compose-preview-daemon` | This build consumes `ee.schimke.composeai:slot-preview-runtime` at `composeai-preview-daemon`; its Gradle metadata supplies both JVM and Wasm variants. | Change and test it in daemon, release daemon, then bump this build's daemon pin. Verify `:native-catalog-m3:compileKotlinWasmJs`, `:wasm-ui:wasmJsTest`, and the daemon runtime's JVM tests. Do not restore `:slot-preview-runtime` here. |
 | Usage-source PSI parser | This repository (`:usage-source-psi`) | Owned directly here (no upstream copy remains in `compose-ai-tools`). Compiled into the isolated `lib-usage-psi` sidecar and loaded beside `lib-bta`; never on `:server`'s runtime classpath. | Edit directly under `usage-source-psi/`, then run `:usage-source-psi:check` and the server parser/cleaner tests. |
-| Compose/Wasm preview viewer | This repository's `:wasm-ui` | `compose-ai-tools:cli/serve-wasm` is a commit-pinned source fork checked by tools' `.github/ci/check_serve_wasm_fork.py`. Each copy is compiled against its repository's native catalog. | Port shared source changes to tools and bump its pinned upstream SHA using that gate's `--update`. Build and exercise both Wasm applications. Build scripts and the documented font-path paragraph remain repository-specific. |
-
-## Why the Wasm viewer remains a fork
-
-A single prebuilt server viewer cannot replace the tools viewer: `:wasm-ui` links
-`:native-catalog-m3`, while tools links its own `:samples:design-catalog-m3-shared`. That catalog is
-compiled into the Wasm application, not supplied through a runtime registration seam. Migrating to
-one artifact would first require a catalog registration API exercised in both builds; issue #687
-does not invent that larger runtime seam. The existing full-inventory, commit-pinned tools gate is
-therefore the supported arrangement and prevents shared sources from evolving independently.
+| Compose/Wasm preview viewer | This repository's `:wasm-ui` | Owned directly here (`compose-ai-tools:cli/serve-wasm` was removed once `serve` became a forwarding launcher). | Edit directly under `wasm-ui/`, then run `:wasm-ui:wasmJsTest` and `:wasm-ui:wasmFrontendDist`. |
 
 ## Parser isolation proof
 
