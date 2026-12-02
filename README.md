@@ -1,5 +1,8 @@
 # Compose Preview Server
 
+**Live instance:** <https://preview.coo.ee/> · **All Compose Preview tools:**
+<https://preview.coo.ee/start/> · **UI Builder:** <https://ui.coo.ee/start>
+
 The server behind `compose-preview serve`: catalog hosting, live render sessions, the playground,
 and the browser viewer surfaces. Its history was extracted from
 [`yschimke/compose-ai-tools`](https://github.com/yschimke/compose-ai-tools); the CLI remains there and
