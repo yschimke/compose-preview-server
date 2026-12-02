@@ -461,6 +461,37 @@ class ServeUiBuilderCommentsIntegrationTest {
   }
 
   @Test
+  fun `a tool that cannot read the design carries none of its discussion`() {
+    val server = start()
+    createDesign(server)
+    server.comments!!.post(
+      DESIGN_ID,
+      "github:yuri",
+      CommentPostRequest(body = "Private review note.", displayName = "Yuri"),
+    )
+
+    // The reviewer holds every host capability but was never shared this design, so each of these
+    // answers with an error. None of those answers may carry the design's threads.
+    val unreadable =
+      listOf(
+        ServeUiBuilderMcp.EXPORT to """{"designId":"$DESIGN_ID","format":"compose"}""",
+        ServeUiBuilderMcp.APPLY to """{"designId":"$DESIGN_ID","operations":[]}""",
+        ServeUiBuilderMcp.AWAIT_DESIGN to """{"designId":"$DESIGN_ID","waitSeconds":0}""",
+      )
+    for ((tool, arguments) in unreadable) {
+      val result =
+        call(server, tool, arguments.dropLast(1) + ""","token":"$REVIEWER_TOKEN"}""").toString()
+      assertTrue("Private review note." !in result, "$tool: $result")
+      assertTrue("github:yuri" !in result && "\"Yuri\"" !in result, "$tool: $result")
+    }
+
+    // The owner still gets the notice on the same tool.
+    val owners =
+      call(server, ServeUiBuilderMcp.EXPORT, """{"designId":"$DESIGN_ID","format":"compose"}""")
+    assertTrue(owners.toString().contains("Private review note."), owners.toString())
+  }
+
+  @Test
   fun `a reaction is the lightest acknowledgement, and reaches the page as one`() {
     val server = start()
     createDesign(server)
