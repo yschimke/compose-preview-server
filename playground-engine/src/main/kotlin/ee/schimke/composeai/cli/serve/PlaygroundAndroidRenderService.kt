@@ -160,8 +160,12 @@ class PlaygroundAndroidRenderService(
       }
       val path =
         pngPath.get() ?: return@use FrameAttempt(null, "the render finished without a PNG path")
-      val file = File(path)
-      if (!file.isFile) return@use FrameAttempt(null, "the rendered PNG $path is not a file")
+      val file =
+        PlaygroundDaemonOutput.confine(path, session.workspaceRoot)
+          ?: return@use FrameAttempt(
+            null,
+            "the rendered PNG is not a file in the session's workspace",
+          )
       runCatching { file.readBytes() }
         .fold(
           onSuccess = { FrameAttempt(it) },
