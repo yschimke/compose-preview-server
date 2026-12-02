@@ -422,7 +422,8 @@
             "androidx-view",
             "androidx-embedded",
             "cmp-android",
-            "cmp-jvm"
+            "cmp-jvm",
+            "rust-gpui"
           ],
           "x-env": "SERVE_RC_DEFAULT_PLAYER",
           "x-apply": "restart",

@@ -792,8 +792,13 @@ class ServeCatalogStoreTest {
     val cell = manifest.rows.single().lanes.getValue("embedded")
     assertTrue(cell.rendered)
     assertNotNull(host.rcCompareImage(cell.render), "the lane's pixels are staged")
-    // The bake's own player only; Android players come from the server's player daemon instead.
-    assertEquals(listOf(RcPlayerBackend.CAMAELON_JS), host.enabledRcPlayersFor(id))
+    // The bake's own player (plus host-available subprocess players); Android players come from
+    // the server's player daemon instead.
+    val expectedPlayers =
+      if (RcGpuiServerRenderer.isAvailable())
+        listOf(RcPlayerBackend.CAMAELON_JS, RcPlayerBackend.RUST_GPUI)
+      else listOf(RcPlayerBackend.CAMAELON_JS)
+    assertEquals(expectedPlayers, host.enabledRcPlayersFor(id))
     assertTrue(host.stagedRcPlayers(id).isEmpty())
     for (backend in listOf(RcPlayerBackend.ANDROIDX_EMBEDDED, RcPlayerBackend.CAMAELON_JS)) {
       assertNull(host.publishedRcPlayerRender(id, backend))

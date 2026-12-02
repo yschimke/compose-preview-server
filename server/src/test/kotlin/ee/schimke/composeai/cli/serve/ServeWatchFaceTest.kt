@@ -262,7 +262,11 @@ class ServeWatchFaceTest {
     assertEquals(watchFacePayload, preview.watchFace)
     assertTrue(WatchFaceComplicationsProduct.KIND in preview.dataProductKinds)
     assertTrue(bundleHost.hasRemoteComposeDoc(wfPreviewId))
-    assertEquals(listOf(RcPlayerBackend.CAMAELON_JS), bundleHost.enabledRcPlayersFor(wfPreviewId))
+    val expectedPlayers =
+      if (RcGpuiServerRenderer.isAvailable())
+        listOf(RcPlayerBackend.CAMAELON_JS, RcPlayerBackend.RUST_GPUI)
+      else listOf(RcPlayerBackend.CAMAELON_JS)
+    assertEquals(expectedPlayers, bundleHost.enabledRcPlayersFor(wfPreviewId))
   }
 
   @Test
