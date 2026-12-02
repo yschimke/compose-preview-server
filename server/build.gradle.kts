@@ -582,7 +582,6 @@ distributions {
       into("lib-rc-players-android") { from(stageRcPlayersAndroidLibs) }
       into("lib-wff-packager") { from(wffPackager) }
       into("lib-rc-player-desktop") { from(stageRcPlayerDesktopLibs) }
-      into("lib-bta") { from(tasks.named("stageBtaLibs")) }
     }
     // The CMP/Wasm Remote Compose player — see `stageRcPlayerWasm`. Its `fonts/` is also the
     // cmp-jvm render worker's typefaces.
@@ -876,6 +875,8 @@ val stageBtaLibs =
       if (mapped != null) name = mapped
     }
   }
+
+distributions.named("main") { contents { into("lib-bta") { from(stageBtaLibs) } } }
 
 tasks.withType<Test>().configureEach {
   // JUnit 5; without it the platform defaults to JUnit 4 and `org.junit.jupiter` tests don't
