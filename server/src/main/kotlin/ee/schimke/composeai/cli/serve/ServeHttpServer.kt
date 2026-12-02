@@ -1186,7 +1186,7 @@ class ServeHttpServer(
         val current: ApplicationCall = context
         if (
           ServeSameOriginRequests.isWebSocketUpgrade(current) &&
-            ServeSameOriginRequests.isForeignSessionRequest(current, browserHosts)
+            ServeSameOriginRequests.isForeignSessionRequest(current)
         ) {
           current.respondText("socket origin not accepted", status = HttpStatusCode.Forbidden)
           finish()
@@ -1446,11 +1446,9 @@ class ServeHttpServer(
         }
         if (designService != null && uiBuilderAuthorization != null) {
           // The REST and protocol routes below read the same credentials the form routes do, and a
-          // write carried by the session cookie is accepted only from a page this server served.
+          // write carried by the session cookie is accepted only from a page on the same host.
           val sameOriginUiBuilderAuthorization =
-            uiBuilderAuthorization.acceptingSessionWritesFromSameOrigin {
-              browserHosts
-            }
+            uiBuilderAuthorization.acceptingSessionWritesFromSameOrigin()
           uiBuilderDwfPreview?.let {
             installUiBuilderDwfRoutes(
               designService,
@@ -1687,7 +1685,7 @@ class ServeHttpServer(
           post(ServeAgentGrants.LEAVE_PATH) {
             // Same-origin only: a foreign page must not be able to sign this browser out of its
             // grant any more than into one.
-            if (!ServeSameOriginRequests.isSameOrigin(call, browserHosts)) {
+            if (!ServeSameOriginRequests.isSameOrigin(call)) {
               call.response.headers.append(HttpHeaders.CacheControl, "no-store")
               call.respond(HttpStatusCode.Forbidden)
               return@post
@@ -1870,7 +1868,7 @@ class ServeHttpServer(
         // (`serve-web/src/push/pushWorker.ts`). Ungated because the browser fetches worker updates
         // without credentials, and served even with push off so existing subscribers update.
         get(PUSH_SERVICE_WORKER_PATH) { respondPushServiceWorker() }
-        push?.let { lane -> installPushRoutes(lane) { browserHosts } }
+        push?.let { lane -> installPushRoutes(lane) }
         // The manifest's install-dialog screenshots: committed captures, ungated like the icons.
         get(ServeSiteIcon.SCREENSHOT_NARROW_PATH) { respondScreenshot() }
         get(ServeSiteIcon.SCREENSHOT_WIDE_PATH) { respondScreenshot() }
@@ -3774,7 +3772,7 @@ class ServeHttpServer(
    * credentials pass ([ServeSameOriginRequests]).
    */
   private suspend fun RoutingContext.rejectForeignSessionRequest(json: Boolean = false): Boolean {
-    if (ServeSameOriginRequests.isForeignSessionRequest(call, browserHosts)) {
+    if (ServeSameOriginRequests.isForeignSessionRequest(call)) {
       call.respondText("request origin not accepted", status = HttpStatusCode.Forbidden)
       return true
     }
@@ -14924,7 +14922,7 @@ class ServeHttpServer(
     val sameOrigin =
       call.request.headers["Sec-Fetch-Site"] == "same-origin" ||
         (call.request.headers[HttpHeaders.Origin] != null &&
-          ServeSameOriginRequests.isSameOrigin(call, browserHosts))
+          ServeSameOriginRequests.isSameOrigin(call))
     if (!sameOrigin) {
       call.respond(HttpStatusCode.Forbidden)
       return
@@ -14970,7 +14968,7 @@ class ServeHttpServer(
     // A signed-in browser identity outranks an ambient grant cookie; an explicit cpat above still
     // wins.
     if (githubAuth?.currentSignedInLogin(call) != null) return null
-    return ServeAgentGrantCookie.grant(call, store, browserHosts, call.cookiesSecure())
+    return ServeAgentGrantCookie.grant(call, store, call.cookiesSecure())
   }
 
   /**

@@ -17,7 +17,6 @@ class ServeMachineAuthorization(
   private val serverToken: String,
   private val githubAuth: ServeGithubAuth?,
   private val agentGrants: ServeAgentGrantStore?,
-  private val siteHosts: () -> Set<String> = { emptySet() },
   /**
    * Whether this box serves its published catalogs token-free — `--public`.
    *
@@ -216,7 +215,7 @@ class ServeMachineAuthorization(
     // person's own signed-in identity.
     if (githubAuth?.currentSignedInLogin(call) != null) return null
     if (!allowBrowserGrantCookie) return null
-    return ServeAgentGrantCookie.grant(call, store, siteHosts(), secureRequest(call))
+    return ServeAgentGrantCookie.grant(call, store, secureRequest(call))
   }
 
   /**

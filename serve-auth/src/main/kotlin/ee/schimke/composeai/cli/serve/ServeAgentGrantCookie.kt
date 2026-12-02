@@ -44,12 +44,11 @@ object ServeAgentGrantCookie {
   fun grant(
     call: ApplicationCall,
     store: ServeAgentGrantStore,
-    siteHosts: Set<String> = emptySet(),
     secure: Boolean = false,
   ): ServeAgentGrantStore.Grant? {
     if (
       ServeSameOriginRequests.isStateChangingOrUpgrade(call) &&
-        !ServeSameOriginRequests.isSameOrigin(call, siteHosts)
+        !ServeSameOriginRequests.isSameOrigin(call)
     ) {
       return null
     }

@@ -57,7 +57,7 @@ internal constructor(
  * Nothing these routes answer contains an endpoint or a key: what a subscription is stays between
  * the browser that made it and the sender.
  */
-internal fun Route.installPushRoutes(lane: ServePushLane, siteHosts: () -> Set<String>) {
+internal fun Route.installPushRoutes(lane: ServePushLane) {
   get(PUSH_KEY_PATH) {
     call.response.headers.append(HttpHeaders.CacheControl, "no-cache")
     call.respondPush(
@@ -69,7 +69,7 @@ internal fun Route.installPushRoutes(lane: ServePushLane, siteHosts: () -> Set<S
   }
 
   post(PUSH_SUBSCRIBE_PATH) {
-    val actor = call.pushActor(lane, siteHosts, write = true) ?: return@post
+    val actor = call.pushActor(lane, write = true) ?: return@post
     val request = call.receivePush(PushSubscribeRequest.serializer()) ?: return@post
     val kinds = request.kinds?.let { call.parseKinds(it) ?: return@post }
     val result =
@@ -100,7 +100,7 @@ internal fun Route.installPushRoutes(lane: ServePushLane, siteHosts: () -> Set<S
   }
 
   delete(PUSH_SUBSCRIBE_PATH) {
-    val actor = call.pushActor(lane, siteHosts, write = true) ?: return@delete
+    val actor = call.pushActor(lane, write = true) ?: return@delete
     val request = call.receivePush(PushUnsubscribeRequest.serializer()) ?: return@delete
     val removed =
       withContext(Dispatchers.IO) { lane.store.unsubscribe(actor, request.endpoint.trim()) }
@@ -115,12 +115,12 @@ internal fun Route.installPushRoutes(lane: ServePushLane, siteHosts: () -> Set<S
   }
 
   get(PUSH_PREFERENCES_PATH) {
-    val actor = call.pushActor(lane, siteHosts, write = false) ?: return@get
+    val actor = call.pushActor(lane, write = false) ?: return@get
     call.respondPush(preferencesOf(lane, actor))
   }
 
   put(PUSH_PREFERENCES_PATH) {
-    val actor = call.pushActor(lane, siteHosts, write = true) ?: return@put
+    val actor = call.pushActor(lane, write = true) ?: return@put
     val request = call.receivePush(PushPreferencesRequest.serializer()) ?: return@put
     val kinds = call.parseKinds(request.kinds) ?: return@put
     withContext(Dispatchers.IO) { lane.store.setKinds(actor, kinds) }
@@ -173,11 +173,10 @@ private fun preferencesOf(lane: ServePushLane, actor: String): PushPreferencesRe
 /** The signed-in actor, or null once the refusal has been written. */
 private suspend fun ApplicationCall.pushActor(
   lane: ServePushLane,
-  siteHosts: () -> Set<String>,
   write: Boolean,
 ): String? {
   response.headers.append(HttpHeaders.CacheControl, "no-store")
-  if (write && !ServeSameOriginRequests.isSameOrigin(this, siteHosts())) {
+  if (write && !ServeSameOriginRequests.isSameOrigin(this)) {
     respondPushError(HttpStatusCode.Forbidden, "request origin not accepted")
     return null
   }
