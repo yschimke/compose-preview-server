@@ -36,6 +36,11 @@ ARG RENDER_RUNTIME_IMAGE=ghcr.io/yschimke/compose-preview-render-runtime
 # by the SHA-256 of its release tarball. The render guest runs the same release.
 ARG RENDER_RUN_VERSION=0.13.0
 ARG RENDER_RUN_SHA256=5fb34d67275c76dee0ac59672d81d721ce72508c9d2318d1fd2c6d3d306e87e2
+# Headless Rust GPUI Remote Compose renderer (yschimke/rc-players `rc-gpui-render`), pinned by
+# version and per-architecture SHA-256 so the `rust-gpui` lane runs offline with zero download.
+ARG RC_GPUI_RENDER_VERSION=4.5.0
+ARG RC_GPUI_RENDER_SHA256_AMD64=30d9dce77eeda2dbcccd164af0060d79082834c2f209ffe12c4812aa17c6bc4f
+ARG RC_GPUI_RENDER_SHA256_ARM64=420ef9f0d7f5b6de253f8a935d2c6847534a8ecbac19e5f3e900fb795229df2c
 
 # ---------------------------------------------------------------------------
 # Stage 0: base — compose-preview-daemon's render runtime.
@@ -188,8 +193,40 @@ RUN set -eu; \
     rm /tmp/render-run.tgz; \
     test -x /opt/render-run/bin/render-run
 
+# ---------------------------------------------------------------------------
+# Stage 1d: rc-gpui-render, the headless Rust GPUI Remote Compose renderer backing
+# `?rcPlayer=rust-gpui` (`RcGpuiServerRenderer`). Baked here with SHA-256 verification so a
+# deployed server renders offline with zero first-request download.
+# ---------------------------------------------------------------------------
+FROM base AS rc-gpui-render
+ARG RC_GPUI_RENDER_VERSION
+ARG RC_GPUI_RENDER_SHA256_AMD64
+ARG RC_GPUI_RENDER_SHA256_ARM64
+RUN set -eu; \
+    case "$(dpkg --print-architecture)" in \
+      amd64) asset="rc-gpui-render-linux-x86_64"; sha="${RC_GPUI_RENDER_SHA256_AMD64}" ;; \
+      arm64) asset="rc-gpui-render-linux-arm64"; sha="${RC_GPUI_RENDER_SHA256_ARM64}" ;; \
+      *) echo "no rc-gpui-render asset for $(dpkg --print-architecture)" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o /tmp/rc-gpui-render.zip \
+      "https://github.com/yschimke/rc-players/releases/download/v${RC_GPUI_RENDER_VERSION}/${asset}.zip"; \
+    echo "${sha}  /tmp/rc-gpui-render.zip" | sha256sum -c -; \
+    mkdir -p /tmp/rc-gpui-unpack /opt/rc-gpui-render/bin; \
+    (cd /tmp/rc-gpui-unpack && jar xf /tmp/rc-gpui-render.zip); \
+    mv "/tmp/rc-gpui-unpack/${asset}/bin/rc-gpui-render" /opt/rc-gpui-render/bin/rc-gpui-render; \
+    chmod 0755 /opt/rc-gpui-render/bin/rc-gpui-render; \
+    rm -rf /tmp/rc-gpui-unpack /tmp/rc-gpui-render.zip; \
+    test -x /opt/rc-gpui-render/bin/rc-gpui-render
+
 FROM base AS runtime
 ARG SERVER_VERSION
+# Runtime libraries for the headless Rust GPUI (`rc-gpui-render`) lane: Mesa Lavapipe software
+# Vulkan ICD (`mesa-vulkan-drivers` + `libvulkan1`) and GPUI's XCB/XKB shared library deps.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      mesa-vulkan-drivers libvulkan1 libxcb1 libxkbcommon0 libxkbcommon-x11-0 && \
+    rm -rf /var/lib/apt/lists/*
+COPY --from=rc-gpui-render /opt/rc-gpui-render /opt/rc-gpui-render
+RUN ln -s /opt/rc-gpui-render/bin/rc-gpui-render /usr/local/bin/rc-gpui-render
 COPY --from=render-run /opt/render-run /opt/render-run
 COPY --from=server "/opt/compose-preview-server-${SERVER_VERSION}" "/opt/compose-preview-server-${SERVER_VERSION}"
 RUN ln -s "/opt/compose-preview-server-${SERVER_VERSION}" /opt/compose-preview-server

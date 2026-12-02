@@ -1241,6 +1241,16 @@ class ServeHttpRoutingTest {
     assertEquals("no swift-appkit render for this preview", body)
   }
 
+  @Test
+  fun `the rust-gpui lane is routed to its own renderer, PNG only`() {
+    val (svgCode, svgBody) = getFull("/rc-published/render/$previewId.svg?rcPlayer=rust-gpui")
+    assertEquals(404, svgCode)
+    assertTrue(svgBody.contains("PNG only"), svgBody)
+    val (code, body) = getFull("/rc-published/render/$previewId.png?rcPlayer=rust-gpui")
+    assertEquals(404, code)
+    assertEquals("no rust-gpui render for this preview", body)
+  }
+
   /**
    * A bare browse and `?rcPlayer=androidx-embedded` are the same request and must return the same
    * bytes. The staged `embedded` column is a different render (vendored player under Robolectric,

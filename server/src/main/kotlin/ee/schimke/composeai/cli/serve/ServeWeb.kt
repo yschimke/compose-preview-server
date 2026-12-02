@@ -12124,14 +12124,20 @@ ${captureControlsHtml().prependIndent("          ")}
    * `androidx-view` is distinct but maps to no published column; see [LIVE_ONLY_LANES].
    */
   private val LIVE_FILLABLE =
-    setOf(RcPlayerBackend.CMP_JVM, RcPlayerBackend.ANDROIDX_VIEW, RcPlayerBackend.SWIFT_APPKIT)
+    setOf(
+      RcPlayerBackend.CMP_JVM,
+      RcPlayerBackend.ANDROIDX_VIEW,
+      RcPlayerBackend.SWIFT_APPKIT,
+      RcPlayerBackend.RUST_GPUI,
+    )
 
   /**
    * A player with no offline lane id, which the wall names itself: [RcPlayerBackend.ANDROIDX_VIEW],
-   * the AOSP view-backed `RemoteComposePlayer` drawing into a framework `Canvas`, and
-   * [RcPlayerBackend.SWIFT_APPKIT], the native Swift player on AppKit — genuinely different
-   * renderers (hence their null `rcCompareLane`). Kept out of [ServeRcCompare.LANES], which mirrors
-   * the offline columns, so the absent-players note never reports it.
+   * the AOSP view-backed `RemoteComposePlayer` drawing into a framework `Canvas`,
+   * [RcPlayerBackend.SWIFT_APPKIT], the native Swift player on AppKit, and
+   * [RcPlayerBackend.RUST_GPUI], the headless Rust GPUI player — genuinely different renderers
+   * (hence their null `rcCompareLane`). Kept out of [ServeRcCompare.LANES], which mirrors the
+   * offline columns, so the absent-players note never reports it.
    */
   private val LIVE_ONLY_LANES =
     mapOf(
@@ -12148,6 +12154,14 @@ ${captureControlsHtml().prependIndent("          ")}
           ServeRcPlayerIds.SWIFT_APPKIT,
           "Swift AppKit",
           ServeRcPlayerIds.SWIFT_APPKIT,
+        ),
+      // The headless Rust GPUI player (`rc-gpui-render`): GPUI/Vulkan rendering, drawn live on
+      // Linux and Apple silicon hosts.
+      RcPlayerBackend.RUST_GPUI to
+        RcCompareLane(
+          ServeRcPlayerIds.RUST_GPUI,
+          "Rust GPUI",
+          ServeRcPlayerIds.RUST_GPUI,
         ),
     )
 

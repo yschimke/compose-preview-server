@@ -47,9 +47,10 @@ class ServeRcPlayerIdsTest {
     assertEquals(ids.distinct(), ids, "no two backends share an id")
     for (backend in RcPlayerBackend.UNIVERSE) {
       val id = ServeRcPlayerIds.of(backend)
-      // Offered on a host that can run it: swift-appkit is only listed on Apple silicon.
+      // Offered on a host that can run it: swift-appkit is only listed on Apple silicon;
+      // rust-gpui is listed on Linux (x86_64/arm64) and Apple silicon.
       assertTrue(
-        ServeRcPlayerIds.universe(swiftAppKitHost = true).any { it.id == id },
+        ServeRcPlayerIds.universe(swiftAppKitHost = true, rustGpuiHost = true).any { it.id == id },
         "$backend → $id is offered",
       )
       assertEquals(backend.playerKind, ServeRcPlayerIds.playerKindOf(id), "$backend → $id")
@@ -82,7 +83,16 @@ class ServeRcPlayerIdsTest {
 
   @Test
   fun `a browser or subprocess lane is still refused as a daemon render`() {
-    for (v in listOf("camaelon-js", "js", "cmp-wasm", "cmp-jvm", "rcplayer-jvm", "swift-appkit")) {
+    for (v in
+      listOf(
+        "camaelon-js",
+        "js",
+        "cmp-wasm",
+        "cmp-jvm",
+        "rcplayer-jvm",
+        "swift-appkit",
+        "rust-gpui",
+      )) {
       assertIs<OverrideParse.Invalid>(ServeRcPlayerIds.parseOverrides(mapOf("rcPlayer" to v)), v)
     }
   }
@@ -96,28 +106,48 @@ class ServeRcPlayerIdsTest {
   }
 
   @Test
-  fun `the two subprocess lanes are told apart, and nothing else is one`() {
+  fun `the subprocess lanes are told apart, and nothing else is one`() {
     assertTrue(ServeRcPlayerIds.isSwiftAppKit("swift-appkit"))
     assertTrue(ServeRcPlayerIds.isSwiftAppKit(" Swift-AppKit "))
     assertFalse(ServeRcPlayerIds.isSwiftAppKit("cmp-jvm"))
+    assertTrue(ServeRcPlayerIds.isRustGpui("rust-gpui"))
+    assertTrue(ServeRcPlayerIds.isRustGpui(" Rust-GPUI "))
+    assertFalse(ServeRcPlayerIds.isRustGpui("cmp-jvm"))
     assertEquals(RcPlayerBackend.CMP_JVM, ServeRcPlayerIds.subprocessLaneOf("rcplayer-jvm"))
     assertEquals(RcPlayerBackend.SWIFT_APPKIT, ServeRcPlayerIds.subprocessLaneOf("swift-appkit"))
+    assertEquals(RcPlayerBackend.RUST_GPUI, ServeRcPlayerIds.subprocessLaneOf("rust-gpui"))
     for (v in listOf("camaelon-js", "cmp-wasm", "androidx-embedded", "cmp-android", null)) {
       assertNull(ServeRcPlayerIds.subprocessLaneOf(v), v)
     }
   }
 
   @Test
-  fun `swift-appkit is listed only on a host that can run it`() {
+  fun `swift-appkit and rust-gpui are listed only on hosts that can run them`() {
     assertTrue(
-      ServeRcPlayerIds.universe(swiftAppKitHost = true).any {
+      ServeRcPlayerIds.universe(swiftAppKitHost = true, rustGpuiHost = false).any {
         it.id == "swift-appkit" && it.serverSide
       },
     )
-    assertFalse(ServeRcPlayerIds.universe(swiftAppKitHost = false).any { it.id == "swift-appkit" })
+    assertFalse(
+      ServeRcPlayerIds.universe(swiftAppKitHost = false, rustGpuiHost = false).any {
+        it.id == "swift-appkit"
+      },
+    )
+    assertTrue(
+      ServeRcPlayerIds.universe(swiftAppKitHost = false, rustGpuiHost = true).any {
+        it.id == "rust-gpui" && it.serverSide
+      },
+    )
+    assertFalse(
+      ServeRcPlayerIds.universe(swiftAppKitHost = false, rustGpuiHost = false).any {
+        it.id == "rust-gpui"
+      },
+    )
     assertEquals(
-      ServeRcPlayerIds.universe(swiftAppKitHost = false),
-      ServeRcPlayerIds.universe(swiftAppKitHost = true).filterNot { it.id == "swift-appkit" },
+      ServeRcPlayerIds.universe(swiftAppKitHost = false, rustGpuiHost = false),
+      ServeRcPlayerIds.universe(swiftAppKitHost = true, rustGpuiHost = true).filterNot {
+        it.id == "swift-appkit" || it.id == "rust-gpui"
+      },
       "nothing else depends on the host",
     )
   }

@@ -12249,8 +12249,8 @@ class ServeHttpServer(
         }
       }
       // The subprocess lanes render the captured document in an isolated process: cmp-jvm with the
-      // embedded desktop player for `.png` and `.svg`, swift-appkit with the native Swift player
-      // (`rc-swift-render`) for `.png` only; slots stay a daemon product.
+      // embedded desktop player for `.png` and `.svg`, swift-appkit (`rc-swift-render`) and
+      // rust-gpui (`rc-gpui-render`) for `.png` only; slots stay a daemon product.
       val subprocessLane =
         ServeRcPlayerIds.subprocessLaneOf(renderParams()["rcPlayer"])
           ?: themeReplayLane(renderHost, previewId)
@@ -12260,6 +12260,13 @@ class ServeHttpServer(
         if (wantSvg && subprocessLane == RcPlayerBackend.SWIFT_APPKIT) {
           call.respondText(
             "swift-appkit renders PNG only; AppKit has no vector export",
+            status = HttpStatusCode.NotFound,
+          )
+          return@withLeasedSession
+        }
+        if (wantSvg && subprocessLane == RcPlayerBackend.RUST_GPUI) {
+          call.respondText(
+            "rust-gpui renders PNG only; GPUI has no vector export",
             status = HttpStatusCode.NotFound,
           )
           return@withLeasedSession
@@ -13023,10 +13030,10 @@ class ServeHttpServer(
           null
         } else {
           try {
-            if (lane == RcPlayerBackend.SWIFT_APPKIT) {
-              RcSwiftServerRenderer.render(doc, spec, seeds, theme)
-            } else {
-              RcJvmServerRenderer.render(doc, spec, seeds, format, theme)
+            when (lane) {
+              RcPlayerBackend.SWIFT_APPKIT -> RcSwiftServerRenderer.render(doc, spec, seeds, theme)
+              RcPlayerBackend.RUST_GPUI -> RcGpuiServerRenderer.render(doc, spec, seeds, theme)
+              else -> RcJvmServerRenderer.render(doc, spec, seeds, format, theme)
             }
           } finally {
             renderSemaphore.release()
@@ -13092,11 +13099,17 @@ class ServeHttpServer(
           ServeWeb.DocServerPlayer(ServeRcPlayerIds.SWIFT_APPKIT, "Swift (AppKit)", renderPath),
         )
       else emptyList()
+    val gpui =
+      if (RcGpuiServerRenderer.isAvailable())
+        listOf(
+          ServeWeb.DocServerPlayer(ServeRcPlayerIds.RUST_GPUI, "Rust (GPUI)", renderPath),
+        )
+      else emptyList()
     val android =
       DOC_DAEMON_PLAYERS.filter(::canDrawCarriedRc).map {
         ServeWeb.DocServerPlayer(ServeRcPlayerIds.of(it), it.label, renderPath)
       }
-    return jvm + swift + android
+    return jvm + swift + gpui + android
   }
 
   /**
@@ -13197,8 +13210,11 @@ class ServeHttpServer(
     if (subprocessLane == null) {
       call.respondText(
         "a shared document renders server-side with rcPlayer=" +
-          (listOf(ServeRcPlayerIds.CMP_JVM, ServeRcPlayerIds.SWIFT_APPKIT) +
-              DOC_DAEMON_PLAYERS.map { ServeRcPlayerIds.of(it) })
+          (listOf(
+              ServeRcPlayerIds.CMP_JVM,
+              ServeRcPlayerIds.SWIFT_APPKIT,
+              ServeRcPlayerIds.RUST_GPUI,
+            ) + DOC_DAEMON_PLAYERS.map { ServeRcPlayerIds.of(it) })
             .joinToString("|"),
         status = HttpStatusCode.BadRequest,
       )

@@ -1439,7 +1439,8 @@ class ServeCatalogLiveHost(
    * ([embeddedPlayerFor], [cmpAndroidPlayerFor]); [RcPlayerBackend.CMP_JVM] when the desktop player
    * is installed and the bundle can size a render ([supportsCmpJvm]);
    * [RcPlayerBackend.SWIFT_APPKIT] on the same terms when this host can run `rc-swift-render`
-   * ([supportsSwiftAppKit]). No `.rc` doc means no selector.
+   * ([supportsSwiftAppKit]); [RcPlayerBackend.RUST_GPUI] when this host can run `rc-gpui-render`
+   * ([supportsRustGpui]). No `.rc` doc means no selector.
    */
   override fun enabledRcPlayersFor(previewId: String): List<RcPlayerBackend> {
     if (!hasRemoteComposeDoc(previewId)) return emptyList()
@@ -1448,6 +1449,7 @@ class ServeCatalogLiveHost(
       addAll(daemonRcPlayersFor(previewId))
       if (supportsCmpJvm(previewId)) add(RcPlayerBackend.CMP_JVM)
       if (supportsSwiftAppKit(previewId)) add(RcPlayerBackend.SWIFT_APPKIT)
+      if (supportsRustGpui(previewId)) add(RcPlayerBackend.RUST_GPUI)
       // Players the parity run staged are offerable without a daemon, which keeps the embedded
       // default available when the daemon is down.
       addAll(stagedRcPlayers(previewId).filterNot { it in this })
