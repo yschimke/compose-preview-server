@@ -191,7 +191,7 @@ jobs:
           ref: ${{ steps.ui-builder-pin.outputs.ref }}
           path: .compose-ui-builder
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # CI's `serve-web` job's Node, so the rebuild is byte-for-byte what its check rebuilds.
           node-version: 26.14.0
