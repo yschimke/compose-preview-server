@@ -119,7 +119,7 @@ RUN set -eu; \
         "https://github.com/yschimke/compose-ai-tools/releases/download/v${TOOLS_VERSION}/compose-preview-${TOOLS_VERSION}.tar.gz"; \
     fi; \
     tar -xzf /tmp/cli.tgz -C /opt --strip-components=1 --wildcards \
-      "*/lib-rcjvm" "*/lib-bta"; \
+      "*/lib-rcjvm"; \
     rm /tmp/cli.tgz; \
     test -n "${SIMULATOR_VERSION}"; \
     curl -fsSL --retry 20 --retry-delay 30 --retry-all-errors -o /tmp/sim.tgz \
@@ -128,15 +128,11 @@ RUN set -eu; \
       "*/lib-simulator" "*/lib-dex2jar"; \
     rm /tmp/sim.tgz; \
     test -d /opt/lib-rcjvm; \
-    test -d /opt/lib-bta; \
     test -d /opt/lib-simulator; \
     test -d /opt/lib-dex2jar; \
     ls /opt/lib-rcjvm/*.jar >/dev/null; \
-    ls /opt/lib-bta/*.jar >/dev/null; \
     ls /opt/lib-simulator/*.jar >/dev/null; \
-    ls /opt/lib-dex2jar/*.jar >/dev/null; \
-    ls /opt/lib-bta/kotlin-compose-compiler-plugin-embeddable*.jar >/dev/null; \
-    test "$(ls /opt/lib-bta/*.jar | grep -cv kotlin-compose-compiler-plugin-embeddable)" -gt 0
+    ls /opt/lib-dex2jar/*.jar >/dev/null
 
 # `lib-rcjvm/`'s own Skiko native, paired by version with the `skiko-awt` it carries.
 #
@@ -279,11 +275,13 @@ RUN set -eu; \
     fi; \
     chmod +x /usr/local/bin/check-skiko-pairing.sh; \
     check-skiko-pairing.sh /opt "$platform"
-# …and the Kotlin Build Tools API jars the PLAYGROUND compiles snippets with. Unlike the
-# sidecars above it backs no render lane: without it `--playground` is admitted and then
-# disabled at the last step, which is how a production host ran with a playground nobody could
-# open. See the tools-sidecars stage for why it is lifted here.
-COPY --from=tools-sidecars /opt/lib-bta /opt/lib-bta
+# …and the Kotlin Build Tools API jars the PLAYGROUND compiles snippets with, staged directly by
+# this repository's server distribution (`lib-bta/`). Assert both halves (Compose plugin jar + BTA
+# impl jars) because `PlaygroundBtaCompiler.fromInstall` splits the directory by filename.
+COPY --from=server "/opt/compose-preview-server-${SERVER_VERSION}/lib-bta" /opt/lib-bta
+RUN set -eu; \
+    ls /opt/lib-bta/kotlin-compose-compiler-plugin-embeddable*.jar >/dev/null; \
+    test "$(ls /opt/lib-bta/*.jar | grep -cv kotlin-compose-compiler-plugin-embeddable)" -gt 0
 # …and the simulator host + dex2jar sidecars (`LaunchMain`) that back the `dwf-apk` watch-face
 # renderer daemon (`DwfApkDaemonBridge`).
 COPY --from=tools-sidecars /opt/lib-simulator /opt/lib-simulator

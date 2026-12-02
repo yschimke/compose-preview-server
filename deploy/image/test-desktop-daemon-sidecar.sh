@@ -79,7 +79,7 @@ from_render_runtime() {
 # The line that puts the directory into the RUNTIME stage. Anchored to `COPY --from=`, so a stage
 # that unpacks a sidecar into a builder and never carries it forward does not count as carried.
 runtime_copies() {
-  grep -qE "^COPY --from=[a-z0-9-]+ /opt/${1}( |$)" "${2:-${dockerfile}}" && return 0
+  grep -qE "^COPY --from=[a-z0-9-]+ .+ /opt/${1}( |$)" "${2:-${dockerfile}}" && return 0
   [[ "${base_dirs}" == *" ${1} "* ]] && from_render_runtime "${2:-${dockerfile}}"
 }
 

@@ -849,6 +849,35 @@ dependencies {
   add("composePreviewUsagePsi", project(":usage-source-psi"))
 }
 
+// Stage BTA + Compose-plugin jars into `lib-bta/`, disambiguating colliding filenames.
+val stageBtaLibs =
+  tasks.register<Sync>("stageBtaLibs") {
+    description = "Stages the BTA impl + Compose compiler plugin jars for serve --playground."
+    destinationDir = layout.buildDirectory.dir("staged-bta-libs").get().asFile
+    val artifactsProvider = composePreviewBta.incoming.artifacts.resolvedArtifacts
+    from(artifactsProvider.map { it.map(ResolvedArtifactResult::getFile) })
+    val nameByPath = artifactsProvider.map { resolved ->
+      val counts = resolved.groupingBy { it.file.name }.eachCount()
+      resolved.associate { artifact ->
+        val original = artifact.file.name
+        val mapped =
+          if (counts.getValue(original) > 1) {
+            val id = artifact.id.componentIdentifier
+            if (id is ModuleComponentIdentifier) "${id.group}-${id.module}-${id.version}.jar"
+            else original
+          } else original
+        artifact.file.absolutePath to mapped
+      }
+    }
+    inputs.property("nameByPath", nameByPath)
+    eachFile {
+      val mapped = nameByPath.get()[file.absolutePath]
+      if (mapped != null) name = mapped
+    }
+  }
+
+distributions.named("main") { contents { into("lib-bta") { from(stageBtaLibs) } } }
+
 tasks.withType<Test>().configureEach {
   // JUnit 5; without it the platform defaults to JUnit 4 and `org.junit.jupiter` tests don't
   // compile.
