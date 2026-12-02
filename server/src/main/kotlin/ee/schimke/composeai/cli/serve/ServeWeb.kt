@@ -15727,7 +15727,7 @@ ${scriptTag("known-differences.js")}
             ?.lowercase()
       """
         <span class="cp-modes-inputs" aria-hidden="true">
-          <select id="cp-theme" class="cp-knob-theme" data-theme-active="0" data-default-theme="${bakedThemeName.orEmpty()}" data-theme-storage-key="${WebEscaping.htmlEscape(themeStorageKey(sessionId, basePath))}" data-has-declared-themes="${declaredThemes.isNotEmpty()}" data-fixed-theme="$themeFixed" tabindex="-1"$themeDis>
+          <select id="cp-theme" class="cp-knob-theme" data-theme-active="0" data-default-theme="${WebEscaping.htmlEscape(bakedThemeName.orEmpty())}" data-theme-storage-key="${WebEscaping.htmlEscape(themeStorageKey(sessionId, basePath))}" data-has-declared-themes="${declaredThemes.isNotEmpty()}" data-fixed-theme="$themeFixed" tabindex="-1"$themeDis>
             $defaults$providerOptions
           </select>
         </span>
@@ -16019,7 +16019,9 @@ ${scriptTag("known-differences.js")}
     // Stage background follows the preview's theme, dark by default for dark-first systems (see
     // `.cp-viewer[data-bg-theme] .cp-stage`). Separate from data-card-theme; the viewer JS re-syncs
     // it on a uiMode change.
-    val bgThemeAttr = viewerTheme?.let { " data-bg-theme=\"$it\"" } ?: ""
+    // The theme can come straight from a catalog's metadata, so it is escaped like any other
+    // catalog string that reaches an attribute.
+    val bgThemeAttr = viewerTheme?.let { " data-bg-theme=\"${WebEscaping.htmlEscape(it)}\"" } ?: ""
     // The component's renders as a subtree of the catalog tree filtered to this component, the one
     // on screen marked. Empty for a component with no second render.
     // The component's recordings, as a directory beside the samples one. Built here rather than by
