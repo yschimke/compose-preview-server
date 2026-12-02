@@ -2368,6 +2368,19 @@ class ServeUiBuilderMcp(
     val store = comments ?: return reply
     if (tool !in COMMENT_NOTICE_TOOLS) return reply
     val designId = args.text("designId") ?: return reply
+    // The notice is about a design this actor can read, whatever the tool answered. Most of these
+    // tools answer a design they cannot read with an error envelope rather than an exception, so
+    // without this check a guessed id would come back carrying the design's newest threads, their
+    // authors and excerpts.
+    val actions =
+      try {
+        service.designActions(actor, designId)
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (_: Exception) {
+        null
+      }
+    if (actions == null || DesignAccessActionV1.READ !in actions) return reply
     // The count rides only on a successful snapshot; on an error envelope it would leak that a
     // guessed private design has activity.
     val parsedSnapshot =
@@ -2380,7 +2393,7 @@ class ServeUiBuilderMcp(
         } catch (_: SerializationException) {
           return reply
         }
-    // The producing call already read the design as this actor, so the access check has happened.
+    // Read access was checked above; the producing call may have failed.
     val notice =
       try {
         val board = store.readOrEmpty(designId)

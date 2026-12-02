@@ -1,5 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
+import ee.schimke.composeai.web.WebEscaping
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -184,6 +185,18 @@ class ServeViewerThemeBarTest {
         .contains("data-default-theme=\"dark\""),
       "a dark-first system's default needs no id token to be known",
     )
+  }
+
+  @Test
+  fun `a catalog theme reaches the viewer's attributes escaped`() {
+    // The theme is catalog metadata, so it is untrusted text like a label: it must not be able to
+    // close the attribute it is written into.
+    val hostile = "\"><script>alert(1)</script>"
+    val html = viewer(ServePreview("plain.Button", "Button", theme = hostile))
+    assertFalse(html.contains(hostile), "the raw theme must not reach the page")
+    val escaped = WebEscaping.htmlEscape(hostile)
+    assertTrue(html.contains("data-bg-theme=\"$escaped\""), "data-bg-theme")
+    assertTrue(html.contains("data-default-theme=\"$escaped\""), "data-default-theme")
   }
 
   @Test
