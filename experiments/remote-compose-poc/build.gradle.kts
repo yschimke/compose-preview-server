@@ -26,7 +26,7 @@ kotlin {
       implementation(compose.desktop.currentOs)
       implementation(project.dependencies.platform("ee.schimke.composeai:compose-ai-tools-bom:2.109.0"))
       implementation("ee.schimke.composeai:remotecompose-json")
-      implementation("androidx.compose.remote:remote-creation-core:1.0.0-alpha24")
+      implementation("androidx.compose.remote:remote-creation-core:1.0.0-alpha25")
       implementation("org.json:json:20250517")
     }
     jvmTest.dependencies {
