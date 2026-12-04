@@ -71,59 +71,77 @@ dependencyResolutionManagement {
         }
       }
     }
-    google()
+    google {
+      mavenContent {
+        includeGroupAndSubgroups("androidx")
+        includeGroupAndSubgroups("com.android")
+        includeGroupAndSubgroups("com.google")
+      }
+    }
     mavenCentral()
 
     // `wff-packager` pulls Google's watch face validator, which depends on
-    // `com.github.xgouchet:AXML`, published only on JitPack. Fenced to that group so JitPack can
-    // never answer a request for anything else (same filter as watchface-tools' own settings).
-    maven("https://jitpack.io") {
-      name = "jitpack"
-      content { includeGroup("com.github.xgouchet") }
+    // `com.github.xgouchet:AXML`, published only on JitPack. Fenced exclusively to that group so
+    // Central/Google are never queried for it and JitPack never answers anything else.
+    exclusiveContent {
+      forRepository {
+        maven("https://jitpack.io") { name = "jitpack" }
+      }
+      filter { includeGroup("com.github.xgouchet") }
     }
 
     // The CMP Wear port (`ee.schimke.wearcmp:*`, jvm + wasmJs) so the canvas draws real Wear
-    // components; see `docs/design/UI_BUILDER_WEAR_SCREEN.md`. Fenced with `includeGroup` so it can
-    // never satisfy an `androidx.*` or `ee.schimke.composeai` request. The device-preview lane uses
-    // genuine AndroidX AARs.
-    maven("https://raw.githubusercontent.com/yschimke/wear-m3-catalog-out/wear-compose-cmp-maven/") {
-      name = "wearComposeCmpPort"
-      content { includeGroup("ee.schimke.wearcmp") }
+    // components; see `docs/design/UI_BUILDER_WEAR_SCREEN.md`. Fenced exclusively to `ee.schimke.wearcmp`
+    // so Central/Google are never queried for it and it can never satisfy `androidx.*` or
+    // `ee.schimke.composeai`. The device-preview lane uses genuine AndroidX AARs.
+    exclusiveContent {
+      forRepository {
+        maven("https://raw.githubusercontent.com/yschimke/wear-m3-catalog-out/wear-compose-cmp-maven/") {
+          name = "wearComposeCmpPort"
+        }
+      }
+      filter { includeGroup("ee.schimke.wearcmp") }
     }
 
     // The UI-builder editor archive (`compose-preview-ui-builder-web`, ~40 MB Wasm), shipped as a
     // GitHub release asset rather than on Maven Central; an ivy repository keeps it a normal
     // versioned dependency. `metadataSources { artifact() }` because the asset has no POM/module
     // metadata, so `:server` requests it by extension. The pattern spells the tag's `v` prefix
-    // separately from the file name's. Fenced to these modules.
+    // separately from the file name's. Fenced exclusively to these modules.
     //
     // The render bundle (`-render-bundle`, ~13 MB) and the export's variable fonts
     // (`-export-fonts`, ~6 MB) are jars on the same release for the same reason: re-uploaded to
     // Central on nearly every release, they were most of the org's monthly Central upload quota.
-    // Both are read off the classpath, so `:server` only has to put them there. Releases before
-    // compose-ui-builder#1027 have no such assets, but those versions of the render bundle are
-    // still on Central, which is why this repository filters rather than claiming the modules.
-    ivy("https://github.com/yschimke/compose-ui-builder/releases/download") {
-      name = "uiBuilderWebRelease"
-      patternLayout { artifact("v[revision]/[module]-[revision].[ext]") }
-      content {
+    // Both are read off the classpath, so `:server` only has to put them there.
+    exclusiveContent {
+      forRepository {
+        ivy("https://github.com/yschimke/compose-ui-builder/releases/download") {
+          name = "uiBuilderWebRelease"
+          patternLayout { artifact("v[revision]/[module]-[revision].[ext]") }
+          metadataSources { artifact() }
+        }
+      }
+      filter {
         includeModule("ee.schimke.composeai", "compose-preview-ui-builder-web")
         includeModule("ee.schimke.composeai", "compose-preview-ui-builder-render-bundle")
         includeModule("ee.schimke.composeai", "compose-preview-ui-builder-export-fonts")
       }
-      metadataSources { artifact() }
     }
 
     // The CMP/Wasm Remote Compose player's browser bundle, `rc-player-wasm.zip` on every
     // yschimke/rc-players release. Same shape as the editor archive above, except that the asset
     // name carries no version. It used to come from Central as `rc-player-wasm-dist`; that copy was
     // ~11 MB per release against the org's monthly Central size limit, for a bundle nothing
-    // compiles against. Fenced to this one module.
-    ivy("https://github.com/yschimke/rc-players/releases/download") {
-      name = "rcPlayerWasmRelease"
-      patternLayout { artifact("v[revision]/[module].[ext]") }
-      content { includeModule("ee.schimke.composeai", "rc-player-wasm") }
-      metadataSources { artifact() }
+    // compiles against. Fenced exclusively to this one module.
+    exclusiveContent {
+      forRepository {
+        ivy("https://github.com/yschimke/rc-players/releases/download") {
+          name = "rcPlayerWasmRelease"
+          patternLayout { artifact("v[revision]/[module].[ext]") }
+          metadataSources { artifact() }
+        }
+      }
+      filter { includeModule("ee.schimke.composeai", "rc-player-wasm") }
     }
   }
 }
