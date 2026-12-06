@@ -1,5 +1,27 @@
 # Changelog
 
+## [3.212.0](https://github.com/yschimke/compose-preview-server/compare/v3.211.0...v3.212.0) (2026-12-04)
+
+
+### Features
+
+* **server:** add standalone install.sh, stage lib-bta directly, drop serve-wasm fork notes ([#2195](https://github.com/yschimke/compose-preview-server/issues/2195)) ([f97168f](https://github.com/yschimke/compose-preview-server/commit/f97168f5c693519cc2c40812c9e0e523a2b2e4f4))
+
+
+### Bug Fixes
+
+* confine playground daemon outputs, same-host-only cookie writes, cap pending requests and socket frames ([#2199](https://github.com/yschimke/compose-preview-server/issues/2199)) ([aef564f](https://github.com/yschimke/compose-preview-server/commit/aef564fb0c2a70f9e078646db21ca8ab87a1dbe6))
+* **deps:** update androidx-compose to v1.0.0-alpha25 ([#2204](https://github.com/yschimke/compose-preview-server/issues/2204)) ([4a4af88](https://github.com/yschimke/compose-preview-server/commit/4a4af8879c2c096a968509c48276b3f4accc663f))
+* **deps:** update dependency ee.schimke.composeai:compose-ai-tools-bom to v2.108.1 ([#2200](https://github.com/yschimke/compose-preview-server/issues/2200)) ([028d514](https://github.com/yschimke/compose-preview-server/commit/028d514f93644afaf0389233f908dab9183fa1e6))
+* **deps:** update dependency ee.schimke.composeai:compose-ai-tools-bom to v2.109.0 ([#2205](https://github.com/yschimke/compose-preview-server/issues/2205)) ([94a4a72](https://github.com/yschimke/compose-preview-server/commit/94a4a727b33a060781ad83a2541997ca60409a2f))
+* **deps:** update dependency ee.schimke.composeai:compose-preview-daemon-bom to v3.30.2 ([#2209](https://github.com/yschimke/compose-preview-server/issues/2209)) ([252ae0a](https://github.com/yschimke/compose-preview-server/commit/252ae0aa68237ccf8bbc062494da721cffd6d1cc))
+* **deps:** update dependency ee.schimke.composeai:compose-preview-ui-builder-bom to v3.162.0 ([#2201](https://github.com/yschimke/compose-preview-server/issues/2201)) ([f5850b1](https://github.com/yschimke/compose-preview-server/commit/f5850b102dc69d815466b7f341aadc2e57fe1c30))
+* **deps:** update dependency io.github.classgraph:classgraph to v5.0.3 ([#2212](https://github.com/yschimke/compose-preview-server/issues/2212)) ([305c9f9](https://github.com/yschimke/compose-preview-server/commit/305c9f9cd8e87ea0f009e397a8e707562f565ab5))
+* **deps:** update kotlin to v2.5.0 ([#2202](https://github.com/yschimke/compose-preview-server/issues/2202)) ([d3801ef](https://github.com/yschimke/compose-preview-server/commit/d3801ef6f50ed4c55fe032699cb962af371f4e31))
+* **deps:** update watchface-tools to v0.13.0 ([#2206](https://github.com/yschimke/compose-preview-server/issues/2206)) ([100b7d0](https://github.com/yschimke/compose-preview-server/commit/100b7d0f9503ce228659abf851db413012fb6eff))
+* gate MCP comment notices on read access, escape catalog theme, sandbox SVG responses, redact sim session secret ([#2196](https://github.com/yschimke/compose-preview-server/issues/2196)) ([089538d](https://github.com/yschimke/compose-preview-server/commit/089538dea0c732c2826d0c493b1024eec965ce4f))
+* **oauth:** send pre-consent authorization errors back only to loopback clients ([#2203](https://github.com/yschimke/compose-preview-server/issues/2203)) ([5cbd62c](https://github.com/yschimke/compose-preview-server/commit/5cbd62c4f18229b603947b0c62d8d2c1f8689206))
+
 ## [3.211.0](https://github.com/yschimke/compose-preview-server/compare/v3.210.0...v3.211.0) (2026-12-02)
 
 
