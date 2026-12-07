@@ -355,6 +355,43 @@ class ServeCatalogStoreTest {
     )
   }
 
+  @Test
+  fun `long failure ids stay within filesystem filename limits`() {
+    val sharedPrefix =
+      "module_3a6d656469613a73616d706c65__module_6d656469613a73616d706c65__" +
+        "com.google.android.horologist.media.sample.tile.MediaCollectionsTileRendererKt." +
+        "MediaCollectionWidgetPreview." +
+        "a".repeat(120)
+    val broken =
+      """
+      {"schema":"design-parity-catalog/v1","system":"horologist","components":[],"failures":[
+        {"id":"f1","componentId":"media-sample-mediacollectionwidgetrectangularpreview",
+         "preview":"${sharedPrefix}Rectangular","errorClass":"First","message":"one"},
+        {"id":"f2","componentId":"media-sample-mediacollectionwidgetrectangularpreview",
+         "preview":"${sharedPrefix}Squircle","errorClass":"Second","message":"two"}]}
+      """
+        .trimIndent()
+    val result =
+      store(
+          TrustStore.EMPTY,
+          fetch = { url ->
+            if (url.endsWith("/${ServeCatalogStore.CATALOG_FILE}")) broken.toByteArray() else null
+          },
+        )
+        .load("horologist")
+
+    assertEquals(ServeCatalogStore.Result.Ok("horologist", 2, "unverified", 2), result)
+    val ids = registered.getValue("horologist").previews.map { it.id }
+    assertEquals(2, ids.toSet().size)
+    ids.forEach { id ->
+      assertTrue(id.startsWith("render-failed--"), "expected render-failed-- prefix: $id")
+      assertTrue(
+        id.length <= ServeCatalogStore.MAX_FAILURE_ROUTE_ID_LENGTH,
+        "id too long (${id.length}): $id",
+      )
+    }
+  }
+
   /** Serves catalog.json + a PNG for any image URL; nothing else. */
   private fun fetcher(): (String) -> ByteArray? = { url ->
     when {
