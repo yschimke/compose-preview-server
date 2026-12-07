@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.213.0](https://github.com/yschimke/compose-preview-server/compare/v3.212.0...v3.213.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* **deps:** update dependency ee.schimke.composeai:compose-ai-tools-bom to v2.109.1 ([#2213](https://github.com/yschimke/compose-preview-server/issues/2213)) ([8e9c022](https://github.com/yschimke/compose-preview-server/commit/8e9c02209c04f6924ba51f230dc2506d1bc37395))
+* **deps:** update dependency ee.schimke.composeai:livery-bom to v0.29.0 ([#2216](https://github.com/yschimke/compose-preview-server/issues/2216)) ([afe7c6e](https://github.com/yschimke/compose-preview-server/commit/afe7c6e4571f077533dc90ef502db9d280f702c1))
+* **serve:** bound failure route IDs to avoid ENAMETOOLONG on catalog load ([#2215](https://github.com/yschimke/compose-preview-server/issues/2215)) ([134581d](https://github.com/yschimke/compose-preview-server/commit/134581d1e470449e14e13325eb50fd03f5bad138))
+
 ## [3.212.0](https://github.com/yschimke/compose-preview-server/compare/v3.211.0...v3.212.0) (2026-12-04)
 
 
