@@ -19,6 +19,7 @@ import ee.schimke.composeai.imagecrop.pngAlphaBounds
 import ee.schimke.composeai.io.SystemFileSystem
 import ee.schimke.composeai.web.WebEscaping
 import java.io.File
+import java.io.IOException
 import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
@@ -644,7 +645,11 @@ class ServeBundleHost(
       return null
     }
     val file = File(previewsDir, id + suffix)
-    return file.takeIf { it.canonicalFile.toPath().startsWith(previewsRoot) }
+    return try {
+      file.takeIf { it.canonicalFile.toPath().startsWith(previewsRoot) }
+    } catch (_: IOException) {
+      null
+    }
   }
 
   private fun spatialFile(id: String, relativePath: String): File? {

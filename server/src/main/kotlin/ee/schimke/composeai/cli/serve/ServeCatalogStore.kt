@@ -16,6 +16,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.nio.file.Files
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -667,12 +668,26 @@ class ServeCatalogStore(
         break
       }
       // Catalog JSON is fetched input. Never reuse its id as a filesystem path: generate a
-      // single-segment route id from descriptive fields, then suffix collisions deterministically.
+      // single-segment route id from descriptive fields, bound it well below Linux's 255-byte
+      // NAME_MAX (ServeBundleHost resolves `previews/<id>.png` via canonicalFile), then suffix
+      // collisions deterministically.
       fun failureSlug(value: String): String =
         value.lowercase().replace(Regex("[^a-z0-9._-]+"), "-").trim('-', '.').ifBlank { "unknown" }
-      val base =
+      val rawBase =
         "render-failed--${failureSlug(failure.componentId.orEmpty())}--" +
           failureSlug(failure.preview ?: failure.id.ifBlank { index.toString() })
+      val base =
+        if (rawBase.length <= MAX_FAILURE_ROUTE_ID_LENGTH) {
+          rawBase
+        } else {
+          val hash =
+            MessageDigest.getInstance("SHA-256")
+              .digest(rawBase.toByteArray(Charsets.UTF_8))
+              .take(6)
+              .joinToString("") { "%02x".format(it) }
+          val prefix = rawBase.take(MAX_FAILURE_ROUTE_ID_LENGTH - hash.length - 2).trimEnd('-', '.')
+          "$prefix--$hash"
+        }
       var id = base
       var suffix = 2
       while (id in bakedPathById || id in deferredIds || id in failedIds) {
@@ -3607,6 +3622,13 @@ class ServeCatalogStore(
      * the generation rather than truncating.
      */
     const val DEFAULT_MAX_IMAGES = 10_000
+
+    /**
+     * Maximum length for a generated `render-failed--…` route id before truncating with a
+     * deterministic hash suffix. Leaves room for collision suffixes and file extensions well below
+     * Linux's 255-byte `NAME_MAX`.
+     */
+    const val MAX_FAILURE_ROUTE_ID_LENGTH = 160
 
     /**
      * Design pages one catalog may stage; a disk and request ceiling, since each is a large SVG.
