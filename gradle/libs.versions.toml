@@ -167,7 +167,7 @@ graphics-shapes = "1.1.0"
 # (compose-ai-tools#6656); it is on compose-preview-daemon 3.28.0 and contracts 3.44.0, as here.
 # 2.108.0 adds the rust-gpui player: `RcPlayerBackend.RUST_GPUI`, `RcGpuiServerRenderer` and
 # `ServeHost.supportsRustGpui` (compose-ai-tools#6819, #6820), which the server routes and offers.
-composeai-tools = "2.109.1"
+composeai-tools = "2.109.2"
 # The yschimke/android-simulator release whose `lib-simulator/` (`LaunchMain`) and `lib-dex2jar/` the
 # preview-host image ships for the `dwf-apk` watch-face renderer (`render-host`'s
 # `DwfApkDaemonBridge`). compose-ai-tools stopped bundling both when the simulator moved there
@@ -282,7 +282,7 @@ android-simulator = "0.13.0"
 # not usable here (ui-builder-gate2's `data-material-icon` check is what catches it). 3.29.0 is the
 # first release publishing `ghcr.io/yschimke/compose-preview-render-runtime`, which
 # `deploy/image/Dockerfile` builds FROM at exactly this version, so the image cannot go below it.
-composeai-preview-daemon = "3.30.2"
+composeai-preview-daemon = "3.30.4"
 # 2.9.0 is the first release carrying `DesignEnvironmentV1.exportDevices` and its Set/Reset
 # changes, which is the field a design names its export devices in. 2.14.0 adds the components a
 # design defines — `DesignDocumentV1.components`, `DesignNodeV1.component` and the `binding` value
@@ -567,7 +567,7 @@ composeai-contracts = "3.48.0"
 # 3.160.0 refuses a picture export that would draw a placeholder unless the request allows them
 # (compose-ui-builder#1431, which also undoes 3.159.0's catalog-status refusal, skipped here):
 # thumbnails pass `allowPlaceholders`, and `/export.png|svg` takes `?placeholders=allow`.
-composeai-ui-builder = "3.162.0"
+composeai-ui-builder = "3.164.0"
 # First published version of the optional publication server library (Maven Central).
 livery = "0.29.0"
 # Packages a design revision's WFF source into the signed APK the real watch-face runtime loads
@@ -600,7 +600,7 @@ wff-core = "0.13.0"
 # daemon (`stageRcPlayerDesktopLibs`); compose-preview-daemon's desktop binding is compiled against
 # this release's `rc-player-compose`. The CMP/Wasm player's browser bundle (`rc-player-wasm` below)
 # comes from the same release, so it moves with this ref too.
-rc-players-android = "3.12.1"
+rc-players-android = "4.7.0"
 compose-remote = "1.0.0-alpha25"
 # The TypeScript player's browser bundle (`remote-compose-player-js-dist`, a zip with the `dist`
 # classifier). Its own ref because rc-players publishes only the modules a release changed: the
