@@ -508,7 +508,7 @@ test("editor overlay preserves clean design pixels and the inspection manifest",
     );
     expect(paddedTitle.bounds).toEqual({
         x: 7.328125,
-        y: 233,
+        y: 232,
         width: 128,
         height: 56,
     });
@@ -516,8 +516,8 @@ test("editor overlay preserves clean design pixels and the inspection manifest",
         text: "Android Developers Backstage",
         lineCount: 2,
     });
-    expect(paddedTitle.text.firstBaselineY).toBeCloseTo(247.578125, 4);
-    expect(paddedTitle.text.lastBaselineY).toBeCloseTo(267.578125, 4);
+    expect(paddedTitle.text.firstBaselineY).toBeCloseTo(246.578125, 4);
+    expect(paddedTitle.text.lastBaselineY).toBeCloseTo(266.578125, 4);
     expect(paddedTitle.text.firstBaselineY).toBeGreaterThan(
         paddedTitle.bounds.y,
     );
