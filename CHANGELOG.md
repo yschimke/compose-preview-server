@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.214.0](https://github.com/yschimke/compose-preview-server/compare/v3.213.0...v3.214.0) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** update dependency ee.schimke.composeai:compose-ai-tools-bom to v2.109.2 ([#2217](https://github.com/yschimke/compose-preview-server/issues/2217)) ([64328ff](https://github.com/yschimke/compose-preview-server/commit/64328ff5c88d14cfb281b1c81656b04e06afe9fd))
+* **deps:** update dependency ee.schimke.composeai:compose-preview-daemon-bom to v3.30.4 ([#2218](https://github.com/yschimke/compose-preview-server/issues/2218)) ([c2f91ee](https://github.com/yschimke/compose-preview-server/commit/c2f91ee2c332d916e57750bbde6050463f11f02a))
+* **deps:** update tools 2.109.2, daemon 3.30.4, ui-builder 3.164.0, rc-players 4.7.0 ([#2219](https://github.com/yschimke/compose-preview-server/issues/2219)) ([5997232](https://github.com/yschimke/compose-preview-server/commit/5997232a8efa7316f960737591402d057acc8c7f))
+
 ## [3.213.0](https://github.com/yschimke/compose-preview-server/compare/v3.212.0...v3.213.0) (2026-12-07)
 
 
