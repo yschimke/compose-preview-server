@@ -56,7 +56,7 @@ jobs:
     steps:
       # Skipped when republishing: a recovery run must not be able to cut an unrelated release as a
       # side effect of retrying an upload.
-      - uses: googleapis/release-please-action@21a2b05a5faf3c5fea4996318c611f7d506ce848 # v5.0.1
+      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
         id: release
         if: ${{ !inputs.publish_tag }}
         with:
@@ -166,7 +166,7 @@ jobs:
           java-version: |
             21
             17
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@9de80aa3c95575db3e2f0b073e31fbed0151b9b6 # v6.5.0
         with:
           cache-provider: basic
           cache-read-only: true
@@ -327,7 +327,7 @@ jobs:
           MODE: check
         run: ./.github/scripts/release-pr-race-guard.sh
 
-      - uses: googleapis/release-please-action@21a2b05a5faf3c5fea4996318c611f7d506ce848 # v5.0.1
+      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
         id: rp
         if: ${{ steps.preflight.outputs.in_flight != 'true' }}
         # The failure this tolerates is the race's own: updating a release PR that merged out
