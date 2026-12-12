@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.215.0](https://github.com/yschimke/compose-preview-server/compare/v3.214.0...v3.215.0) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** update rc-players to v4 ([#2230](https://github.com/yschimke/compose-preview-server/issues/2230)) ([a61ab56](https://github.com/yschimke/compose-preview-server/commit/a61ab560ac097ae7368af5b8229b57ead985ae94))
+
 ## [3.214.0](https://github.com/yschimke/compose-preview-server/compare/v3.213.0...v3.214.0) (2026-12-08)
 
 
