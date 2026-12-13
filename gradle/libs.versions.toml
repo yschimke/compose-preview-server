@@ -167,7 +167,10 @@ graphics-shapes = "1.1.0"
 # (compose-ai-tools#6656); it is on compose-preview-daemon 3.28.0 and contracts 3.44.0, as here.
 # 2.108.0 adds the rust-gpui player: `RcPlayerBackend.RUST_GPUI`, `RcGpuiServerRenderer` and
 # `ServeHost.supportsRustGpui` (compose-ai-tools#6819, #6820), which the server routes and offers.
-composeai-tools = "2.109.2"
+# 2.110.0 lets the state profiles of `remotecompose-json` declare and read domain-qualified state
+# names verbatim (`HA:sun.sun.elevation`; compose-ai-tools#6880), which the UI builder's JSON
+# export emits from compose-ui-builder 3.165.0.
+composeai-tools = "2.110.0"
 # The yschimke/android-simulator release whose `lib-simulator/` (`LaunchMain`) and `lib-dex2jar/` the
 # preview-host image ships for the `dwf-apk` watch-face renderer (`render-host`'s
 # `DwfApkDaemonBridge`). compose-ai-tools stopped bundling both when the simulator moved there
