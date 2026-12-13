@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.215.0](https://github.com/yschimke/compose-preview-server/compare/v3.214.0...v3.215.0) (2026-12-13)
+
+
+### Bug Fixes
+
+* **deps:** update compose-ai-tools to 2.110.0 ([#2233](https://github.com/yschimke/compose-preview-server/issues/2233)) ([729fdf7](https://github.com/yschimke/compose-preview-server/commit/729fdf743a3ac46f37ea4f9658f469383d102491))
+* **deps:** update compose-ui-builder to 3.165.0 ([#2234](https://github.com/yschimke/compose-preview-server/issues/2234)) ([c229621](https://github.com/yschimke/compose-preview-server/commit/c2296216bb78a1d1f01a4c2f1f9834208d10141f))
+* **deps:** update rc-players to v4 ([#2230](https://github.com/yschimke/compose-preview-server/issues/2230)) ([a61ab56](https://github.com/yschimke/compose-preview-server/commit/a61ab560ac097ae7368af5b8229b57ead985ae94))
+
 ## [3.214.0](https://github.com/yschimke/compose-preview-server/compare/v3.213.0...v3.214.0) (2026-12-08)
 
 
