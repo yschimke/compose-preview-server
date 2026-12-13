@@ -567,7 +567,9 @@ composeai-contracts = "3.48.0"
 # 3.160.0 refuses a picture export that would draw a placeholder unless the request allows them
 # (compose-ui-builder#1431, which also undoes 3.159.0's catalog-status refusal, skipped here):
 # thumbnails pass `allowPlaceholders`, and `/export.png|svg` takes `?placeholders=allow`.
-composeai-ui-builder = "3.164.0"
+# 3.165.0 exports domain-qualified state names (`HA:sun.sun.elevation`) verbatim in the JSON lane
+# (compose-ui-builder#1511); compiling them needs `composeai-tools` 2.110.0.
+composeai-ui-builder = "3.165.0"
 # First published version of the optional publication server library (Maven Central).
 livery = "0.29.0"
 # Packages a design revision's WFF source into the signed APK the real watch-face runtime loads
