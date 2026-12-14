@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.216.0](https://github.com/yschimke/compose-preview-server/compare/v3.215.0...v3.216.0) (2026-12-14)
+
+
+### Features
+
+* export Remote JSON with the recipes the served catalog declares ([#2236](https://github.com/yschimke/compose-preview-server/issues/2236)) ([0834752](https://github.com/yschimke/compose-preview-server/commit/0834752e845dfd82639fd855d01f8453d64d425d))
+
 ## [3.215.0](https://github.com/yschimke/compose-preview-server/compare/v3.214.0...v3.215.0) (2026-12-13)
 
 
