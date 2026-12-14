@@ -30,7 +30,7 @@ internal class RemoteDocumentExportExecutor(
     val binary = request.format == RemoteDocumentExportSupport.documentFormat
     val diagnostics = mutableListOf<ExportDiagnosticV1>()
     val bytes =
-      when (val lowered = RemoteDocumentJsonExporter.export(request.document)) {
+      when (val lowered = RemoteDocumentJsonExporter.export(request.document, request.catalog)) {
         is RemoteDocumentJsonExporter.Result.Refused -> {
           diagnostics +=
             lowered.reasons.map {
