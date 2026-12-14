@@ -170,7 +170,9 @@ graphics-shapes = "1.1.0"
 # 2.110.0 lets the state profiles of `remotecompose-json` declare and read domain-qualified state
 # names verbatim (`HA:sun.sun.elevation`; compose-ai-tools#6880), which the UI builder's JSON
 # export emits from compose-ui-builder 3.165.0.
-composeai-tools = "2.110.0"
+# 2.111.0 adds `colorTween` to the state profile (compose-ai-tools#6885), which the remote-m3 switch
+# recipe writes.
+composeai-tools = "2.111.0"
 # The yschimke/android-simulator release whose `lib-simulator/` (`LaunchMain`) and `lib-dex2jar/` the
 # preview-host image ships for the `dwf-apk` watch-face renderer (`render-host`'s
 # `DwfApkDaemonBridge`). compose-ai-tools stopped bundling both when the simulator moved there
@@ -572,7 +574,10 @@ composeai-contracts = "3.48.0"
 # thumbnails pass `allowPlaceholders`, and `/export.png|svg` takes `?placeholders=allow`.
 # 3.165.0 exports domain-qualified state names (`HA:sun.sun.elevation`) verbatim in the JSON lane
 # (compose-ui-builder#1511); compiling them needs `composeai-tools` 2.110.0.
-composeai-ui-builder = "3.165.0"
+# 3.166.0 lowers catalog components through the Remote JSON recipes the design's catalog declares
+# (`statusSemantics.remoteJson`, compose-ui-builder#1513); the remote-m3 switch's needs `colorTween`
+# from `composeai-tools` 2.111.0.
+composeai-ui-builder = "3.166.0"
 # First published version of the optional publication server library (Maven Central).
 livery = "0.29.0"
 # Packages a design revision's WFF source into the signed APK the real watch-face runtime loads
