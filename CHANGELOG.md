@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.217.0](https://github.com/yschimke/compose-preview-server/compare/v3.216.0...v3.217.0) (2026-12-15)
+
+
+### Bug Fixes
+
+* **deps:** compose-ui-builder 3.167.0, remote-m3 records come from the served catalog ([#2238](https://github.com/yschimke/compose-preview-server/issues/2238)) ([76b17de](https://github.com/yschimke/compose-preview-server/commit/76b17de0213899f5e6074672f45609f7faf7097b))
+
 ## [3.216.0](https://github.com/yschimke/compose-preview-server/compare/v3.215.0...v3.216.0) (2026-12-14)
 
 
