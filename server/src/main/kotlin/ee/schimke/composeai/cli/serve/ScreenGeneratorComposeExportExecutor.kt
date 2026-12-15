@@ -615,8 +615,9 @@ internal class ScreenGeneratorComposeExportExecutor(
     val catalogSystemId = document.catalogPin.systemId
     val published = publishedComponents(catalogSystemId)
     if (published.isNotEmpty()) {
-      // Only when a record exists: a catalog with none (today's `remote-m3`) uses the emitter's
-      // hand-written cases.
+      // Only when a record exists: a catalog with none offers just the emitter's hand-written cases
+      // (layouts, draws, the icon and page indicators). `remote-m3` publishes one, and its
+      // record-backed components are written only from it.
       val lookup = components(catalogSystemId)
       if (lookup is ComponentRecordSource.Lookup.Found && !generatesFrom(lookup.record)) {
         return RecordFreeComponents.Refused(

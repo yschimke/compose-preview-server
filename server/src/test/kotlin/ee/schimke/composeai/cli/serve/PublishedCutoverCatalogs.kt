@@ -39,6 +39,13 @@ internal object PublishedCutoverCatalogs {
     )
   }
 
+  /** The record [remote] is composed from, which is what the server serves its exporters. */
+  val remoteRecord: ComponentRecordFile by lazy {
+    json.decodeFromString<ComponentRecordFile>(
+      fixtures.resolve("remote-m3-record-v1.json").readText()
+    )
+  }
+
   val wear: CatalogCapabilityV1 by lazy {
     fun publishedFile(name: String): String =
       checkNotNull(javaClass.getResourceAsStream("/catalog-cutover/wear-m3-catalog/$name")).use {

@@ -2,6 +2,7 @@ package ee.schimke.composeai.cli.serve
 
 import ee.schimke.composeai.uibuilder.export.REMOTE_CONTENT_COMPONENT_IDS
 import ee.schimke.composeai.uibuilder.export.REMOTE_CONTENT_MODIFIERS
+import ee.schimke.composeai.uibuilder.export.withLabelButton
 import ee.schimke.composeai.uibuilder.service.CurrentM3UiBuilderCatalogExecutor
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,11 +45,24 @@ class RemoteM3VocabularyParityTest {
         it.componentId == "remote-m3/theme-specimen"
     }
 
+  /**
+   * The components the generator writes from the catalog's own record: what the server passes it
+   * for a `remote-m3` design, with the label button derived from the record's `RemoteButton`.
+   */
+  private val recordBacked =
+    PublishedCutoverCatalogs.remoteRecord.components
+      .flatMap { record -> record.componentIds.map { it to record } }
+      .toMap()
+      .withLabelButton()
+      .keys
+
   @Test
   fun `every component the palette offers has an authored answer in the generator`() {
     assertEquals(
       emptyList(),
-      authoringComponents.map { it.componentId }.filterNot { it in REMOTE_CONTENT_COMPONENT_IDS },
+      authoringComponents
+        .map { it.componentId }
+        .filterNot { it in REMOTE_CONTENT_COMPONENT_IDS || it in recordBacked },
     )
   }
 
