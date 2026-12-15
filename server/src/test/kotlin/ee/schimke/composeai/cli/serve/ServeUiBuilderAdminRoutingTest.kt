@@ -4,6 +4,8 @@ import ee.schimke.composeai.uibuilder.protocol.CatalogReferenceV1
 import ee.schimke.composeai.uibuilder.service.UiBuilderAdminDesignSummary
 import ee.schimke.composeai.uibuilder.service.UiBuilderAdminPort
 import ee.schimke.composeai.uibuilder.service.UiBuilderAdminRepair
+import ee.schimke.composeai.uibuilder.service.UiBuilderAdminRestore
+import ee.schimke.composeai.uibuilder.service.UiBuilderStoredDesignFiles
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -40,6 +42,7 @@ class ServeUiBuilderAdminRoutingTest {
     )
   private val deleted = mutableListOf<String>()
   private val repaired = mutableListOf<Pair<String, String>>()
+  private val restored = mutableListOf<Triple<String, Map<String, String>?, Boolean>>()
   private val port =
     object : UiBuilderAdminPort {
       override fun adminListDesigns() = designs.values.toList()
@@ -75,6 +78,40 @@ class ServeUiBuilderAdminRoutingTest {
           else -> {
             repaired += designId to documentJson
             UiBuilderAdminRepair.Repaired(designId, revision = 3, previousReason = "catalog gone")
+          }
+        }
+
+      override fun adminStoredDesignFiles(designId: String): UiBuilderStoredDesignFiles? =
+        if (designId != "sunken-otter") null
+        else
+          UiBuilderStoredDesignFiles(
+            designId,
+            mapOf(
+              "design.json" to "{}".encodeToByteArray(),
+              "journal-1.jsonl" to byteArrayOf(0, 1, 2),
+            ),
+            unreadableReason = "journal-1.jsonl is 3 bytes; the header commits to 4100",
+          )
+
+      override fun adminRestoreStoredDesign(
+        designId: String,
+        files: Map<String, ByteArray>?,
+        salvageJournal: Boolean,
+      ): UiBuilderAdminRestore =
+        when {
+          designId != "sunken-otter" -> UiBuilderAdminRestore.NotFound(designId)
+          !salvageJournal && files == null ->
+            UiBuilderAdminRestore.Rejected("journal-1.jsonl is 3 bytes")
+          else -> {
+            restored +=
+              Triple(designId, files?.mapValues { it.value.decodeToString() }, salvageJournal)
+            UiBuilderAdminRestore.Restored(
+              designId,
+              revision = 7,
+              droppedJournalBytes = if (salvageJournal) 4097 else 0,
+              previousReason = "journal-1.jsonl is 3 bytes",
+              unusableReason = null,
+            )
           }
         }
     }
@@ -126,6 +163,7 @@ class ServeUiBuilderAdminRoutingTest {
           if (token != null) header(ServeHttpServer.ADMIN_TOKEN_HEADER, token)
           if (method == "DELETE") delete()
           if (method == "PUT") put(body.orEmpty().toRequestBody(jsonMediaType))
+          if (method == "POST") post(body.orEmpty().toRequestBody(jsonMediaType))
         }
         .build()
     client.newCall(request).execute().use {
@@ -451,6 +489,66 @@ class ServeUiBuilderAdminRoutingTest {
     // Writing a design is as much the operator's alone as reading or deleting one.
     assertEquals(404, send(path, "PUT", token = null, body = "{}").first)
     assertEquals(1, repaired.size, "no repair slipped past the token or the checks")
+  }
+
+  @Test
+  fun `an unreadable design's files come out, and go back salvaged or as given`() {
+    server = server(ServeUiBuilderAdmin(port, onLog = {}))
+
+    // The copy is the whole directory, base64, with the reason it does not read.
+    val (code, body) = send("/admin/ui-builder/designs/sunken-otter/files")
+    assertEquals(200, code)
+    val copy = Json.parseToJsonElement(body).jsonObject
+    assertEquals(
+      "journal-1.jsonl is 3 bytes; the header commits to 4100",
+      copy.getValue("unreadableReason").jsonPrimitive.content,
+    )
+    assertEquals(
+      mapOf("design.json" to "e30=", "journal-1.jsonl" to "AAEC"),
+      copy.getValue("files").jsonObject.mapValues { it.value.jsonPrimitive.content },
+    )
+    assertEquals(404, send("/admin/ui-builder/designs/no-such-design/files").first)
+    assertEquals(404, send("/admin/ui-builder/designs/sunken-otter/files", token = null).first)
+
+    val restore = "/admin/ui-builder/designs/sunken-otter/restore"
+    // In place with nothing to fix is refused with the reason, and changes nothing.
+    val (refusedCode, refused) = send(restore, "POST")
+    assertEquals(400, refusedCode)
+    assertTrue(refused.contains("3 bytes"), refused)
+
+    // In place, salvaging the journal: no body needed.
+    val (salvagedCode, salvaged) = send("$restore?salvageJournal=true", "POST")
+    assertEquals(200, salvagedCode)
+    assertEquals(
+      """{"designId":"sunken-otter","status":"restored","revision":7,""" +
+        """"droppedJournalBytes":4097,"unusableReason":null}""",
+      salvaged,
+    )
+
+    // The copy goes back as it came out, unknown fields and all.
+    assertEquals(200, send(restore, "POST", body = body).first)
+    assertEquals(
+      listOf(
+        Triple("sunken-otter", null, true),
+        Triple(
+          "sunken-otter",
+          mapOf("design.json" to "{}", "journal-1.jsonl" to "\u0000\u0001\u0002"),
+          false,
+        ),
+      ),
+      restored,
+    )
+
+    assertEquals(400, send(restore, "POST", body = "not json").first)
+    assertEquals(400, send(restore, "POST", body = """{"files":{"a":"%%"}}""").first)
+    assertEquals(400, send(restore, "POST", body = """{"files":{}}""").first)
+    assertEquals(400, send("$restore?salvageJournal=yes", "POST").first)
+    assertEquals(
+      404,
+      send("/admin/ui-builder/designs/no-such-design/restore?salvageJournal=true", "POST").first,
+    )
+    assertEquals(404, send("$restore?salvageJournal=true", "POST", token = null).first)
+    assertEquals(2, restored.size, "no restore slipped past the token or the checks")
   }
 
   private fun githubAuth(login: String): ServeGithubAuth {

@@ -3,6 +3,7 @@ package ee.schimke.composeai.cli.serve
 import ee.schimke.composeai.uibuilder.protocol.CatalogReferenceV1
 import ee.schimke.composeai.uibuilder.service.UiBuilderAdminDesignSummary
 import ee.schimke.composeai.uibuilder.service.UiBuilderAdminPort
+import ee.schimke.composeai.uibuilder.service.UiBuilderAdminRestore
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -23,6 +24,23 @@ class ServeUiBuilderAdminTest {
       override fun adminListDesigns() = designs.values.toList()
 
       override fun adminDeleteDesign(designId: String) = designs.remove(designId) != null
+
+      override fun adminRestoreStoredDesign(
+        designId: String,
+        files: Map<String, ByteArray>?,
+        salvageJournal: Boolean,
+      ): UiBuilderAdminRestore =
+        if (designId == "design-3" && salvageJournal) {
+          UiBuilderAdminRestore.Restored(
+            designId,
+            revision = 12,
+            droppedJournalBytes = 4100,
+            previousReason = "journal-4.jsonl is 9 bytes; the header commits to 4109",
+            unusableReason = null,
+          )
+        } else {
+          UiBuilderAdminRestore.Rejected("journal-4.jsonl is 9 bytes")
+        }
     }
   private val logs = mutableListOf<String>()
   private val admin = ServeUiBuilderAdmin(service, references, comments, links, onLog = logs::add)
@@ -54,6 +72,34 @@ class ServeUiBuilderAdminTest {
       "a links record left behind is inherited by whatever takes the id next",
     )
     assertEquals(listOf("serve: admin deleted UI-builder design design-1"), logs)
+  }
+
+  @Test
+  fun `a restore keeps the design's sidecars and says what it cost`() {
+    // A restored design is the same design: its discussion is not swept like a deleted one's.
+    comments.post("design-3", "designer", CommentPostRequest(null, null, "Still here?"))
+
+    assertEquals(
+      ServeUiBuilderAdmin.Result.Restored("design-3", 12, 4100, null),
+      admin.restore(" design-3 ", files = null, salvageJournal = true),
+    )
+
+    assertNotNull(comments.read("design-3"))
+    assertEquals(
+      listOf(
+        "serve: admin restored UI-builder design design-3 at revision 12 from its stored " +
+          "files, dropping 4100 journal byte(s) (was unreadable: journal-4.jsonl is 9 bytes; " +
+          "the header commits to 4109)",
+      ),
+      logs,
+    )
+    assertEquals(
+      ServeUiBuilderAdmin.Result.Invalid("journal-4.jsonl is 9 bytes"),
+      admin.restore("design-3", files = null, salvageJournal = false),
+    )
+    assertIs<ServeUiBuilderAdmin.Result.Invalid>(admin.restore("design-3", emptyMap(), true))
+    assertIs<ServeUiBuilderAdmin.Result.Invalid>(admin.restore(" ", null, true))
+    assertEquals(1, logs.size)
   }
 
   @Test

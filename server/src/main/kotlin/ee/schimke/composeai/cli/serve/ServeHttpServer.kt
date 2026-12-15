@@ -2356,6 +2356,47 @@ class ServeHttpServer(
               withContext(Dispatchers.IO) { admin.repair(designId, body) },
             )
           }
+          // The low-level pair, for a design whose stored files will not read (a journal cut
+          // short, a record overwritten): copy every file of its directory out, and put files
+          // back — the same ones edited, or with `salvageJournal=true` the ones on disk with the
+          // journal cut back to its last whole record. Neither needs a shell on the host.
+          get("/admin/ui-builder/designs/{designId}/files") {
+            if (uiBuilderAdminAccess() == null) return@get
+            respondAdminUiBuilderFiles(admin, call.parameters["designId"].orEmpty())
+          }
+          post("/admin/ui-builder/designs/{designId}/restore") {
+            val access = uiBuilderAdminAccess() ?: return@post
+            if (rejectCrossOriginUiBuilderAdminMutation(access)) return@post
+            val designId = call.parameters["designId"].orEmpty()
+            val salvage = call.request.queryParameters["salvageJournal"]?.toBooleanStrictOrNull()
+            if (call.request.queryParameters["salvageJournal"] != null && salvage == null) {
+              call.respondText(
+                "salvageJournal is true or false",
+                status = HttpStatusCode.BadRequest,
+              )
+              return@post
+            }
+            val body = call.receiveText()
+            val files =
+              if (body.isBlank()) {
+                null
+              } else {
+                decodeAdminUiBuilderFiles(body)
+                  ?: run {
+                    call.respondText(
+                      "the body is a files document as GET …/files returns it: " +
+                        "{\"files\":{\"<path>\":\"<base64>\"}}",
+                      status = HttpStatusCode.BadRequest,
+                    )
+                    return@post
+                  }
+              }
+            respondAdminUiBuilderResult(
+              withContext(Dispatchers.IO) {
+                admin.restore(designId, files, salvageJournal = salvage ?: false)
+              },
+            )
+          }
           delete("/admin/ui-builder/designs/{designId}") {
             val access = uiBuilderAdminAccess() ?: return@delete
             if (rejectCrossOriginUiBuilderAdminMutation(access)) return@delete
@@ -6543,6 +6584,55 @@ class ServeHttpServer(
     call.respondText(document, ContentType.Application.Json)
   }
 
+  /**
+   * `GET /admin/ui-builder/designs/{designId}/files`: every file of one design's stored directory,
+   * base64-encoded, as a JSON attachment that `POST …/restore` takes back.
+   */
+  private suspend fun RoutingContext.respondAdminUiBuilderFiles(
+    admin: ServeUiBuilderAdmin,
+    rawDesignId: String,
+  ) {
+    val designId = rawDesignId.trim()
+    if (designId.isEmpty()) {
+      call.respondText("design id is required", status = HttpStatusCode.BadRequest)
+      return
+    }
+    val stored = withContext(Dispatchers.IO) { admin.files(designId) }
+    if (stored == null) {
+      call.respondText("no such design: $designId", status = HttpStatusCode.NotFound)
+      return
+    }
+    val encoder = java.util.Base64.getEncoder()
+    call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+    val filename = designId.replace(UNSAFE_FILENAME_CHARACTER, "_")
+    call.response.headers.append(
+      HttpHeaders.ContentDisposition,
+      "attachment; filename=\"$filename.files.json\"",
+    )
+    call.respondText(
+      JSON.encodeToString(
+        AdminUiBuilderStoredFiles.serializer(),
+        AdminUiBuilderStoredFiles(
+          designId = stored.designId,
+          unreadableReason = stored.unreadableReason,
+          files = stored.files.toSortedMap().mapValues { encoder.encodeToString(it.value) },
+        ),
+      ),
+      ContentType.Application.Json,
+    )
+  }
+
+  /**
+   * A `POST …/restore` body: the files document `GET …/files` returns, or null if it is not one.
+   */
+  private fun decodeAdminUiBuilderFiles(body: String): Map<String, ByteArray>? = runCatching {
+    val decoder = java.util.Base64.getDecoder()
+    ADMIN_FILES_JSON.decodeFromString(AdminUiBuilderStoredFiles.serializer(), body)
+      .files
+      .mapValues { decoder.decode(it.value) }
+  }
+    .getOrNull()
+
   /** Map a [ServeUiBuilderAdmin.Result] onto its HTTP status + JSON body. */
   private suspend fun RoutingContext.respondAdminUiBuilderResult(
     result: ServeUiBuilderAdmin.Result,
@@ -6556,6 +6646,20 @@ class ServeHttpServer(
               designId = result.designId,
               status = "repaired",
               revision = result.revision,
+            ),
+          ),
+          ContentType.Application.Json,
+        )
+      is ServeUiBuilderAdmin.Result.Restored ->
+        call.respondText(
+          JSON.encodeToString(
+            AdminUiBuilderRestoreResult.serializer(),
+            AdminUiBuilderRestoreResult(
+              designId = result.designId,
+              status = "restored",
+              revision = result.revision,
+              droppedJournalBytes = result.droppedJournalBytes,
+              unusableReason = result.unusableReason,
             ),
           ),
           ContentType.Application.Json,
@@ -20139,6 +20243,32 @@ private data class AdminUiBuilderRepairResult(
   val status: String,
   val revision: Long,
 )
+
+/**
+ * `GET /admin/ui-builder/designs/{designId}/files`, and the body `POST …/restore` takes back.
+ * [files] maps each path relative to the design's directory to its base64 bytes. Only [files] is
+ * read on the way back in.
+ */
+@Serializable
+private data class AdminUiBuilderStoredFiles(
+  val schema: String = "compose-preview-serve/admin-ui-builder-files/v1",
+  val designId: String = "",
+  val unreadableReason: String? = null,
+  val files: Map<String, String>,
+)
+
+/** The result of `POST /admin/ui-builder/designs/{designId}/restore`. */
+@Serializable
+private data class AdminUiBuilderRestoreResult(
+  val designId: String,
+  val status: String,
+  val revision: Long,
+  val droppedJournalBytes: Long,
+  val unusableReason: String? = null,
+)
+
+/** Reads a files document back leniently: a copy annotated or re-saved by a tool still restores. */
+private val ADMIN_FILES_JSON = Json { ignoreUnknownKeys = true }
 
 /** One configured hostname on `GET /admin/sites`. */
 @Serializable private data class AdminSiteDto(val host: String, val system: String)
