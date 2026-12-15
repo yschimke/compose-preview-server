@@ -1,5 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
+import ee.schimke.composeai.discovery.ComponentRecord
 import ee.schimke.composeai.discovery.ComponentRecordFile
 import ee.schimke.composeai.uibuilder.protocol.CatalogCapabilityV1
 import ee.schimke.composeai.uibuilder.protocol.ExportCapabilitiesV1
@@ -13,7 +14,13 @@ internal object PublishedCutoverCatalogs {
   private val json = Json { ignoreUnknownKeys = true }
   private val fixtures = File("../docs/design/fixtures/ui-builder")
 
-  private fun compose(policy: String, record: String): CatalogCapabilityV1 {
+  private fun compose(policy: String, record: String): CatalogCapabilityV1 =
+    composed(policy, record).catalog
+
+  private fun composed(
+    policy: String,
+    record: String,
+  ): PublishedUiBuilderCatalog.Result.Composed {
     val exports =
       ExportCapabilitiesV1.Builder()
         .also {
@@ -29,7 +36,7 @@ internal object PublishedCutoverCatalogs {
         exports,
       )
     check(result is PublishedUiBuilderCatalog.Result.Composed) { "Published catalog: $result" }
-    return result.catalog
+    return result
   }
 
   val remote: CatalogCapabilityV1 by lazy {
@@ -37,6 +44,15 @@ internal object PublishedCutoverCatalogs {
       fixtures.resolve("remote-m3-published-v1.json").readText(),
       fixtures.resolve("remote-m3-record-v1.json").readText(),
     )
+  }
+
+  /** [remote]'s records keyed by builder component id: what the server serves its exporters. */
+  val remoteRecords: Map<String, ComponentRecord> by lazy {
+    composed(
+        fixtures.resolve("remote-m3-published-v1.json").readText(),
+        fixtures.resolve("remote-m3-record-v1.json").readText(),
+      )
+      .records
   }
 
   val wear: CatalogCapabilityV1 by lazy {
