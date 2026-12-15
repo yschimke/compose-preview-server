@@ -31,7 +31,14 @@ export function prepareCatalogFixtures() {
                         displayName: component.displayName,
                         shelfRole: component.role,
                         traits: component.traits,
-                        properties: component.properties,
+                        // The benchmark writes absent notes as `"notes": null`, which the published
+                        // format refuses ("Expected string value for a non-null key 'notes'"): with
+                        // them, every run withheld this fixture's remote-m3 catalog as unavailable.
+                        properties: component.properties.map((property) =>
+                            Object.fromEntries(
+                                Object.entries(property).filter(([, value]) => value !== null),
+                            ),
+                        ),
                         modifierCapabilities: component.modifierCapabilities,
                         wasm: component.wasm,
                         unrolled: component.wasm.unrolled,

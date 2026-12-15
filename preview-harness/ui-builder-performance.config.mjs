@@ -8,7 +8,9 @@ export default defineConfig({
     testDir: ".",
     testMatch: /ui-builder-performance\.spec\.mjs/,
     outputDir: resolve(here, "test-results/ui-builder-performance"),
-    timeout: process.env.UI_BUILDER_PERF === "1" ? 180_000 : 60_000,
+    // Room for the server's own 60 s readiness wait (ui-builder-performance.spec.mjs) to report,
+    // with its log, before the test itself times out.
+    timeout: process.env.UI_BUILDER_PERF === "1" ? 180_000 : 120_000,
     fullyParallel: false,
     reporter: process.env.CI ? "github" : "list",
     use: {
