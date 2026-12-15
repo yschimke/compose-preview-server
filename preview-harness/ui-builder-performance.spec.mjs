@@ -33,8 +33,12 @@ async function freePort() {
     return port;
 }
 
+// Matches `_ui-builder-live-server.mjs`. Before it answers, the server resolves the renderer's
+// runtime (Skiko's native jar, the bundle's extra Maven repository) over the network: on a runner
+// whose registries are slow or rate-limiting, 30 s was not enough, and the run failed with nothing
+// to say why.
 async function waitUntilReady(origin, process) {
-    const deadline = Date.now() + 30_000;
+    const deadline = Date.now() + 60_000;
     while (Date.now() < deadline) {
         if (process.exitCode !== null) {
             throw new Error(`server exited before readiness (${process.exitCode})`);
@@ -78,22 +82,32 @@ async function startProductServer(port, stateDirectory, logPath) {
     child.stdout.on("data", (chunk) => output.push(chunk));
     child.stderr.on("data", (chunk) => output.push(chunk));
     const origin = `http://127.0.0.1:${port}`;
-    await waitUntilReady(origin, child);
+    async function stop() {
+        if (child.exitCode === null) child.kill("SIGINT");
+        await Promise.race([
+            new Promise((accept) => child.once("exit", accept)),
+            new Promise((accept) => setTimeout(accept, 15_000)),
+        ]);
+        if (child.exitCode === null) {
+            const exited = new Promise((accept) => child.once("exit", accept));
+            child.kill("SIGKILL");
+            await exited;
+        }
+        await writeFile(logPath, Buffer.concat(output));
+    }
+    // A server that never becomes ready is stopped and its log kept here: the throw happens before
+    // this returns, so the test has no handle to stop it with, and without the log a timeout says
+    // nothing about where startup was stuck.
+    try {
+        await waitUntilReady(origin, child);
+    } catch (failure) {
+        await stop();
+        const tail = Buffer.concat(output).toString("utf8").split("\n").slice(-40).join("\n");
+        throw new Error(`${failure.message}; server log ${logPath} ends:\n${tail}`);
+    }
     return {
         origin,
-        async stop() {
-            if (child.exitCode === null) child.kill("SIGINT");
-            await Promise.race([
-                new Promise((accept) => child.once("exit", accept)),
-                new Promise((accept) => setTimeout(accept, 15_000)),
-            ]);
-            if (child.exitCode === null) {
-                const exited = new Promise((accept) => child.once("exit", accept));
-                child.kill("SIGKILL");
-                await exited;
-            }
-            await writeFile(logPath, Buffer.concat(output));
-        },
+        stop,
     };
 }
 
