@@ -49,12 +49,7 @@ class RemoteM3VocabularyParityTest {
    * The components the generator writes from the catalog's own record: what the server passes it
    * for a `remote-m3` design, with the label button derived from the record's `RemoteButton`.
    */
-  private val recordBacked =
-    PublishedCutoverCatalogs.remoteRecord.components
-      .flatMap { record -> record.componentIds.map { it to record } }
-      .toMap()
-      .withLabelButton()
-      .keys
+  private val recordBacked = PublishedCutoverCatalogs.remoteRecords.withLabelButton().keys
 
   @Test
   fun `every component the palette offers has an authored answer in the generator`() {

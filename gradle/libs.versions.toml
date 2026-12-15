@@ -577,7 +577,9 @@ composeai-contracts = "3.48.0"
 # 3.166.0 lowers catalog components through the Remote JSON recipes the design's catalog declares
 # (`statusSemantics.remoteJson`, compose-ui-builder#1513); the remote-m3 switch's needs `colorTween`
 # from `composeai-tools` 2.111.0.
-composeai-ui-builder = "3.166.0"
+# 3.167.0 drops the builder's embedded remote-m3 record (compose-ui-builder#1516): remote-m3's
+# record-backed components export only from the catalog record this server serves.
+composeai-ui-builder = "3.167.0"
 # First published version of the optional publication server library (Maven Central).
 livery = "0.29.0"
 # Packages a design revision's WFF source into the signed APK the real watch-face runtime loads
