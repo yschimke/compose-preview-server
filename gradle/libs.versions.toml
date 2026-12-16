@@ -587,7 +587,10 @@ composeai-contracts = "3.50.0"
 # a client behind the salvaged revision is sent a snapshot rather than an empty delta.
 # 3.170.0 lets a design's owner, or their agent, run that salvage without the operator
 # (`UiBuilderStoredDesignRepairPort`, compose-ui-builder#1523), behind `ui_builder_repair_design`.
-composeai-ui-builder = "3.170.0"
+# 3.171.0 lowers `draw/*` canvases and row/column arrangement to Remote JSON (compose-ui-builder#1526)
+# and gives catalog recipe books number, colour, string/Boolean switch, entity-derived state names
+# and host-action directives (compose-ui-builder#1528), so the ha-cards catalog's components export.
+composeai-ui-builder = "3.171.0"
 # First published version of the optional publication server library (Maven Central).
 livery = "0.29.0"
 # Packages a design revision's WFF source into the signed APK the real watch-face runtime loads
