@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.219.0](https://github.com/yschimke/compose-preview-server/compare/v3.218.0...v3.219.0) (2026-12-16)
+
+
+### Features
+
+* **ui-builder:** ui_builder_repair_design, so an agent can repair its approver's unreadable design ([#2243](https://github.com/yschimke/compose-preview-server/issues/2243)) ([41130f0](https://github.com/yschimke/compose-preview-server/commit/41130f0cdc41b07e2cdc430791a3c922895ffffc))
+
+
+### Bug Fixes
+
+* **deps:** update dependency ee.schimke.composeai:compose-ai-tools-bom to v2.112.0 ([#2249](https://github.com/yschimke/compose-preview-server/issues/2249)) ([83164b5](https://github.com/yschimke/compose-preview-server/commit/83164b5ef3c16acea451ae0a1215786a8e49b853))
+* **deps:** update dependency ee.schimke.composeai:compose-preview-ui-builder-bom to v3.171.0 ([#2250](https://github.com/yschimke/compose-preview-server/issues/2250)) ([2a15334](https://github.com/yschimke/compose-preview-server/commit/2a15334b827f8c17fd68657d62b5cee9840bac22))
+
 ## [3.218.0](https://github.com/yschimke/compose-preview-server/compare/v3.217.0...v3.218.0) (2026-12-16)
 
 
