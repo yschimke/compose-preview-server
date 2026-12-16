@@ -180,6 +180,21 @@ design whose stored header names the approver as owner, and only the designs a d
 names. A person in their own session repairs their own designs without a grant. A design whose
 owner is unknown stays with the operator.
 
+**`ui-builder-admin-repair` lets an agent do the operator's recovery of broken designs.** Some
+broken designs are out of the owner's reach: a quarantined design whose stored header is gone, so
+the server cannot say who owns it, and a broken design the operator owns. Three tools reach any
+design the server cannot serve, whoever owns it. `ui_builder_list_broken_designs` lists them, with
+the stored document of one that reads. `ui_builder_admin_repair_design` salvages unreadable files,
+or takes a repaired document for one that reads but does not open. `ui_builder_admin_delete_design`
+deletes one permanently, with its sidecars, past the trash. Two locks hold at every call. First, the
+caller is a configured UI-builder administrator (`--ui-builder-admin-actors`) in their own session,
+or an agent grant one of them approved with this capability. Only such an administrator is offered
+the box on the approval page, and the tools check the approver again, so anybody else's approval of
+it does nothing. Second, the design is one the server cannot serve. A design that opens is answered
+as not found, so these tools never read, change or delete working designs. The tools bypass the
+design service, so a grant that names designs does not narrow them. The tools exist only where an
+administrator is configured.
+
 Three edges are worth stating, since none of them is obvious:
 
 1. **The approver must hold it themselves.** On a GitHub-gated box, ticking `images` requires the

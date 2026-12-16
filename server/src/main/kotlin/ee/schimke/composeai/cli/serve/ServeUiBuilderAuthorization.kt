@@ -24,6 +24,8 @@ sealed interface UiBuilderAuthorizationDecision {
     val mayPublishForPrincipal: Boolean = false,
     /** See [ServeMachineAuthorization.Decision.Authorized.mayRepairForPrincipal]. */
     val mayRepairForPrincipal: Boolean = false,
+    /** See [ServeMachineAuthorization.Decision.Authorized.mayAdminRepairForPrincipal]. */
+    val mayAdminRepairForPrincipal: Boolean = false,
   ) : UiBuilderAuthorizationDecision {
     init {
       require(actorId.isNotBlank()) { "UI-builder actor id must not be blank" }
@@ -86,6 +88,7 @@ fun interface ServeUiBuilderAuthorization {
             decision.mayDeleteForPrincipal,
             decision.mayPublishForPrincipal,
             decision.mayRepairForPrincipal,
+            decision.mayAdminRepairForPrincipal,
           )
         ServeMachineAuthorization.Decision.Missing -> UiBuilderAuthorizationDecision.Missing
         is ServeMachineAuthorization.Decision.Forbidden -> UiBuilderAuthorizationDecision.Forbidden

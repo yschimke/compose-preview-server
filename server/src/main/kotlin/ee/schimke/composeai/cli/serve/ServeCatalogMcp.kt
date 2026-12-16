@@ -834,6 +834,7 @@ class ServeCatalogMcp(
           it.supportsWatchFacePush,
           it.supportsWatchFaceValidation,
           it.supportsRepair,
+          it.supportsBrokenDesignAdmin,
         ),
       )
       // The editor MCP App, only where the archive's shell edits server designs (mcpApp 2+).
@@ -3320,6 +3321,14 @@ class ServeCatalogMcp(
             write.actor == actor &&
             write.mayRepairStoredDesigns()
         },
+        brokenDesignAdministrator = {
+          // Asked of a write: listing broken designs is gated as a read at the door, but what it
+          // shows (every owner's broken designs) is the administrator's, so it needs the same.
+          (authorize(UiBuilderRouteCapability.WRITE, presentedToken)
+              as? UiBuilderAuthorizationDecision.Authorized)
+            ?.takeIf { it.actor == actor }
+            ?.brokenDesignAdministrator()
+        },
         // The editor's load says whether it may save, and the same credential must still name the
         // same actor for the save to be its.
         mayWrite = {
@@ -4173,6 +4182,7 @@ class ServeCatalogMcp(
         ServeUiBuilderMcp.GET_GUIDELINES,
         ServeUiBuilderHistoryTools.LIST_REVISIONS,
         ServeUiBuilderHistoryTools.DIFF_DESIGNS,
+        ServeUiBuilderBrokenDesignTools.LIST_BROKEN_DESIGNS,
         ServeUiBuilderBranchTools.LIST_BRANCHES,
         ServeUiBuilderAlternativeTools.COMPARE_BRANCHES,
       )
@@ -4185,6 +4195,9 @@ class ServeCatalogMcp(
         ServeUiBuilderMcp.PUBLISH_WATCH_FACE,
         // Salvage drops edit history the damage lost, for good.
         ServeUiBuilderMcp.REPAIR_DESIGN,
+        // Permanent: no trash behind it. A repair may drop edit history.
+        ServeUiBuilderBrokenDesignTools.ADMIN_DELETE_DESIGN,
+        ServeUiBuilderBrokenDesignTools.ADMIN_REPAIR_DESIGN,
         ServeUiBuilderHistoryTools.RESTORE_REVISION,
         ServeUiBuilderBranchTools.MERGE_BRANCH,
         ServeUiBuilderBranchTools.ARCHIVE_BRANCH,

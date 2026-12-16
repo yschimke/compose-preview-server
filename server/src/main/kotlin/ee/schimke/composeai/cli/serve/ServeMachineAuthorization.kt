@@ -71,6 +71,12 @@ class ServeMachineAuthorization(
        * [onBehalfOfActorId].
        */
       val mayRepairForPrincipal: Boolean = false,
+      /**
+       * True when the agent grant behind this decision carries `ui-builder-admin-repair`. It means
+       * something only when [onBehalfOfActorId] is a configured UI-builder administrator, which
+       * [ServeUiBuilderBrokenDesignTools] checks where it is used.
+       */
+      val mayAdminRepairForPrincipal: Boolean = false,
     ) : Decision
 
     data object Missing : Decision
@@ -280,6 +286,7 @@ class ServeMachineAuthorization(
         mayDeleteForPrincipal = allows(AgentGrantCapability.UI_BUILDER_DESTRUCTIVE),
         mayPublishForPrincipal = allows(AgentGrantCapability.UI_BUILDER_PUBLISH),
         mayRepairForPrincipal = allows(AgentGrantCapability.UI_BUILDER_REPAIR),
+        mayAdminRepairForPrincipal = allows(AgentGrantCapability.UI_BUILDER_ADMIN_REPAIR),
       )
   }
 }
