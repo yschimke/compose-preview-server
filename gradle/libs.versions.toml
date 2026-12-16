@@ -579,7 +579,11 @@ composeai-contracts = "3.48.0"
 # from `composeai-tools` 2.111.0.
 # 3.167.0 drops the builder's embedded remote-m3 record (compose-ui-builder#1516): remote-m3's
 # record-backed components export only from the catalog record this server serves.
-composeai-ui-builder = "3.167.0"
+# 3.168.0 lets an operator copy out and restore a design's stored files, salvaging a damaged
+# journal (compose-ui-builder#1518): the `/admin/ui-builder/designs/{id}/files` and `…/restore`
+# routes. 3.169.0 makes a salvage clear the operation log it cut short (compose-ui-builder#1521), so
+# a client behind the salvaged revision is sent a snapshot rather than an empty delta.
+composeai-ui-builder = "3.169.0"
 # First published version of the optional publication server library (Maven Central).
 livery = "0.29.0"
 # Packages a design revision's WFF source into the signed APK the real watch-face runtime loads
