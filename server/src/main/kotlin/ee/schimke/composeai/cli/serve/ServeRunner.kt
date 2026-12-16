@@ -3828,6 +3828,8 @@ public class ServeRunner(
         uiBuilderFolderStore = uiBuilderLane?.folders,
         uiBuilderProjectStore = uiBuilderLane?.projects,
         uiBuilderAssets = uiBuilderLane?.service,
+        // Not through the wrappers above, which implement only the request port.
+        uiBuilderRepair = uiBuilderLane?.service,
         // Wrapped like the service, so a merge redraws the parent's listing card.
         uiBuilderBranches =
           uiBuilderLane?.let { lane ->
