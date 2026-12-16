@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.218.0](https://github.com/yschimke/compose-preview-server/compare/v3.217.0...v3.218.0) (2026-12-16)
+
+
+### Features
+
+* **serve:** fetch and restore a UI-builder design's stored files over the admin API ([#2242](https://github.com/yschimke/compose-preview-server/issues/2242)) ([37d0611](https://github.com/yschimke/compose-preview-server/commit/37d06117d9ccf0455cc583f2e8a8be04cef2f5b5))
+
+
+### Bug Fixes
+
+* **harness:** keep the server log when the UI-builder server isn't ready in time ([#2240](https://github.com/yschimke/compose-preview-server/issues/2240)) ([9d83c93](https://github.com/yschimke/compose-preview-server/commit/9d83c93844378d31e5f9e7c9044fa74d56495b08))
+
 ## [3.217.0](https://github.com/yschimke/compose-preview-server/compare/v3.216.0...v3.217.0) (2026-12-15)
 
 
