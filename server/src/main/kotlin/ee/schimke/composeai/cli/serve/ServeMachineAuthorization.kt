@@ -64,6 +64,13 @@ class ServeMachineAuthorization(
        * public design). Only a grant sets it, and it means nothing without [onBehalfOfActorId].
        */
       val mayPublishForPrincipal: Boolean = false,
+      /**
+       * True when the agent grant behind this decision carries `ui-builder-repair`: the human who
+       * approved it also let it put back their designs this host could not read, dropping the edit
+       * history the damage lost. Only a grant sets it, and it means nothing without
+       * [onBehalfOfActorId].
+       */
+      val mayRepairForPrincipal: Boolean = false,
     ) : Decision
 
     data object Missing : Decision
@@ -272,6 +279,7 @@ class ServeMachineAuthorization(
         onBehalfOfActorId = approvedByActorId.takeIf { it.isNotBlank() },
         mayDeleteForPrincipal = allows(AgentGrantCapability.UI_BUILDER_DESTRUCTIVE),
         mayPublishForPrincipal = allows(AgentGrantCapability.UI_BUILDER_PUBLISH),
+        mayRepairForPrincipal = allows(AgentGrantCapability.UI_BUILDER_REPAIR),
       )
   }
 }

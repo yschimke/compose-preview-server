@@ -98,6 +98,7 @@ class ServeAgentGrantsTest {
             AgentGrantCapability.UI_BUILDER_EXPORT,
             AgentGrantCapability.UI_BUILDER_DESTRUCTIVE,
             AgentGrantCapability.UI_BUILDER_PUBLISH,
+            AgentGrantCapability.UI_BUILDER_REPAIR,
           ),
         opensUiBuilder = true,
       )

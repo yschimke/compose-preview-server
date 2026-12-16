@@ -314,6 +314,9 @@ object ServeAgentGrants {
       // Likewise: an approver may publish their own watch faces, so they may let an agent publish
       // them for them. Never implied by write or destructive; see [WatchFacePush].
       AgentGrantCapability.UI_BUILDER_PUBLISH,
+      // Likewise: an approver may repair their own designs the host could not read, so they may
+      // let an agent do it for them. Never implied by write or destructive.
+      AgentGrantCapability.UI_BUILDER_REPAIR,
     )
 
   /** How [ServeMachineAuthorization] names the holder of `--token`. */

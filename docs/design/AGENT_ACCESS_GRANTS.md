@@ -167,6 +167,19 @@ and `ui_builder_publish_watch_face` — only those the grant names, and their br
 that names designs; it reaches nobody else's design, and linking or unlinking
 watches stays the person's own. See [Watch Face Push](../serve/WATCHFACE_PUSH.md#publishing).
 
+**`ui-builder-repair` lets an agent put back the approver's designs that the server cannot read.**
+A design whose files the store cannot read, most often because a crash cut its edit journal short,
+is quarantined. Until now only the operator could bring it back, through the admin routes. The
+`ui_builder_repair_design` tool runs the same salvage for the design's owner. It rereads the files
+already on disk and cuts a damaged journal back to its last whole record. The document is a separate
+file and is kept whole, so what may be lost is recent edit history. That loss is permanent, so
+repair is its own capability, offered only where the operator lists it in
+`--agent-grant-capabilities`. It is never implied by `ui-builder-write` or `ui-builder-destructive`.
+The tool takes no files, so an agent can only put back what is already stored. It reaches only a
+design whose stored header names the approver as owner, and only the designs a design-limited grant
+names. A person in their own session repairs their own designs without a grant. A design whose
+owner is unknown stays with the operator.
+
 Three edges are worth stating, since none of them is obvious:
 
 1. **The approver must hold it themselves.** On a GitHub-gated box, ticking `images` requires the
