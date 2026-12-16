@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.220.0](https://github.com/yschimke/compose-preview-server/compare/v3.219.0...v3.220.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **image:** offer the ui-builder-repair agent-grant capability by default ([#2253](https://github.com/yschimke/compose-preview-server/issues/2253)) ([03b2301](https://github.com/yschimke/compose-preview-server/commit/03b230160f41c6d5b997681e200d959514aefc45))
+
 ## [3.219.0](https://github.com/yschimke/compose-preview-server/compare/v3.218.0...v3.219.0) (2026-12-16)
 
 
