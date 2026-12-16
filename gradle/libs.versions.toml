@@ -337,7 +337,9 @@ composeai-preview-daemon = "3.30.4"
 # design can declare the host inputs its host logic sets.
 # 3.45.0 adds the Kobento component JSON export format (`kobento-json`) and its
 # `ExportCapabilitiesV1.kobentoJson` gate (contracts #232).
-composeai-contracts = "3.48.0"
+# 3.50.0 adds the `ui-builder-repair` agent-grant capability (compose-preview-contracts#263), which
+# grants carry into `ui_builder_repair_design` as `mayRepairForPrincipal`.
+composeai-contracts = "3.50.0"
 
 # The extracted UI builder (yschimke/compose-ui-builder), resolved from its RELEASES. Three jars
 # and a BOM on Maven Central, and the editor archive as a GitHub release asset reached through the
@@ -583,7 +585,9 @@ composeai-contracts = "3.48.0"
 # journal (compose-ui-builder#1518): the `/admin/ui-builder/designs/{id}/files` and `…/restore`
 # routes. 3.169.0 makes a salvage clear the operation log it cut short (compose-ui-builder#1521), so
 # a client behind the salvaged revision is sent a snapshot rather than an empty delta.
-composeai-ui-builder = "3.169.0"
+# 3.170.0 lets a design's owner, or their agent, run that salvage without the operator
+# (`UiBuilderStoredDesignRepairPort`, compose-ui-builder#1523), behind `ui_builder_repair_design`.
+composeai-ui-builder = "3.170.0"
 # First published version of the optional publication server library (Maven Central).
 livery = "0.29.0"
 # Packages a design revision's WFF source into the signed APK the real watch-face runtime loads

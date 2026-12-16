@@ -15,6 +15,8 @@ import ee.schimke.composeai.uibuilder.service.UiBuilderServicePort
 import ee.schimke.composeai.uibuilder.service.UiBuilderServiceRequest
 import ee.schimke.composeai.uibuilder.service.UiBuilderServiceResponse
 import ee.schimke.composeai.uibuilder.service.UiBuilderServiceUpdate
+import ee.schimke.composeai.uibuilder.service.UiBuilderStoredDesignRepair
+import ee.schimke.composeai.uibuilder.service.UiBuilderStoredDesignRepairPort
 import ee.schimke.composeai.uibuilder.service.UiBuilderSubscriptionCall
 import java.io.Closeable
 import kotlinx.coroutines.runBlocking
@@ -196,6 +198,23 @@ internal object ServeUiBuilderGrantScope {
         delegate.readAsset(
           read.copy(actor = scopedActor(read.actor, read.designId, lookup, parents)),
         )
+    }
+
+  /**
+   * The owner's repair lane under the same limit: a grant naming its designs repairs only those,
+   * and anything else as the holder's own identity, which owns nothing it did not create.
+   */
+  fun limit(
+    delegate: UiBuilderStoredDesignRepairPort,
+    lookup: Lookup,
+  ): UiBuilderStoredDesignRepairPort =
+    object : UiBuilderStoredDesignRepairPort {
+      override fun repairStoredDesign(
+        actor: AuthenticatedUiBuilderActor,
+        designId: String,
+        salvageJournal: Boolean,
+      ): UiBuilderStoredDesignRepair =
+        delegate.repairStoredDesign(actorFor(actor, designId, lookup), designId, salvageJournal)
     }
 
   /**

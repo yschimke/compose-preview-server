@@ -833,6 +833,7 @@ class ServeCatalogMcp(
           it.supportsGuidelineRecords,
           it.supportsWatchFacePush,
           it.supportsWatchFaceValidation,
+          it.supportsRepair,
         ),
       )
       // The editor MCP App, only where the archive's shell edits server designs (mcpApp 2+).
@@ -3313,6 +3314,12 @@ class ServeCatalogMcp(
               as? UiBuilderAuthorizationDecision.Authorized)
             ?.mayPublishWatchFaces() == true
         },
+        mayRepair = {
+          val write = authorize(UiBuilderRouteCapability.WRITE, presentedToken)
+          write is UiBuilderAuthorizationDecision.Authorized &&
+            write.actor == actor &&
+            write.mayRepairStoredDesigns()
+        },
         // The editor's load says whether it may save, and the same credential must still name the
         // same actor for the save to be its.
         mayWrite = {
@@ -4176,6 +4183,8 @@ class ServeCatalogMcp(
         ServeUiBuilderMcp.REPLACE_DESIGN_DOCUMENT,
         ServeUiBuilderMcp.MOVE_DESIGN_HOME,
         ServeUiBuilderMcp.PUBLISH_WATCH_FACE,
+        // Salvage drops edit history the damage lost, for good.
+        ServeUiBuilderMcp.REPAIR_DESIGN,
         ServeUiBuilderHistoryTools.RESTORE_REVISION,
         ServeUiBuilderBranchTools.MERGE_BRANCH,
         ServeUiBuilderBranchTools.ARCHIVE_BRANCH,

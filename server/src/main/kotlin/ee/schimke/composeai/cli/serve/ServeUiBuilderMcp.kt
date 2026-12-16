@@ -64,6 +64,8 @@ import ee.schimke.composeai.uibuilder.service.UiBuilderServicePort
 import ee.schimke.composeai.uibuilder.service.UiBuilderServiceRequest
 import ee.schimke.composeai.uibuilder.service.UiBuilderServiceResponse
 import ee.schimke.composeai.uibuilder.service.UiBuilderServiceUpdate
+import ee.schimke.composeai.uibuilder.service.UiBuilderStoredDesignRepair
+import ee.schimke.composeai.uibuilder.service.UiBuilderStoredDesignRepairPort
 import ee.schimke.composeai.uibuilder.service.UiBuilderSubscriptionCall
 import ee.schimke.composeai.uibuilder.service.UiBuilderSubscriptionRejectedException
 import ee.schimke.composeai.uibuilder.service.UiBuilderTrashedDesign
@@ -194,6 +196,11 @@ class ServeUiBuilderMcp(
    */
   private val catalogGuidelines: ServeCatalogGuidelines? = null,
   /**
+   * The owner's repair of a design this host could not read ([REPAIR_DESIGN]); null on a runtime
+   * without it (tool absent). Must be held to a grant's named designs like [service] is.
+   */
+  private val repair: UiBuilderStoredDesignRepairPort? = null,
+  /**
    * The per-account budget of [VIEW]'s motion frames (`frames`, `durationMs`, `times`, `ambient`):
    * each call draws up to [UiBuilderMotionView.MAX_FRAMES] exports, so it is charged by the
    * account, one in flight at a time. Null leaves it unmetered.
@@ -243,6 +250,12 @@ class ServeUiBuilderMcp(
    */
   val supportsWatchFacePush: Boolean
     get() = watchFacePush != null
+
+  /**
+   * Whether this host's runtime repairs unreadable designs, and so whether [REPAIR_DESIGN] exists.
+   */
+  val supportsRepair: Boolean
+    get() = repair != null
 
   /** Whether this host has the watch-face lane, and so whether [VALIDATE_WATCH_FACE] exists. */
   val supportsWatchFaceValidation: Boolean
@@ -329,6 +342,9 @@ class ServeUiBuilderMcp(
       SET_LINKS -> if (links == null) null else UiBuilderRouteCapability.WRITE
       // A write gated at the door; the push lane then admits only the design's owner.
       PUBLISH_WATCH_FACE -> if (watchFacePush == null) null else UiBuilderRouteCapability.WRITE
+      // A write gated at the door; a grant also needs `ui-builder-repair` ([mayRepair]), and the
+      // runtime then admits only the design's owner or an agent acting for them.
+      REPAIR_DESIGN -> if (repair == null) null else UiBuilderRouteCapability.WRITE
       // The same gate as the HTTP route: the face goes to the packager, which is an export.
       VALIDATE_WATCH_FACE -> if (watchFaces == null) null else UiBuilderRouteCapability.EXPORT
       // The reference overlay is gated as the browser's reference routes are: attaching one is
@@ -415,6 +431,11 @@ class ServeUiBuilderMcp(
      */
     mayPublish: () -> Boolean = { false },
     /**
+     * Whether the caller may repair designs this host could not read ([mayRepairStoredDesigns]): a
+     * person's own session, or a grant carrying `ui-builder-repair`. Asked only by [REPAIR_DESIGN].
+     */
+    mayRepair: () -> Boolean = { false },
+    /**
      * Whether the caller's credential also carries the write capability. Asked only by the editor
      * app's load ([ServeUiBuilderEditorTools.EDITOR_READ], its `writable`) and save.
      */
@@ -455,6 +476,7 @@ class ServeUiBuilderMcp(
                 clientInteraction,
                 mayExport,
                 mayPublish,
+                mayRepair,
                 mayWrite,
               ),
             ),
@@ -474,6 +496,7 @@ class ServeUiBuilderMcp(
     clientInteraction: ServeCatalogMcp.ClientInteraction,
     mayExport: () -> Boolean,
     mayPublish: () -> Boolean,
+    mayRepair: () -> Boolean,
     mayWrite: () -> Boolean,
   ): String {
     val request =
@@ -554,6 +577,7 @@ class ServeUiBuilderMcp(
         GET_LINKS,
         SET_LINKS -> return linksTool(tool, args, actor)
         PUBLISH_WATCH_FACE -> return publishWatchFace(args, actor, mayPublish)
+        REPAIR_DESIGN -> return repairDesign(args, actor, mayRepair)
         VALIDATE_WATCH_FACE -> return validateWatchFace(args, actor)
         VALIDATE -> return validate(args, actor)
         CHECK_DESIGN -> return checkDesign(args, actor)
@@ -2163,6 +2187,55 @@ class ServeUiBuilderMcp(
       is WatchFacePush.Outcome.Refused ->
         throw McpRequestException("${outcome.code}: ${outcome.reason}")
     }
+  }
+
+  /**
+   * Put back a design of the caller's that this host could not read
+   * ([UiBuilderStoredDesignRepairPort]). Reads the files already on disk again, salvaging a cut or
+   * damaged journal unless `salvageJournal` is false; nothing on disk changes unless the result
+   * reads. The reply says what came back and how much edit history the damage cost.
+   */
+  private fun repairDesign(
+    args: JsonObject,
+    actor: AuthenticatedUiBuilderActor,
+    mayRepair: () -> Boolean,
+  ): String {
+    val port = repair ?: throw McpRequestException("this host does not repair designs")
+    // Salvage drops edit history for good: a grant needs its approver's explicit
+    // `ui-builder-repair`, which write and destructive never imply.
+    if (!mayRepair()) throw McpRequestException(REPAIR_GRANT_REQUIRED_MESSAGE)
+    val designId = args.requiredText("designId")
+    val salvageJournal =
+      when (val value = args["salvageJournal"]) {
+        null -> true
+        else ->
+          (value as? JsonPrimitive)?.booleanOrNull
+            ?: throw McpRequestException("`salvageJournal` must be true or false")
+      }
+    val reply =
+      when (val outcome = port.repairStoredDesign(actor, designId, salvageJournal)) {
+        is UiBuilderStoredDesignRepair.Repaired ->
+          RepairedDesignReply(
+            designId = outcome.designId,
+            revision = outcome.revision,
+            droppedJournalBytes = outcome.droppedJournalBytes,
+            previousReason = outcome.previousReason,
+            unusableReason = outcome.unusableReason,
+          )
+        is UiBuilderStoredDesignRepair.NotFound ->
+          throw McpRequestException(
+            "NOT_FOUND: no design `$designId` of yours that this host could not read; a design " +
+              "that opens needs no repair",
+          )
+        is UiBuilderStoredDesignRepair.Forbidden ->
+          throw McpRequestException("FORBIDDEN: ${outcome.message}")
+        is UiBuilderStoredDesignRepair.Rejected ->
+          throw McpRequestException(
+            "REPAIR_REJECTED: ${outcome.message}. Nothing was changed; the operator can fetch " +
+              "the stored files and restore mended ones through the admin routes",
+          )
+      }
+    return UI_BUILDER_JSON.encodeToString(RepairedDesignReply.serializer(), reply)
   }
 
   /**
@@ -4608,6 +4681,14 @@ class ServeUiBuilderMcp(
     const val GET_LINKS = "ui_builder_get_links"
     const val SET_LINKS = "ui_builder_set_links"
     const val PUBLISH_WATCH_FACE = "ui_builder_publish_watch_face"
+    const val REPAIR_DESIGN = "ui_builder_repair_design"
+
+    /** [REPAIR_DESIGN]'s refusal of a grant without `ui-builder-repair`. */
+    internal const val REPAIR_GRANT_REQUIRED_MESSAGE =
+      "REPAIR_GRANT_REQUIRED: repairing a design drops the edit history its damage lost, so an " +
+        "agent needs a grant its approver gave `ui-builder-repair` (request_access with that " +
+        "capability; write and destructive never imply it). A person in their own session may " +
+        "repair their own designs without one."
     const val VALIDATE_WATCH_FACE = "ui_builder_validate_watch_face"
 
     /** The key a watch-face edit's reply carries its [WatchFaceCostSummaryV1] under. */
@@ -4922,8 +5003,33 @@ class ServeUiBuilderMcp(
       guidelineRecords: Boolean = false,
       watchFacePush: Boolean = false,
       watchFaceValidation: Boolean = false,
+      repair: Boolean = false,
     ): List<JsonObject> =
       listOfNotNull(
+        if (!repair) null
+        else
+          tool(
+            REPAIR_DESIGN,
+            "Put back a design of yours that the server cannot read. Such a design fails to " +
+              "open with \"stored design cannot be read\" (or is listed but will not open), " +
+              "most often because a crash cut its edit journal short. This rereads the files " +
+              "already on the server. With `salvageJournal` (the default), it cuts a damaged " +
+              "journal back to its last whole record, so it may drop recent edit history, which " +
+              "is undo and revisions. The document itself is stored separately and is kept " +
+              "whole. Nothing changes unless the result reads. The reply gives the revision the " +
+              "design is back at, `droppedJournalBytes`, why it could not be read, and " +
+              "`unusableReason` if something else still holds it back (a catalog this server " +
+              "does not serve). Only the design's owner may do this, or an agent acting for the " +
+              "owner with a grant the owner approved with `ui-builder-repair` (request_access " +
+              "with that capability; write and destructive never imply it). An editor or viewer " +
+              "cannot, and a design whose owner is unknown stays with the operator.",
+            """
+            {"type":"object","properties":{
+              "designId":{"type":"string"},
+              "salvageJournal":{"type":"boolean","description":"Cut a damaged journal back to its last whole record. Defaults to true; false only rereads the files as they are."}
+            },"required":["designId"],"additionalProperties":false}
+            """,
+          ),
         if (!watchFaceValidation) null
         else
           tool(
@@ -6242,3 +6348,16 @@ internal fun catalogRecoveryApplyArguments(
     )
   }
 }
+
+/**
+ * [ServeUiBuilderMcp.REPAIR_DESIGN]'s reply: the design is back at [revision]. [previousReason] is
+ * why it could not be read; [unusableReason] is what still holds it back, if anything.
+ */
+@kotlinx.serialization.Serializable
+internal data class RepairedDesignReply(
+  val designId: String,
+  val revision: Long,
+  val droppedJournalBytes: Long,
+  val previousReason: String? = null,
+  val unusableReason: String? = null,
+)

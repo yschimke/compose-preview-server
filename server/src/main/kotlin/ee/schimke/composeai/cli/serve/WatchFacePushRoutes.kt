@@ -1989,6 +1989,15 @@ private fun ApplicationCall.signedInAccount(authorization: ServeUiBuilderAuthori
 internal fun UiBuilderAuthorizationDecision.Authorized.mayPublishWatchFaces(): Boolean =
   isPersonalSession() || (!onBehalfOfActorId.isNullOrBlank() && mayPublishForPrincipal)
 
+/**
+ * Whether this caller may repair designs this host could not read
+ * ([ServeUiBuilderMcp.REPAIR_DESIGN]): a person in their own session, or an agent grant acting for
+ * its approver that carries `ui-builder-repair`. Whose design it is is checked by the runtime,
+ * against the owner its stored header names.
+ */
+internal fun UiBuilderAuthorizationDecision.Authorized.mayRepairStoredDesigns(): Boolean =
+  isPersonalSession() || (!onBehalfOfActorId.isNullOrBlank() && mayRepairForPrincipal)
+
 private fun UiBuilderAuthorizationDecision.Authorized.isPersonalSession(): Boolean {
   if (!onBehalfOfActorId.isNullOrBlank()) return false
   return !(actorId == ServeUiBuilderVisibility.ANONYMOUS_ACTOR_ID ||

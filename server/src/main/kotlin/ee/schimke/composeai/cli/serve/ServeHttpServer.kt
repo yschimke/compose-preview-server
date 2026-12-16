@@ -49,6 +49,7 @@ import ee.schimke.composeai.uibuilder.service.UiBuilderServiceDiagnosticsSource
 import ee.schimke.composeai.uibuilder.service.UiBuilderServicePort
 import ee.schimke.composeai.uibuilder.service.UiBuilderServiceRequest
 import ee.schimke.composeai.uibuilder.service.UiBuilderServiceResponse
+import ee.schimke.composeai.uibuilder.service.UiBuilderStoredDesignRepairPort
 import ee.schimke.composeai.web.WebEscaping
 import ee.schimke.livery.host.ServeComponentPublications
 import io.ktor.http.ContentType
@@ -638,6 +639,12 @@ class ServeHttpServer(
    */
   uiBuilderBranches: UiBuilderBranchPort? = null,
   /**
+   * The owner's repair of designs this host could not read ([ServeUiBuilderMcp.REPAIR_DESIGN]): the
+   * runtime itself, passed apart from [uiBuilderService] because the decorators around that port do
+   * not forward it. Null leaves the tool unadvertised.
+   */
+  uiBuilderRepair: UiBuilderStoredDesignRepairPort? = null,
+  /**
    * Checks a design or mutation batch without saving (`ui_builder_validate`). Null leaves the tool
    * unadvertised.
    */
@@ -775,6 +782,13 @@ class ServeHttpServer(
     agentGrants?.let {
       ServeUiBuilderGrantScope.limit(branches, ServeUiBuilderGrantScope.lookupOf(it), branchParents)
     } ?: branches
+  }
+
+  /** The owner's repair lane, held to a grant's named designs like the rest. */
+  private val designRepair: UiBuilderStoredDesignRepairPort? = uiBuilderRepair?.let { raw ->
+    agentGrants?.let {
+      ServeUiBuilderGrantScope.limit(raw, ServeUiBuilderGrantScope.lookupOf(it))
+    } ?: raw
   }
 
   /** Read off the service itself: the limit above is a decorator and reports nothing. */
@@ -917,6 +931,7 @@ class ServeHttpServer(
             ?: uiBuilderGuidelinesPictureBudgetSeconds) * 1_000
         },
         catalogGuidelines = uiBuilderCatalogGuidelines,
+        repair = designRepair,
       )
     }
   }
