@@ -339,6 +339,19 @@ class ServeUiBuilderBrokenDesignToolsTest {
         administersUiBuilder = true,
       )
     assertTrue(AgentGrantCapability.UI_BUILDER_ADMIN_REPAIR in administrator.capabilityCeiling)
+    // Administering the builder does not depend on the sign-in repository.
+    assertTrue(
+      AgentGrantCapability.UI_BUILDER_ADMIN_REPAIR in
+        ServeAgentGrants.Approver.github(
+            "yschimke",
+            repositoryAccess = false,
+            storeCeiling = AgentGrantScope.PREVIEW,
+            storeCapabilities = offered,
+            opensUiBuilder = true,
+            administersUiBuilder = true,
+          )
+          .capabilityCeiling,
+    )
     assertFalse(
       AgentGrantCapability.UI_BUILDER_ADMIN_REPAIR in
         ServeAgentGrants.Approver.operator(AgentGrantScope.PREVIEW, offered).capabilityCeiling,

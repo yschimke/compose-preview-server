@@ -307,7 +307,10 @@ object ServeAgentGrants {
               if (imageRepositoryAccess && AgentGrantCapability.IMAGES in storeCapabilities) {
                 add(AgentGrantCapability.IMAGES)
               }
-              if (!administersUiBuilder) removeAll(ADMINISTRATOR_ONLY)
+              // An administrator may pass them on whether or not they can reach the sign-in
+              // repository: administering the builder is what they answer for.
+              if (administersUiBuilder) addAll(storeCapabilities intersect ADMINISTRATOR_ONLY)
+              else removeAll(ADMINISTRATOR_ONLY)
             },
         )
     }
