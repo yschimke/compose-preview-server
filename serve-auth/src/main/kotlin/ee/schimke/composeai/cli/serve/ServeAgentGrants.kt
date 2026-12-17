@@ -257,7 +257,14 @@ object ServeAgentGrants {
       fun operator(
         storeCeiling: AgentGrantScope,
         storeCapabilities: Set<AgentGrantCapability> = emptySet(),
-      ): Approver = Approver("operator (token)", OPERATOR_ACTOR_ID, storeCeiling, storeCapabilities)
+      ): Approver =
+        Approver(
+          "operator (token)",
+          OPERATOR_ACTOR_ID,
+          storeCeiling,
+          // The `--token` holder is not a UI-builder administrator ([ADMINISTRATOR_ONLY]).
+          storeCapabilities - ADMINISTRATOR_ONLY,
+        )
 
       /**
        * @param repositoryAccess access to the sign-in repository (`--github-auth-repo`), behind the
@@ -278,6 +285,11 @@ object ServeAgentGrants {
          * without repository access, and so may pass them on. Nothing else.
          */
         opensUiBuilder: Boolean = false,
+        /**
+         * A configured UI-builder administrator (`--ui-builder-admin-actors`), the only approver
+         * who may pass on [ADMINISTRATOR_ONLY]. Repository access does not imply it.
+         */
+        administersUiBuilder: Boolean = false,
       ) =
         Approver(
           name = "@$login",
@@ -295,6 +307,10 @@ object ServeAgentGrants {
               if (imageRepositoryAccess && AgentGrantCapability.IMAGES in storeCapabilities) {
                 add(AgentGrantCapability.IMAGES)
               }
+              // An administrator may pass them on whether or not they can reach the sign-in
+              // repository: administering the builder is what they answer for.
+              if (administersUiBuilder) addAll(storeCapabilities intersect ADMINISTRATOR_ONLY)
+              else removeAll(ADMINISTRATOR_ONLY)
             },
         )
     }
@@ -318,6 +334,15 @@ object ServeAgentGrants {
       // let an agent do it for them. Never implied by write or destructive.
       AgentGrantCapability.UI_BUILDER_REPAIR,
     )
+
+  /**
+   * Capabilities only a configured UI-builder administrator may approve, whatever else the approver
+   * holds: [AgentGrantCapability.UI_BUILDER_ADMIN_REPAIR] reaches designs nobody else owns. The
+   * server also checks the approver when the grant is used, so this ceiling is what the approval
+   * page offers, not the only lock.
+   */
+  val ADMINISTRATOR_ONLY: Set<AgentGrantCapability> =
+    setOf(AgentGrantCapability.UI_BUILDER_ADMIN_REPAIR)
 
   /** How [ServeMachineAuthorization] names the holder of `--token`. */
   const val OPERATOR_ACTOR_ID: String = "operator"

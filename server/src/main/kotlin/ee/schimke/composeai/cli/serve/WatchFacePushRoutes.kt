@@ -1998,6 +1998,18 @@ internal fun UiBuilderAuthorizationDecision.Authorized.mayPublishWatchFaces(): B
 internal fun UiBuilderAuthorizationDecision.Authorized.mayRepairStoredDesigns(): Boolean =
   isPersonalSession() || (!onBehalfOfActorId.isNullOrBlank() && mayRepairForPrincipal)
 
+/**
+ * The identity whose UI-builder administration this caller may exercise over designs the host
+ * cannot serve ([ServeUiBuilderBrokenDesignTools]), or null: the approver of an agent grant that
+ * carries `ui-builder-admin-repair`, or the person in their own session. Whether that identity is a
+ * configured administrator is the tools' question, asked of the configuration at each call.
+ */
+internal fun UiBuilderAuthorizationDecision.Authorized.brokenDesignAdministrator(): String? {
+  val principal = onBehalfOfActorId?.takeIf { it.isNotBlank() }
+  if (principal != null) return principal.takeIf { mayAdminRepairForPrincipal }
+  return actorId.takeIf { isPersonalSession() }
+}
+
 private fun UiBuilderAuthorizationDecision.Authorized.isPersonalSession(): Boolean {
   if (!onBehalfOfActorId.isNullOrBlank()) return false
   return !(actorId == ServeUiBuilderVisibility.ANONYMOUS_ACTOR_ID ||

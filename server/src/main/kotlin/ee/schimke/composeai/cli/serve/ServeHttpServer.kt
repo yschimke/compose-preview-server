@@ -932,6 +932,11 @@ class ServeHttpServer(
         },
         catalogGuidelines = uiBuilderCatalogGuidelines,
         repair = designRepair,
+        // Only where an administrator is configured: nobody else could ever use them.
+        brokenDesignAdmin = uiBuilderAdmin?.takeIf { uiBuilderAdministrators.configured },
+        isUiBuilderAdministrator = { actorId ->
+          uiBuilderAdministrators.contains(AuthenticatedUiBuilderActor(actorId))
+        },
       )
     }
   }
@@ -18495,6 +18500,7 @@ class ServeHttpServer(
             (serverToken.isNotBlank() && ServeUrls.tokensMatch(serverToken, provided)) ||
             uiBuilderAdministrators.containsGithubLogin(login),
         opensUiBuilder = auth.opensUiBuilder(),
+        administersUiBuilder = uiBuilderAdministrators.containsGithubLogin(login),
       )
     }
     return ServeAgentGrants.Approver.operator(store.maxScope, store.maxCapabilities)

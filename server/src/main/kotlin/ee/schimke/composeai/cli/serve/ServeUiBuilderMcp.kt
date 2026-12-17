@@ -201,6 +201,14 @@ class ServeUiBuilderMcp(
    */
   private val repair: UiBuilderStoredDesignRepairPort? = null,
   /**
+   * The operator's recovery of designs this host cannot serve, for
+   * [ServeUiBuilderBrokenDesignTools]; null leaves those tools absent. Reached only by a configured
+   * administrator ([isUiBuilderAdministrator]) or a grant one approved.
+   */
+  brokenDesignAdmin: ServeUiBuilderAdmin? = null,
+  /** Whether an actor id is a configured UI-builder administrator (`--ui-builder-admin-actors`). */
+  isUiBuilderAdministrator: (actorId: String) -> Boolean = { false },
+  /**
    * The per-account budget of [VIEW]'s motion frames (`frames`, `durationMs`, `times`, `ambient`):
    * each call draws up to [UiBuilderMotionView.MAX_FRAMES] exports, so it is charged by the
    * account, one in flight at a time. Null leaves it unmetered.
@@ -220,6 +228,17 @@ class ServeUiBuilderMcp(
 
   /** The editor MCP App's load, save and follow; see [ServeUiBuilderEditorApp]. */
   private val editorTools = ServeUiBuilderEditorTools(service)
+
+  /**
+   * Find, repair and delete designs this host cannot serve; see [ServeUiBuilderBrokenDesignTools].
+   */
+  private val brokenDesignTools = brokenDesignAdmin?.let {
+    ServeUiBuilderBrokenDesignTools(it, isUiBuilderAdministrator)
+  }
+
+  /** Whether the broken-design tools exist on this host. */
+  val supportsBrokenDesignAdmin: Boolean
+    get() = brokenDesignTools != null
 
   /** Branch, list, merge and archive; see [ServeUiBuilderBranchTools]. */
   private val branchTools = branches?.let(::ServeUiBuilderBranchTools)
@@ -345,6 +364,13 @@ class ServeUiBuilderMcp(
       // A write gated at the door; a grant also needs `ui-builder-repair` ([mayRepair]), and the
       // runtime then admits only the design's owner or an agent acting for them.
       REPAIR_DESIGN -> if (repair == null) null else UiBuilderRouteCapability.WRITE
+      // Gated at the door as a read or a write; the tools then require a configured administrator
+      // or a grant one approved with `ui-builder-admin-repair`, and reach only broken designs.
+      ServeUiBuilderBrokenDesignTools.LIST_BROKEN_DESIGNS ->
+        if (brokenDesignTools == null) null else UiBuilderRouteCapability.READ
+      ServeUiBuilderBrokenDesignTools.ADMIN_REPAIR_DESIGN,
+      ServeUiBuilderBrokenDesignTools.ADMIN_DELETE_DESIGN ->
+        if (brokenDesignTools == null) null else UiBuilderRouteCapability.WRITE
       // The same gate as the HTTP route: the face goes to the packager, which is an export.
       VALIDATE_WATCH_FACE -> if (watchFaces == null) null else UiBuilderRouteCapability.EXPORT
       // The reference overlay is gated as the browser's reference routes are: attaching one is
@@ -436,6 +462,11 @@ class ServeUiBuilderMcp(
      */
     mayRepair: () -> Boolean = { false },
     /**
+     * The identity the caller may administer broken designs as ([brokenDesignAdministrator]), or
+     * null. Asked only by [ServeUiBuilderBrokenDesignTools].
+     */
+    brokenDesignAdministrator: () -> String? = { null },
+    /**
      * Whether the caller's credential also carries the write capability. Asked only by the editor
      * app's load ([ServeUiBuilderEditorTools.EDITOR_READ], its `writable`) and save.
      */
@@ -477,6 +508,7 @@ class ServeUiBuilderMcp(
                 mayExport,
                 mayPublish,
                 mayRepair,
+                brokenDesignAdministrator,
                 mayWrite,
               ),
             ),
@@ -497,6 +529,7 @@ class ServeUiBuilderMcp(
     mayExport: () -> Boolean,
     mayPublish: () -> Boolean,
     mayRepair: () -> Boolean,
+    brokenDesignAdministrator: () -> String?,
     mayWrite: () -> Boolean,
   ): String {
     val request =
@@ -578,6 +611,10 @@ class ServeUiBuilderMcp(
         SET_LINKS -> return linksTool(tool, args, actor)
         PUBLISH_WATCH_FACE -> return publishWatchFace(args, actor, mayPublish)
         REPAIR_DESIGN -> return repairDesign(args, actor, mayRepair)
+        in ServeUiBuilderBrokenDesignTools.TOOL_NAMES ->
+          return (brokenDesignTools
+              ?: throw McpRequestException("this host does not administer broken designs"))
+            .call(tool, args, brokenDesignAdministrator())
         VALIDATE_WATCH_FACE -> return validateWatchFace(args, actor)
         VALIDATE -> return validate(args, actor)
         CHECK_DESIGN -> return checkDesign(args, actor)
@@ -5004,6 +5041,7 @@ class ServeUiBuilderMcp(
       watchFacePush: Boolean = false,
       watchFaceValidation: Boolean = false,
       repair: Boolean = false,
+      brokenDesignAdmin: Boolean = false,
     ): List<JsonObject> =
       listOfNotNull(
         if (!repair) null
@@ -5995,6 +6033,8 @@ class ServeUiBuilderMcp(
           ),
       ) +
         ServeUiBuilderHistoryTools.declarations(tool) +
+        (if (brokenDesignAdmin) ServeUiBuilderBrokenDesignTools.declarations(tool)
+        else emptyList()) +
         (if (branches) {
           ServeUiBuilderBranchTools.declarations(tool) +
             ServeUiBuilderAlternativeTools.declarations(tool)
