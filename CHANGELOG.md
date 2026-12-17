@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.221.0](https://github.com/yschimke/compose-preview-server/compare/v3.220.0...v3.221.0) (2026-12-17)
+
+
+### Features
+
+* **ui-builder:** broken-design tools behind ui-builder-admin-repair ([#2257](https://github.com/yschimke/compose-preview-server/issues/2257)) ([1d13d43](https://github.com/yschimke/compose-preview-server/commit/1d13d43beb581fdd22b136b79d912efba97fc02d))
+
+
+### Bug Fixes
+
+* **deps:** update androidx-compose to v1.0.0-alpha26 ([#2255](https://github.com/yschimke/compose-preview-server/issues/2255)) ([b8c1bb5](https://github.com/yschimke/compose-preview-server/commit/b8c1bb537202c21124f9c1576e8dfff31b308af6))
+
 ## [3.220.0](https://github.com/yschimke/compose-preview-server/compare/v3.219.0...v3.220.0) (2026-12-16)
 
 
