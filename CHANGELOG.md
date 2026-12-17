@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.223.0](https://github.com/yschimke/compose-preview-server/compare/v3.222.0...v3.223.0) (2026-12-17)
+
+
+### Features
+
+* **ui-builder:** repair a broken design's catalog pin without resending it ([#2259](https://github.com/yschimke/compose-preview-server/issues/2259)) ([f20b80d](https://github.com/yschimke/compose-preview-server/commit/f20b80d775bbbcffdcb8dc5292e61139e4976593))
+
 ## [3.222.0](https://github.com/yschimke/compose-preview-server/compare/v3.221.0...v3.222.0) (2026-12-17)
 
 
