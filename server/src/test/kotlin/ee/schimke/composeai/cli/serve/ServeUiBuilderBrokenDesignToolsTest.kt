@@ -88,7 +88,11 @@ class ServeUiBuilderBrokenDesignToolsTest {
       setOf("torn").filter { it in unusable }.toSet()
 
     override fun adminDesignDocument(designId: String): String? =
-      if (designId == "outgrown" || designId == "fine") """{"id":"$designId"}""" else null
+      when (designId) {
+        "outgrown" -> OUTGROWN_DOCUMENT
+        "fine" -> """{"id":"fine"}"""
+        else -> null
+      }
 
     override fun adminRepairDesign(designId: String, documentJson: String): UiBuilderAdminRepair {
       repaired += documentJson
@@ -233,7 +237,7 @@ class ServeUiBuilderBrokenDesignToolsTest {
             .getOrThrow(),
         )
         .jsonObject
-    assertEquals("{\"id\":\"outgrown\"}", one["document"].toString())
+    assertEquals(OUTGROWN_DOCUMENT, one["document"].toString())
   }
 
   @Test
@@ -271,7 +275,7 @@ class ServeUiBuilderBrokenDesignToolsTest {
         """{"designId":"outgrown"}""",
         ADMIN,
       )
-    assertContains(noDocument.refusal, "Pass `document`")
+    assertContains(noDocument.refusal, "Pass `catalogPin`")
     call(
         mcp,
         ServeUiBuilderBrokenDesignTools.ADMIN_REPAIR_DESIGN,
@@ -280,6 +284,45 @@ class ServeUiBuilderBrokenDesignToolsTest {
       )
       .getOrThrow()
     assertEquals(listOf("{\"id\":\"outgrown\"}"), admin.repaired)
+  }
+
+  @Test
+  fun `repins the stored document on the server, changing nothing else`() {
+    val admin = FakeAdmin()
+    val mcp = mcp(admin)
+    val served = """{"systemId":"ha-cards","catalogRevision":"sha256:new"}"""
+    val both =
+      call(
+        mcp,
+        ServeUiBuilderBrokenDesignTools.ADMIN_REPAIR_DESIGN,
+        """{"designId":"outgrown","document":{"id":"outgrown"},"catalogPin":$served}""",
+        ADMIN,
+      )
+    assertContains(both.refusal, "not both")
+    val otherCatalog =
+      call(
+        mcp,
+        ServeUiBuilderBrokenDesignTools.ADMIN_REPAIR_DESIGN,
+        """{"designId":"outgrown","catalogPin":{"systemId":"m3-catalog","catalogRevision":"sha256:x"}}""",
+        ADMIN,
+      )
+    assertContains(otherCatalog.refusal, "never to another catalog")
+    assertEquals(emptyList(), admin.repaired)
+
+    call(
+        mcp,
+        ServeUiBuilderBrokenDesignTools.ADMIN_REPAIR_DESIGN,
+        """{"designId":"outgrown","catalogPin":$served}""",
+        ADMIN,
+      )
+      .getOrThrow()
+    val repaired = Json.parseToJsonElement(admin.repaired.single()).jsonObject
+    assertEquals(Json.parseToJsonElement(served), repaired["catalogPin"])
+    assertEquals(
+      Json.parseToJsonElement(OUTGROWN_DOCUMENT).jsonObject - "catalogPin",
+      repaired - "catalogPin",
+      "only the pin changes",
+    )
   }
 
   @Test
@@ -372,5 +415,8 @@ class ServeUiBuilderBrokenDesignToolsTest {
   private companion object {
     const val ADMIN = "github:yschimke"
     const val OPERATOR = "operator"
+    const val OUTGROWN_DOCUMENT =
+      """{"id":"outgrown","catalogPin":{"systemId":"ha-cards","catalogRevision":"sha256:old"},""" +
+        """"nodes":{"root":{"id":"root"}}}"""
   }
 }

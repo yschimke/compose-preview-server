@@ -185,7 +185,10 @@ broken designs are out of the owner's reach: a quarantined design whose stored h
 the server cannot say who owns it, and a broken design the operator owns. Three tools reach any
 design the server cannot serve, whoever owns it. `ui_builder_list_broken_designs` lists them, with
 the stored document of one that reads. `ui_builder_admin_repair_design` salvages unreadable files,
-or takes a repaired document for one that reads but does not open. `ui_builder_admin_delete_design`
+or takes a repaired document for one that reads but does not open. For a design whose only fault
+is a catalog revision the server no longer serves, it takes just `catalogPin` and swaps it into the
+stored document on the server, so a document too large to send in a request is repaired too.
+`ui_builder_admin_delete_design`
 deletes one permanently, with its sidecars, past the trash. Two locks hold at every call. First, the
 caller is a configured UI-builder administrator (`--ui-builder-admin-actors`) in their own session,
 or an agent grant one of them approved with this capability. Only such an administrator is offered
