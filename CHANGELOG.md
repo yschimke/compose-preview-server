@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.222.0](https://github.com/yschimke/compose-preview-server/compare/v3.221.0...v3.222.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* **deps:** update compose-preview-ui-builder-bom to 3.172.0 ([#2258](https://github.com/yschimke/compose-preview-server/issues/2258)) ([66de4e9](https://github.com/yschimke/compose-preview-server/commit/66de4e9d08f4835e650c29c1f518ecb95ecc90ff))
+
 ## [3.221.0](https://github.com/yschimke/compose-preview-server/compare/v3.220.0...v3.221.0) (2026-12-17)
 
 
