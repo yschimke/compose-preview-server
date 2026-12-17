@@ -89,24 +89,31 @@ internal class ServeUiBuilderBrokenDesignTools(
     val designId = args.requiredText("designId")
     val reason = brokenReason(designId)
     val document = args["document"]
+    val catalogPin = args["catalogPin"]
+    if (document != null && catalogPin != null) {
+      throw McpRequestException("pass `document` or `catalogPin`, not both")
+    }
     val result =
       if (designId in admin.unreadable()) {
-        if (document != null) {
+        if (document != null || catalogPin != null) {
           throw McpRequestException(
             "design $designId's stored files do not read, so it has no document to replace; " +
-              "call this again without `document` to reread and salvage its files",
+              "call this again without `document` or `catalogPin` to reread and salvage its files",
           )
         }
         admin.restore(designId, files = null, salvageJournal = args.flag("salvageJournal") ?: true)
+      } else if (catalogPin != null) {
+        admin.repair(designId, repinned(designId, catalogPin))
       } else {
         val json =
           (document as? JsonObject)?.let {
             UI_BUILDER_JSON.encodeToString(JsonObject.serializer(), it)
           }
             ?: throw McpRequestException(
-              "design $designId reads but does not open ($reason). Pass `document`: the whole " +
-                "repaired DesignDocumentV1. $LIST_BROKEN_DESIGNS with `includeDocument` returns " +
-                "the stored one to start from. Or retire it with $ADMIN_DELETE_DESIGN.",
+              "design $designId reads but does not open ($reason). Pass `catalogPin` to move " +
+                "the stored document onto a served catalog pin unchanged, or `document`: the " +
+                "whole repaired DesignDocumentV1. $LIST_BROKEN_DESIGNS with `includeDocument` " +
+                "returns the stored one to start from. Or retire it with $ADMIN_DELETE_DESIGN.",
             )
         admin.repair(designId, json)
       }
@@ -153,6 +160,32 @@ internal class ServeUiBuilderBrokenDesignTools(
       is ServeUiBuilderAdmin.Result.Invalid -> throw McpRequestException(result.reason)
       else -> error("a delete only deletes")
     }
+  }
+
+  /**
+   * The stored document of [designId] with only its `catalogPin` replaced, as JSON: the repair of a
+   * design whose pin no longer resolves, done here so the document never crosses the wire. A
+   * document can be larger than a request may be, so sending it back whole is not always possible.
+   * [admin]'s repair then checks the result exactly as it checks a submitted document.
+   */
+  private fun repinned(designId: String, catalogPin: JsonElement): String {
+    val pin =
+      catalogPin as? JsonObject
+        ?: throw McpRequestException("`catalogPin` is a catalog pin object, as list_catalogs gives")
+    val stored =
+      admin.document(designId)?.let { UI_BUILDER_JSON.parseToJsonElement(it) as? JsonObject }
+        ?: throw notBroken(designId)
+    val storedSystem = (stored["catalogPin"] as? JsonObject)?.get("systemId")
+    if (pin["systemId"] != storedSystem) {
+      throw McpRequestException(
+        "`catalogPin` names ${pin["systemId"]}, but design $designId is for $storedSystem: a " +
+          "pin moves a design to another revision of its own catalog, never to another catalog",
+      )
+    }
+    return UI_BUILDER_JSON.encodeToString(
+      JsonObject.serializer(),
+      JsonObject(stored + ("catalogPin" to pin)),
+    )
   }
 
   /** Why [designId] cannot be served; refused, as not found, for a design that can. */
@@ -218,13 +251,17 @@ internal class ServeUiBuilderBrokenDesignTools(
             "journal is cut back to its last whole record: recent edit history may be dropped, " +
             "the document is kept. A design that reads but does not open needs `document`, the " +
             "whole repaired DesignDocumentV1, checked against everything that held the original " +
-            "back. Nothing changes unless the result reads." +
+            "back. A design that reads but only names a catalog revision this server no longer " +
+            "serves needs just `catalogPin`: the served pin from ui_builder_list_catalogs, " +
+            "swapped into the stored document on the server, so even a document too large to " +
+            "send is repaired. Nothing changes unless the result reads." +
             WHO,
           """
           {"type":"object","properties":{
             "designId":{"type":"string"},
             "salvageJournal":{"type":"boolean","description":"For unreadable files: cut a damaged journal back to its last whole record. Defaults to true."},
-            "document":{"type":"object","description":"For a design that reads but does not open: the whole repaired document."}
+            "document":{"type":"object","description":"For a design that reads but does not open: the whole repaired document."},
+            "catalogPin":{"type":"object","description":"Instead of document: the served pin of the design's own catalog (ui_builder_list_catalogs), put in place of the stored one."}
           },"required":["designId"],"additionalProperties":false}
           """,
         ),
