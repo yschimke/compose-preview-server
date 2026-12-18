@@ -160,6 +160,51 @@ class ServeUiBuilderFolderStore(private val root: Path) {
     )
   }
 
+  internal fun renameFolderPermissions(
+    ownerActorId: String,
+    oldFolder: String,
+    newFolder: String,
+  ): FolderWriteResult {
+    val oldNormalized =
+      oldFolder.trim().takeIf { it.isNotEmpty() }
+        ?: return FolderWriteResult.Refused("a folder name is required")
+    val newNormalized =
+      newFolder.trim().takeIf { it.isNotEmpty() }
+        ?: return FolderWriteResult.Refused("a new folder name is required")
+    val error = validateFolderName(newNormalized)
+    if (error != null) return FolderWriteResult.Refused(error)
+    if (oldNormalized == newNormalized) return FolderWriteResult.Stored
+    val oldPerms =
+      readFolderPermissions(ownerActorId, oldNormalized) ?: return FolderWriteResult.Stored
+    val targetPerms = readFolderPermissions(ownerActorId, newNormalized)
+    val mergedGrants =
+      if (targetPerms == null) oldPerms.grants
+      else {
+        val targetActors = targetPerms.grants.mapTo(mutableSetOf()) { it.actorId }
+        targetPerms.grants + oldPerms.grants.filterNot { it.actorId in targetActors }
+      }
+    val merged =
+      FolderPermissionsRecord(
+        ownerActorId = ownerActorId,
+        folder = newNormalized,
+        publicRead = targetPerms?.publicRead ?: oldPerms.publicRead,
+        grants = mergedGrants,
+      )
+    val written = writePermissions(merged)
+    if (written != FolderWriteResult.Stored) return written
+    return deleteFolderPermissions(ownerActorId, oldNormalized)
+  }
+
+  internal fun deleteFolderPermissions(ownerActorId: String, folder: String): FolderWriteResult {
+    val normalized = folder.trim().takeIf { it.isNotEmpty() } ?: return FolderWriteResult.Stored
+    return try {
+      Files.deleteIfExists(permissionsFileFor(ownerActorId, normalized))
+      FolderWriteResult.Stored
+    } catch (_: IOException) {
+      FolderWriteResult.Failed("the folder permissions could not be cleared from disk")
+    }
+  }
+
   private fun readRecord(file: Path): FolderRecord? {
     if (!Files.exists(file)) return null
     return try {

@@ -118,4 +118,25 @@ class ServeUiBuilderFolderStoreTest {
       store.setFolderVisibility("github:owner", "x".repeat(161), true),
     )
   }
+
+  @Test
+  fun `renaming and deleting folder permissions carries over or clears saved grants`() {
+    store.grantFolderAccess("github:owner", "wear", "github:alice", "editor")
+    store.setFolderVisibility("github:owner", "wear", publicRead = true)
+
+    assertEquals(
+      FolderWriteResult.Stored,
+      store.renameFolderPermissions("github:owner", "wear", "watch"),
+    )
+    assertEquals(null, store.readFolderPermissions("github:owner", "wear"))
+    val renamed = store.readFolderPermissions("github:owner", "watch")
+    assertEquals(true, renamed?.publicRead)
+    assertEquals(listOf(FolderGrantRecord("github:alice", "editor")), renamed?.grants)
+
+    assertEquals(
+      FolderWriteResult.Stored,
+      store.deleteFolderPermissions("github:owner", "watch"),
+    )
+    assertEquals(null, store.readFolderPermissions("github:owner", "watch"))
+  }
 }

@@ -258,7 +258,10 @@ class ServeWebDesignFoldersTest {
           ),
         viewerActorId = "github:octocat",
         bulkFolderAction = "/ui-builder/designs/bulk-folder",
+        bulkDeleteAction = "/ui-builder/designs/bulk-delete",
+        bulkAccessAction = "/ui-builder/designs/bulk-access",
         folderAccessAction = "/ui-builder/designs/folder-access",
+        folderRenameAction = "/ui-builder/designs/folder-rename",
         folderPermissions =
           mapOf(
             "wear" to
@@ -276,23 +279,36 @@ class ServeWebDesignFoldersTest {
           ),
       )
 
+    assertTrue("""id="cp-designs-bulk"""" in page, page)
     assertTrue(
-      """id="cp-designs-bulk" method="post" action="/ui-builder/designs/bulk-folder"""" in page,
+      """id="cp-bulk-folder-form" method="post" action="/ui-builder/designs/bulk-folder"""" in page,
       page,
     )
+    assertTrue("""action="/ui-builder/designs/bulk-access"""" in page, page)
+    assertTrue("""action="/ui-builder/designs/bulk-delete"""" in page, page)
     assertTrue("""class="cp-design-select" value="watch-face"""" in page, page)
     assertTrue("""class="cp-design-select" value="loose-sketch"""" in page, page)
+    assertTrue("""draggable="true"""" in page, page)
     assertTrue("""id="cp-bulk-unfile"""" in page, page)
     assertTrue("""list="cp-folder-options"""" in page, page)
 
     val wearSection = page.sectionFor("wear")
     assertTrue("""class="cp-design-folder-access"""" in wearSection, wearSection)
-    assertTrue("""Permissions · Public · 1""" in wearSection, wearSection)
+    assertTrue("""Permissions · Public · 1 · out of sync""" in wearSection, wearSection)
+    assertTrue(
+      """name="action" value="sync">Re-apply to all</button>""" in wearSection,
+      wearSection,
+    )
     assertTrue("""action="/ui-builder/designs/folder-access"""" in wearSection, wearSection)
     assertTrue("""<code>github:colleague</code> (editor)""" in wearSection, wearSection)
     assertTrue("""Grant to folder""" in wearSection, wearSection)
+    assertTrue("""class="cp-design-folder-manage"""" in wearSection, wearSection)
+    assertTrue("""action="/ui-builder/designs/folder-rename"""" in wearSection, wearSection)
+    assertTrue("""Rename folder""" in wearSection, wearSection)
+    assertTrue("""Remove folder""" in wearSection, wearSection)
 
     val unfiledSection = page.sectionFor("No folder")
     assertFalse("""class="cp-design-folder-access"""" in unfiledSection, unfiledSection)
+    assertFalse("""class="cp-design-folder-manage"""" in unfiledSection, unfiledSection)
   }
 }

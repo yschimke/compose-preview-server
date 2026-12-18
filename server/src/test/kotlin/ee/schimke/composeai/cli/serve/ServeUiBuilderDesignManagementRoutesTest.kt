@@ -566,6 +566,143 @@ class ServeUiBuilderDesignManagementRoutesTest {
     assertFalse(access("later-player").actorGrants.any { it.actorId == "github:alice" })
   }
 
+  @Test
+  fun `folder rename and disband move designs and carry over or clear folder permissions`() {
+    documents["evening-player"] = document("evening-player", "Evening player")
+    post(
+      "/ui-builder/designs/bulk-folder",
+      FormBody.Builder()
+        .add("designId", "morning-player")
+        .add("designId", "evening-player")
+        .add("folder", "Media")
+        .build(),
+    )
+    post(
+      "/ui-builder/designs/folder-access",
+      FormBody.Builder()
+        .add("folder", "Media")
+        .add("actorId", "github:alice")
+        .add("role", "viewer")
+        .add("action", "share")
+        .build(),
+    )
+
+    val (renameCode, renameLoc) =
+      post(
+        "/ui-builder/designs/folder-rename",
+        FormBody.Builder()
+          .add("folder", "Media")
+          .add("newFolder", "Audio")
+          .add("returnFolder", "Media")
+          .add("action", "rename")
+          .build(),
+      )
+    assertEquals(303, renameCode)
+    assertTrue(renameLoc?.contains("folder=Audio") == true, renameLoc)
+    val page = designsPage()
+    assertTrue("""<section class="cp-design-folder" aria-label="Audio" """ in page, page)
+    assertFalse("""aria-label="Media""" in page, page)
+
+    // Creating a new design directly inside Audio files it there and inherits alice's grant.
+    val (createCode, _) =
+      post(
+        "/ui-builder/designs",
+        FormBody.Builder()
+          .add("start", "m3-catalog|blank")
+          .add("designId", "audio-new")
+          .add("folder", "Audio")
+          .build(),
+      )
+    assertEquals(303, createCode)
+    assertTrue(
+      access("audio-new").actorGrants.any {
+        it.actorId == "github:alice" && it.role == DesignAccessRoleV1.VIEWER
+      },
+    )
+
+    // Disbanding Audio moves all designs back to No folder without deleting them.
+    val (disbandCode, _) =
+      post(
+        "/ui-builder/designs/folder-rename",
+        FormBody.Builder().add("folder", "Audio").add("action", "disband").build(),
+      )
+    assertEquals(303, disbandCode)
+    assertFalse("""<section class="cp-design-folder"""" in designsPage())
+    assertTrue(documents.containsKey("morning-player"))
+    assertTrue(documents.containsKey("audio-new"))
+  }
+
+  @Test
+  fun `bulk access, folder sync, and bulk delete act on selected designs`() {
+    documents["evening-player"] = document("evening-player", "Evening player")
+
+    val (shareCode, _) =
+      post(
+        "/ui-builder/designs/bulk-access",
+        FormBody.Builder()
+          .add("designId", "morning-player")
+          .add("designId", "evening-player")
+          .add("actorId", "github:bob")
+          .add("role", "editor")
+          .add("action", "share")
+          .build(),
+      )
+    assertEquals(303, shareCode)
+    assertTrue(
+      access("morning-player").actorGrants.any {
+        it.actorId == "github:bob" && it.role == DesignAccessRoleV1.EDITOR
+      },
+    )
+    assertTrue(
+      access("evening-player").actorGrants.any {
+        it.actorId == "github:bob" && it.role == DesignAccessRoleV1.EDITOR
+      },
+    )
+
+    // Put both in Media, set folder permission for alice, manually drift morning-player, then sync.
+    post(
+      "/ui-builder/designs/bulk-folder",
+      FormBody.Builder()
+        .add("designId", "morning-player")
+        .add("designId", "evening-player")
+        .add("folder", "Media")
+        .build(),
+    )
+    post(
+      "/ui-builder/designs/folder-access",
+      FormBody.Builder()
+        .add("folder", "Media")
+        .add("actorId", "github:alice")
+        .add("role", "viewer")
+        .add("action", "share")
+        .build(),
+    )
+    accessControls["morning-player"] = access("morning-player").copy(actorGrants = emptyList())
+    assertFalse(access("morning-player").actorGrants.any { it.actorId == "github:alice" })
+    val (syncCode, _) =
+      post(
+        "/ui-builder/designs/folder-access",
+        FormBody.Builder().add("folder", "Media").add("action", "sync").build(),
+      )
+    assertEquals(303, syncCode)
+    assertTrue(access("morning-player").actorGrants.any { it.actorId == "github:alice" })
+
+    val (deleteCode, _) =
+      post(
+        "/ui-builder/designs/bulk-delete",
+        FormBody.Builder()
+          .add("designId", "morning-player")
+          .add("designId", "evening-player")
+          .add("confirm", "delete")
+          .build(),
+      )
+    assertEquals(303, deleteCode)
+    assertFalse(documents.containsKey("morning-player"))
+    assertFalse(documents.containsKey("evening-player"))
+    assertTrue(trashed.containsKey("morning-player"))
+    assertTrue(trashed.containsKey("evening-player"))
+  }
+
   private fun listItem(document: DesignDocumentV1): DesignListItemV1 =
     DesignListItemV1(
       designId = document.id,

@@ -3284,7 +3284,10 @@ class ServeWebFixtureTest {
         navSuffix = "?token=fixture-token",
         version = version,
         bulkFolderAction = "/ui-builder/designs/bulk-folder?token=fixture-token",
+        bulkDeleteAction = "/ui-builder/designs/bulk-delete?token=fixture-token",
+        bulkAccessAction = "/ui-builder/designs/bulk-access?token=fixture-token",
         folderAccessAction = "/ui-builder/designs/folder-access?token=fixture-token",
+        folderRenameAction = "/ui-builder/designs/folder-rename?token=fixture-token",
         folderPermissions =
           mapOf(
             "Media" to

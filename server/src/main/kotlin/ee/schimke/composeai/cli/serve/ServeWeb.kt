@@ -6779,8 +6779,14 @@ ${captureControlsHtml().prependIndent("          ")}
     brand: PageBrand? = null,
     /** `POST /ui-builder/designs/bulk-folder`. Empty hides bulk folder selection controls. */
     bulkFolderAction: String = "",
+    /** `POST /ui-builder/designs/bulk-delete`. Empty hides bulk delete in the selection bar. */
+    bulkDeleteAction: String = "",
+    /** `POST /ui-builder/designs/bulk-access`. Empty hides bulk sharing in the selection bar. */
+    bulkAccessAction: String = "",
     /** `POST /ui-builder/designs/folder-access`. Empty hides folder-level permissions controls. */
     folderAccessAction: String = "",
+    /** `POST /ui-builder/designs/folder-rename`. Empty hides folder rename/disband controls. */
+    folderRenameAction: String = "",
     /** Saved folder-level permissions owned by [viewerActorId], keyed by folder name. */
     folderPermissions: Map<String, UiBuilderFolderPermissions> = emptyMap(),
   ): String {
@@ -6971,12 +6977,14 @@ ${captureControlsHtml().prependIndent("          ")}
         listOf(share, rename, folder, grants, delete)
           .filter(String::isNotBlank)
           .joinToString("\n            ")
+      val canDragCard = canBulkMove && row.folderAction.isNotBlank()
       val selectBox =
-        if (!canBulkMove || row.folderAction.isBlank()) ""
+        if (!canDragCard) ""
         else
           """<label class="cp-design-select-wrap" title="Select for bulk actions"><input type="checkbox" class="cp-design-select" value="${esc(row.designId)}" aria-label="Select ${esc(title)}"></label>"""
+      val draggableAttr = if (canDragCard) """ draggable="true"""" else ""
       """
-        <article class="cp-card cp-design-card" data-cp-design="${esc(haystack)}" data-cp-design-id="${esc(row.designId)}">
+        <article class="cp-card cp-design-card" data-cp-design="${esc(haystack)}" data-cp-design-id="${esc(row.designId)}"$draggableAttr>
           $thumbnail
           <div class="cp-design-body">
             <div class="cp-design-title-row">
@@ -7040,15 +7048,44 @@ ${captureControlsHtml().prependIndent("          ")}
     fun designCount(n: Int) = "$n design${if (n == 1) "" else "s"}"
     fun folderAccessControl(folder: String, group: List<UiBuilderDesignRow>): String {
       if (folderAccessAction.isBlank()) return ""
-      val ownedCount = group.count { it.grants != null }
+      val ownedRows = group.filter { it.grants != null }
+      val ownedCount = ownedRows.size
       if (ownedCount == 0) return ""
       val saved = folderPermissions[folder]
       val grants = saved?.grants.orEmpty()
+      val driftedCount =
+        if (saved == null || (saved.publicRead == null && grants.isEmpty())) 0
+        else
+          ownedRows.count { row ->
+            val rowGrants = row.grants.orEmpty()
+            val rowPublic =
+              row.publicRead
+                ?: rowGrants.any { ServeUiBuilderVisibility.isReservedActor(it.actorId) }
+            val visDrift = saved.publicRead != null && rowPublic != saved.publicRead
+            val grantDrift = grants.any { desired ->
+              rowGrants.none { it.actorId == desired.actorId && it.role == desired.role }
+            }
+            visDrift || grantDrift
+          }
       val badgeParts = buildList {
         if (saved?.publicRead == true) add("Public")
         if (grants.isNotEmpty()) add("${grants.size}")
+        if (driftedCount > 0) add("out of sync")
       }
       val badge = if (badgeParts.isEmpty()) "" else " · ${badgeParts.joinToString(" · ")}"
+      val driftBanner =
+        if (driftedCount == 0) ""
+        else
+          """
+            <form class="cp-design-folder-drift" method="post" action="${esc(folderAccessAction)}">
+              <input type="hidden" name="folder" value="${esc(folder)}">
+              <input type="hidden" name="returnFolder" value="" data-cp-return-folder="true">
+              <p class="cp-design-meta"><strong>${designCount(driftedCount)}</strong> of ${designCount(ownedCount)}
+              differ from this folder's saved permissions.</p>
+              <button class="cp-action-chip" type="submit" name="action" value="sync">Re-apply to all</button>
+            </form>
+            """
+            .trimIndent()
       val visibilitySummary =
         when (saved?.publicRead) {
           true -> "<strong>Public (read only)</strong> for this folder."
@@ -7080,6 +7117,7 @@ ${captureControlsHtml().prependIndent("          ")}
           <div class="cp-design-folder-access-panel">
             <p class="cp-grant-fineprint">Applies to all ${designCount(ownedCount)} you own in
             <strong>${esc(folder)}</strong>, and to designs you move here.</p>
+            $driftBanner
             <form class="cp-design-folder-vis" method="post" action="${esc(folderAccessAction)}">
               <input type="hidden" name="folder" value="${esc(folder)}">
               <input type="hidden" name="returnFolder" value="" data-cp-return-folder="true">
@@ -7103,6 +7141,31 @@ ${captureControlsHtml().prependIndent("          ")}
         """
         .trimIndent()
     }
+    fun folderManageControl(folder: String, group: List<UiBuilderDesignRow>): String {
+      if (folderRenameAction.isBlank() || group.none { it.folderAction.isNotBlank() }) return ""
+      return """
+        <details class="cp-design-folder-manage">
+          <summary class="cp-action-chip" aria-label="Manage folder ${esc(folder)}">Rename / Remove</summary>
+          <div class="cp-design-folder-access-panel">
+            <form class="cp-design-form" method="post" action="${esc(folderRenameAction)}">
+              <input type="hidden" name="folder" value="${esc(folder)}">
+              <input type="hidden" name="returnFolder" value="" data-cp-return-folder="true">
+              <label class="cp-grant-ttl"><span>New folder name</span><input type="text" name="newFolder"
+                value="${esc(folder)}" maxlength="160" required></label>
+              <button class="cp-grant-approve" type="submit" name="action" value="rename">Rename folder</button>
+            </form>
+            <form class="cp-design-form" method="post" action="${esc(folderRenameAction)}">
+              <input type="hidden" name="folder" value="${esc(folder)}">
+              <input type="hidden" name="returnFolder" value="" data-cp-return-folder="true">
+              <p class="cp-grant-fineprint">Moves all designs in <strong>${esc(folder)}</strong> back to
+              No folder. No designs are deleted.</p>
+              <button class="cp-grant-deny" type="submit" name="action" value="disband">Remove folder</button>
+            </form>
+          </div>
+        </details>
+        """
+        .trimIndent()
+    }
     val sections =
       if (folderGroups.isEmpty()) gridOf(rows)
       else
@@ -7115,9 +7178,10 @@ ${captureControlsHtml().prependIndent("          ")}
             else
               """<button type="button" class="cp-action-chip cp-design-folder-select" data-cp-folder-index="$index" hidden>Select all</button>"""
           val accessControl = if (folder != null) folderAccessControl(folder, group) else ""
+          val manageControl = if (folder != null) folderManageControl(folder, group) else ""
           """
             <section class="cp-design-folder" aria-label="${esc(name)}" data-cp-folder-index="$index">
-              <div class="cp-design-folder-head">
+              <div class="cp-design-folder-head" data-cp-drop-folder="${esc(folder.orEmpty())}">
                 <h2 class="cp-designs-h2 cp-design-folder-name">
                   <button type="button" class="cp-design-folder-toggle" aria-expanded="true" aria-controls="cp-folder-body-$index">
                     <span class="cp-design-folder-chevron" aria-hidden="true">▾</span>
@@ -7129,6 +7193,7 @@ ${captureControlsHtml().prependIndent("          ")}
                   <button type="button" class="cp-action-chip cp-design-folder-focus" data-cp-folder-index="$index" hidden>Open folder</button>
                   $selectFolderBtn
                   $accessControl
+                  $manageControl
                 </div>
               </div>
               <div class="cp-design-folder-body" id="cp-folder-body-$index">
@@ -7157,6 +7222,7 @@ ${captureControlsHtml().prependIndent("          ")}
           val name = esc(folder ?: "No folder")
           "<button type=\"button\" class=\"cp-design-folder-pick\" " +
             "data-cp-folder-index=\"$index\" data-cp-folder-name=\"${esc(folder.orEmpty())}\" " +
+            "data-cp-drop-folder=\"${esc(folder.orEmpty())}\" " +
             "aria-label=\"$name, ${designCount(group.size)}\" aria-pressed=\"false\">" +
             "<span class=\"cp-design-folder-pick-name\">$name</span> " +
             "<span class=\"cp-designs-count\">${group.size}</span></button>"
@@ -7178,29 +7244,83 @@ ${captureControlsHtml().prependIndent("          ")}
         """
           .trimIndent()
       }
+    val hasOwnedRows = rows.any { it.grants != null }
     val bulkBar =
       if (!canBulkMove) ""
       else {
         val listAttr = if (existingFolderNames.isEmpty()) "" else """ list="cp-folder-options""""
+        val bulkSharePopover =
+          if (bulkAccessAction.isBlank() || !hasOwnedRows) ""
+          else
+            """
+              <details class="cp-bulk-popover">
+                <summary class="cp-action-chip">Share selected</summary>
+                <div class="cp-design-folder-access-panel">
+                  <p class="cp-grant-fineprint">Applies to the selected designs you own.</p>
+                  <form class="cp-design-folder-vis" method="post" action="${esc(bulkAccessAction)}">
+                    <input type="hidden" name="returnFolder" value="" data-cp-return-folder="true">
+                    <div data-cp-bulk-ids="true"></div>
+                    <div class="cp-design-folder-vis-buttons">
+                      <button class="cp-grant-approve" type="submit" name="visibility" value="public">Make public</button>
+                      <button class="cp-grant-deny" type="submit" name="visibility" value="private">Make private</button>
+                    </div>
+                  </form>
+                  <form class="cp-grant-form" method="post" action="${esc(bulkAccessAction)}">
+                    <input type="hidden" name="returnFolder" value="" data-cp-return-folder="true">
+                    <div data-cp-bulk-ids="true"></div>
+                    <label class="cp-grant-ttl"><span>Actor id</span><input type="text" name="actorId" placeholder="github:octocat" required></label>
+                    <label><input type="radio" name="role" value="viewer" checked> viewer</label>
+                    <label><input type="radio" name="role" value="editor"> editor</label>
+                    <div class="cp-design-folder-vis-buttons">
+                      <button class="cp-grant-approve" type="submit" name="action" value="share">Share</button>
+                      <button class="cp-grant-deny" type="submit" name="action" value="revoke">Remove</button>
+                    </div>
+                  </form>
+                </div>
+              </details>
+              """
+              .trimIndent()
+        val bulkDeletePopover =
+          if (bulkDeleteAction.isBlank() || !hasOwnedRows) ""
+          else
+            """
+              <details class="cp-bulk-popover cp-design-danger">
+                <summary class="cp-action-chip">Delete selected</summary>
+                <div class="cp-design-folder-access-panel">
+                  <form class="cp-design-form" method="post" action="${esc(bulkDeleteAction)}">
+                    <input type="hidden" name="returnFolder" value="" data-cp-return-folder="true">
+                    <div data-cp-bulk-ids="true"></div>
+                    <p class="cp-grant-fineprint">Moves the selected designs you own to the trash for
+                    a day. You can restore them from the trash below.</p>
+                    <button class="cp-grant-deny" type="submit" name="confirm" value="delete">Move selected to trash</button>
+                  </form>
+                </div>
+              </details>
+              """
+              .trimIndent()
         """
-        <form class="cp-designs-bulk" id="cp-designs-bulk" method="post" action="${esc(bulkFolderAction)}" hidden>
-          <input type="hidden" name="returnFolder" value="" data-cp-return-folder="true">
+        <div class="cp-designs-bulk" id="cp-designs-bulk" hidden>
           <div class="cp-designs-bulk-info">
             <strong id="cp-bulk-count">0 selected</strong>
             <button type="button" class="cp-action-chip" id="cp-bulk-select-visible">Select visible</button>
             <button type="button" class="cp-action-chip" id="cp-bulk-clear">Clear</button>
           </div>
           <div class="cp-designs-bulk-controls">
-            <label class="cp-designs-bulk-folder">
-              <span class="cp-visually-hidden">Move selected to folder</span>
-              <input type="text" name="folder" id="cp-bulk-folder-input" maxlength="160"$listAttr
-                placeholder="Folder name (empty = No folder)">
-            </label>
-            <button class="cp-grant-approve" type="submit">Move selected</button>
-            <button class="cp-action-chip" type="submit" id="cp-bulk-unfile">Remove from folder</button>
+            <form class="cp-designs-bulk-move-form" id="cp-bulk-folder-form" method="post" action="${esc(bulkFolderAction)}">
+              <input type="hidden" name="returnFolder" value="" data-cp-return-folder="true">
+              <label class="cp-designs-bulk-folder">
+                <span class="cp-visually-hidden">Move selected to folder</span>
+                <input type="text" name="folder" id="cp-bulk-folder-input" maxlength="160"$listAttr
+                  placeholder="Folder name (empty = No folder)">
+              </label>
+              <button class="cp-grant-approve" type="submit">Move selected</button>
+              <button class="cp-action-chip" type="submit" id="cp-bulk-unfile">Remove from folder</button>
+              <div id="cp-bulk-ids" data-cp-bulk-ids="true"></div>
+            </form>
+            $bulkSharePopover
+            $bulkDeletePopover
           </div>
-          <div id="cp-bulk-ids"></div>
-        </form>
+        </div>
         """
           .trimIndent()
       }
@@ -7215,6 +7335,17 @@ ${captureControlsHtml().prependIndent("          ")}
         ${options.prependIndent("        ").trimStart()}
         </optgroup>
         """
+          .trimIndent()
+      }
+    val createFolderField =
+      if (bulkFolderAction.isBlank()) ""
+      else {
+        val listAttr = if (existingFolderNames.isEmpty()) "" else """ list="cp-folder-options""""
+        """
+          <label class="cp-grant-ttl"><span>Folder</span><input type="text" name="folder"
+            maxlength="160"$listAttr data-cp-create-folder="true"
+            placeholder="Leave empty for no folder"></label>
+          """
           .trimIndent()
       }
     // One control for catalog + template, since dependent selects need script.
@@ -7233,6 +7364,7 @@ ${captureControlsHtml().prependIndent("          ")}
             maxlength="200" placeholder="Leave empty for the starting point's name"></label>
           <label class="cp-grant-ttl"><span>Design id</span><input type="text" name="designId"
             value="${esc(suggestedDesignId)}" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" required></label>
+          $createFolderField
           ${uiBuilderCreationVisibility()}
           <button class="cp-grant-approve" type="submit">Create</button>
         </form>
@@ -7262,6 +7394,7 @@ ${captureControlsHtml().prependIndent("          ")}
             maxlength="200" placeholder="Leave empty for the original's title + copy"></label>
           <label class="cp-grant-ttl"><span>New design id</span><input type="text" name="designId"
             value="${esc(suggestedDesignId)}" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" required></label>
+          $createFolderField
           ${uiBuilderCreationVisibility()}
           <button class="cp-grant-approve" type="submit">Create the copy</button>
         </form>
@@ -7321,14 +7454,15 @@ ${captureControlsHtml().prependIndent("          ")}
         $bulkBar
         <script>
         (function () {
+          var POPOVERS = ".cp-design-menu[open], .cp-design-duplicate[open], .cp-design-folder-access[open], .cp-design-folder-manage[open], .cp-bulk-popover[open]";
           document.addEventListener("click", function (event) {
-            document.querySelectorAll(".cp-design-menu[open], .cp-design-duplicate[open], .cp-design-folder-access[open]").forEach(function (menu) {
+            document.querySelectorAll(POPOVERS).forEach(function (menu) {
               if (!menu.contains(event.target)) menu.open = false;
             });
           });
           document.addEventListener("keydown", function (event) {
             if (event.key !== "Escape") return;
-            document.querySelectorAll(".cp-design-menu[open], .cp-design-duplicate[open], .cp-design-folder-access[open]").forEach(function (menu) {
+            document.querySelectorAll(POPOVERS).forEach(function (menu) {
               menu.open = false;
               var summary = menu.querySelector("summary");
               if (summary) summary.focus();
@@ -7340,12 +7474,35 @@ ${captureControlsHtml().prependIndent("          ")}
           if (!box) return;
           // null shows every folder; otherwise the index of the one folder picked above.
           var picked = null;
-          function setFolderExpanded(section, expanded) {
+          var COLLAPSE_KEY = "cp-designs-collapsed-folders";
+          function loadCollapsed() {
+            try {
+              var raw = window.localStorage && window.localStorage.getItem(COLLAPSE_KEY);
+              if (raw === null) return null;
+              var parsed = JSON.parse(raw);
+              return Array.isArray(parsed) ? parsed : [];
+            } catch (_) { return null; }
+          }
+          function saveCollapsed() {
+            try {
+              if (!window.localStorage) return;
+              var collapsed = [];
+              document.querySelectorAll(".cp-design-folder").forEach(function (section) {
+                var toggle = section.querySelector(".cp-design-folder-toggle");
+                if (toggle && toggle.getAttribute("aria-expanded") === "false") {
+                  collapsed.push(section.getAttribute("aria-label") || "");
+                }
+              });
+              window.localStorage.setItem(COLLAPSE_KEY, JSON.stringify(collapsed));
+            } catch (_) {}
+          }
+          function setFolderExpanded(section, expanded, persist) {
             var toggle = section.querySelector(".cp-design-folder-toggle");
             var body = section.querySelector(".cp-design-folder-body");
             if (toggle) toggle.setAttribute("aria-expanded", expanded ? "true" : "false");
             if (body) body.hidden = !expanded;
             section.classList.toggle("cp-design-folder-collapsed", !expanded);
+            if (persist) saveCollapsed();
           }
           function apply() {
             // Looked up here, not when the script runs: the script sits above the grid, so at
@@ -7368,7 +7525,7 @@ ${captureControlsHtml().prependIndent("          ")}
                 var label = folder.querySelector(".cp-design-folder-count");
                 if (label) label.textContent = left + (left === 1 ? " design" : " designs");
                 if (left > 0 && (picked !== null || q !== "")) {
-                  setFolderExpanded(folder, true);
+                  setFolderExpanded(folder, true, false);
                 }
               });
             // Recent is across every folder, so it steps aside while one folder is picked.
@@ -7380,14 +7537,26 @@ ${captureControlsHtml().prependIndent("          ")}
           box.addEventListener("input", apply);
 
           function initControls() {
-            var bulkForm = document.getElementById("cp-designs-bulk");
+            var bulkBarEl = document.getElementById("cp-designs-bulk");
+            var bulkMoveForm = document.getElementById("cp-bulk-folder-form");
             var bulkCount = document.getElementById("cp-bulk-count");
-            var bulkIds = document.getElementById("cp-bulk-ids");
             var bulkClear = document.getElementById("cp-bulk-clear");
             var bulkSelectVisible = document.getElementById("cp-bulk-select-visible");
             var bulkUnfile = document.getElementById("cp-bulk-unfile");
             var bulkFolderInput = document.getElementById("cp-bulk-folder-input");
 
+            function populateBulkIds(ids) {
+              document.querySelectorAll("[data-cp-bulk-ids]").forEach(function (container) {
+                container.innerHTML = "";
+                ids.forEach(function (id) {
+                  var input = document.createElement("input");
+                  input.type = "hidden";
+                  input.name = "designId";
+                  input.value = id;
+                  container.appendChild(input);
+                });
+              });
+            }
             function syncBulk() {
               var boxes = Array.prototype.slice.call(document.querySelectorAll(".cp-design-select"));
               var checked = boxes.filter(function (cb) { return cb.checked; });
@@ -7395,19 +7564,10 @@ ${captureControlsHtml().prependIndent("          ")}
                 var card = cb.closest(".cp-design-card");
                 if (card) card.classList.toggle("cp-design-card-selected", cb.checked);
               });
-              if (!bulkForm) return;
-              bulkForm.hidden = checked.length === 0;
+              if (!bulkBarEl) return;
+              bulkBarEl.hidden = checked.length === 0;
               if (bulkCount) bulkCount.textContent = checked.length + " selected";
-              if (bulkIds) {
-                bulkIds.innerHTML = "";
-                checked.forEach(function (cb) {
-                  var input = document.createElement("input");
-                  input.type = "hidden";
-                  input.name = "designId";
-                  input.value = cb.value;
-                  bulkIds.appendChild(input);
-                });
-              }
+              populateBulkIds(checked.map(function (cb) { return cb.value; }));
             }
             document.addEventListener("change", function (event) {
               if (event.target && event.target.classList && event.target.classList.contains("cp-design-select")) {
@@ -7435,6 +7595,53 @@ ${captureControlsHtml().prependIndent("          ")}
                 bulkFolderInput.value = "";
               });
             }
+            // Drag-and-drop cards (or the active bulk selection) onto folder pills or headers.
+            var draggedIds = [];
+            document.querySelectorAll(".cp-design-card[draggable='true']").forEach(function (card) {
+              card.addEventListener("dragstart", function (event) {
+                var id = card.getAttribute("data-cp-design-id");
+                var cb = card.querySelector(".cp-design-select");
+                if (cb && cb.checked) {
+                  draggedIds = Array.prototype.slice.call(document.querySelectorAll(".cp-design-select:checked")).map(function (c) { return c.value; });
+                } else {
+                  draggedIds = id ? [id] : [];
+                }
+                if (event.dataTransfer && draggedIds.length > 0) {
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData("text/plain", draggedIds.join(","));
+                }
+                card.classList.add("cp-design-card-dragging");
+              });
+              card.addEventListener("dragend", function () {
+                card.classList.remove("cp-design-card-dragging");
+                draggedIds = [];
+                document.querySelectorAll(".cp-design-drop-target").forEach(function (el) {
+                  el.classList.remove("cp-design-drop-target");
+                });
+              });
+            });
+            if (bulkMoveForm && bulkFolderInput) {
+              document.querySelectorAll("[data-cp-drop-folder]").forEach(function (target) {
+                target.addEventListener("dragover", function (event) {
+                  if (draggedIds.length === 0) return;
+                  event.preventDefault();
+                  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+                  target.classList.add("cp-design-drop-target");
+                });
+                target.addEventListener("dragleave", function () {
+                  target.classList.remove("cp-design-drop-target");
+                });
+                target.addEventListener("drop", function (event) {
+                  if (draggedIds.length === 0) return;
+                  event.preventDefault();
+                  target.classList.remove("cp-design-drop-target");
+                  var dest = target.getAttribute("data-cp-drop-folder") || "";
+                  bulkFolderInput.value = dest;
+                  populateBulkIds(draggedIds);
+                  bulkMoveForm.submit();
+                });
+              });
+            }
             Array.prototype.slice.call(document.querySelectorAll(".cp-design-folder-select")).forEach(function (btn) {
               btn.hidden = false;
               btn.addEventListener("click", function () {
@@ -7451,9 +7658,23 @@ ${captureControlsHtml().prependIndent("          ")}
                 var section = toggle.closest(".cp-design-folder");
                 if (!section) return;
                 var expanded = toggle.getAttribute("aria-expanded") !== "false";
-                setFolderExpanded(section, !expanded);
+                setFolderExpanded(section, !expanded, true);
               });
             });
+
+            var folderSections = Array.prototype.slice.call(document.querySelectorAll(".cp-design-folder"));
+            var totalCards = document.querySelectorAll(".cp-design-card").length;
+            var savedCollapsed = loadCollapsed();
+            if (savedCollapsed !== null) {
+              folderSections.forEach(function (section) {
+                var name = section.getAttribute("aria-label") || "";
+                if (savedCollapsed.indexOf(name) >= 0) setFolderExpanded(section, false, false);
+              });
+            } else if (totalCards > 12 && folderSections.length > 2) {
+              folderSections.forEach(function (section, idx) {
+                if (idx > 0) setFolderExpanded(section, false, false);
+              });
+            }
 
             var folders = document.querySelector(".cp-design-folders");
             if (!folders) return;
@@ -7462,6 +7683,10 @@ ${captureControlsHtml().prependIndent("          ")}
             var expandAllBtn = document.getElementById("cp-folders-expand-all");
             var collapseAllBtn = document.getElementById("cp-folders-collapse-all");
             var focusButtons = Array.prototype.slice.call(document.querySelectorAll(".cp-design-folder-focus"));
+            var createFolderInputs = Array.prototype.slice.call(document.querySelectorAll("[data-cp-create-folder]"));
+            createFolderInputs.forEach(function (input) {
+              input.addEventListener("input", function () { input.setAttribute("data-cp-touched", "true"); });
+            });
 
             // index null shows every folder; there is no "All designs" pick to press for that.
             function pick(index, remember) {
@@ -7487,6 +7712,11 @@ ${captureControlsHtml().prependIndent("          ")}
                 } else {
                   input.disabled = false;
                   input.value = name;
+                }
+              });
+              createFolderInputs.forEach(function (input) {
+                if (input.getAttribute("data-cp-touched") !== "true") {
+                  input.value = name || "";
                 }
               });
               if (remember && window.history && window.URLSearchParams) {
@@ -7516,15 +7746,17 @@ ${captureControlsHtml().prependIndent("          ")}
             if (expandAllBtn) {
               expandAllBtn.addEventListener("click", function () {
                 document.querySelectorAll(".cp-design-folder").forEach(function (section) {
-                  setFolderExpanded(section, true);
+                  setFolderExpanded(section, true, false);
                 });
+                saveCollapsed();
               });
             }
             if (collapseAllBtn) {
               collapseAllBtn.addEventListener("click", function () {
                 document.querySelectorAll(".cp-design-folder").forEach(function (section) {
-                  setFolderExpanded(section, false);
+                  setFolderExpanded(section, false, false);
                 });
+                saveCollapsed();
               });
             }
             var initial = null;
