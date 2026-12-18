@@ -55,7 +55,7 @@ class ServeUiBuilderRemoteNativePreviewTest {
     assertEquals(360, request.heightDp)
     assertTrue(request.remoteCapture)
     assertFalse(request.wearWidget)
-    assertTrue("RemoteStateLayout" in request.source)
+    assertTrue("RemoteAllStatesLayout" in request.source)
     assertFalse("WearWidgetPreview" in request.source)
     val entry =
       UiBuilderGeneratedPreviewAdapter.previewEntry(
