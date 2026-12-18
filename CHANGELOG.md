@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.224.0](https://github.com/yschimke/compose-preview-server/compare/v3.223.0...v3.224.0) (2026-12-18)
+
+
+### Features
+
+* **designs:** add collapsible folders, bulk folder moves, and folder-level permissions ([#2268](https://github.com/yschimke/compose-preview-server/issues/2268)) ([bd98ada](https://github.com/yschimke/compose-preview-server/commit/bd98adab84aa438457eb28537f42dc7938fc52b6))
+* **ui-builder:** daily design backups, listed and restorable by the broken-design tools ([#2270](https://github.com/yschimke/compose-preview-server/issues/2270)) ([faee115](https://github.com/yschimke/compose-preview-server/commit/faee1156028a9e7cff0f15dc91792919cca5e994))
+
+
+### Bug Fixes
+
+* **deps:** update ktor to v3.6.3 ([#2263](https://github.com/yschimke/compose-preview-server/issues/2263)) ([7bae185](https://github.com/yschimke/compose-preview-server/commit/7bae18511cd5e4eef4ea537288f208c88cf7960a))
+
 ## [3.223.0](https://github.com/yschimke/compose-preview-server/compare/v3.222.0...v3.223.0) (2026-12-17)
 
 
