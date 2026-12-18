@@ -16582,6 +16582,7 @@ class ServeHttpServer(
       }
     }
 
+    val profile = uiBuilderProfileFor(call)
     val allFolders = withContext(Dispatchers.IO) { store.readAll() }
     val ownedDesignIds = mutableListOf<String>()
     var cursor: String? = null
@@ -16591,7 +16592,8 @@ class ServeHttpServer(
           for (item in response.designs) {
             if (
               item.requesterAccess.role == DesignAccessRoleV1.OWNER &&
-                allFolders[item.designId] == folder
+                allFolders[item.designId] == folder &&
+                (profile == null || profile.allows(item.catalogPin.systemId))
             ) {
               ownedDesignIds += item.designId
             }

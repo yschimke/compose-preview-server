@@ -7424,7 +7424,8 @@ ${captureControlsHtml().prependIndent("          ")}
               bulkSelectVisible.addEventListener("click", function () {
                 document.querySelectorAll(".cp-design-card:not([hidden]) .cp-design-select").forEach(function (cb) {
                   var folder = cb.closest(".cp-design-folder");
-                  if (!folder || !folder.hidden) cb.checked = true;
+                  var body = cb.closest(".cp-design-folder-body");
+                  if ((!folder || !folder.hidden) && (!body || !body.hidden)) cb.checked = true;
                 });
                 syncBulk();
               });
