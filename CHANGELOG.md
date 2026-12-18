@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.225.0](https://github.com/yschimke/compose-preview-server/compare/v3.224.0...v3.225.0) (2026-12-18)
+
+
+### Bug Fixes
+
+* **deps:** bump compose-ui-builder to 3.176.0 ([#2272](https://github.com/yschimke/compose-preview-server/issues/2272)) ([edc5a52](https://github.com/yschimke/compose-preview-server/commit/edc5a525d72e7410d9023684a79f3c40cb3f4f06))
+
 ## [3.224.0](https://github.com/yschimke/compose-preview-server/compare/v3.223.0...v3.224.0) (2026-12-18)
 
 
