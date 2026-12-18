@@ -6,6 +6,7 @@ import ee.schimke.composeai.uibuilder.service.UiBuilderAdminDesignSummary
 import ee.schimke.composeai.uibuilder.service.UiBuilderAdminPort
 import ee.schimke.composeai.uibuilder.service.UiBuilderAdminRepair
 import ee.schimke.composeai.uibuilder.service.UiBuilderAdminRestore
+import ee.schimke.composeai.uibuilder.service.UiBuilderDesignBackup
 import ee.schimke.composeai.uibuilder.service.UiBuilderServiceCall
 import ee.schimke.composeai.uibuilder.service.UiBuilderServicePort
 import ee.schimke.composeai.uibuilder.service.UiBuilderServiceRequest
@@ -190,6 +191,37 @@ class ServeUiBuilderAdmin(
           outcome.droppedJournalBytes,
           outcome.unusableReason,
         )
+      }
+      is UiBuilderAdminRestore.NotFound -> Result.NotFound(designId)
+      is UiBuilderAdminRestore.Rejected -> Result.Invalid(outcome.reason)
+    }
+  }
+
+  /**
+   * The daily backups the host keeps of one design, newest first: one per day it was edited, each
+   * the last state it had that day, read back when it was taken.
+   */
+  fun backups(rawDesignId: String): List<UiBuilderDesignBackup> =
+    rawDesignId.trim().takeIf { it.isNotEmpty() }?.let { service.adminDesignBackups(it) }
+      ?: emptyList()
+
+  /**
+   * Put a design this host cannot read back as its backup from [day] holds it: what is left when
+   * [restore]'s salvage cannot bring it back. Everything after that backup is lost. Never replaces
+   * a design the host serves, and changes nothing unless the backup reads.
+   */
+  fun restoreBackup(rawDesignId: String, day: String): Result {
+    val designId = rawDesignId.trim()
+    if (designId.isEmpty()) return Result.Invalid("design id is required")
+    return when (val outcome = service.adminRestoreDesignBackup(designId, day.trim())) {
+      is UiBuilderAdminRestore.Restored -> {
+        thumbnails?.evict(designId)
+        onLog(
+          "serve: admin restored UI-builder design $designId at revision ${outcome.revision} " +
+            "from its backup of $day (was unreadable: ${outcome.previousReason})" +
+            (outcome.unusableReason?.let { "; still unusable: $it" } ?: ""),
+        )
+        Result.Restored(designId, outcome.revision, 0, outcome.unusableReason)
       }
       is UiBuilderAdminRestore.NotFound -> Result.NotFound(designId)
       is UiBuilderAdminRestore.Rejected -> Result.Invalid(outcome.reason)

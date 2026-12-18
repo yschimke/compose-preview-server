@@ -9,6 +9,7 @@ import ee.schimke.composeai.uibuilder.service.UiBuilderAdminDesignSummary
 import ee.schimke.composeai.uibuilder.service.UiBuilderAdminPort
 import ee.schimke.composeai.uibuilder.service.UiBuilderAdminRepair
 import ee.schimke.composeai.uibuilder.service.UiBuilderAdminRestore
+import ee.schimke.composeai.uibuilder.service.UiBuilderDesignBackup
 import ee.schimke.composeai.uibuilder.service.UiBuilderServiceCall
 import ee.schimke.composeai.uibuilder.service.UiBuilderServiceError
 import ee.schimke.composeai.uibuilder.service.UiBuilderServicePort
@@ -108,6 +109,18 @@ class ServeUiBuilderBrokenDesignToolsTest {
       restored += designId to salvageJournal
       unusable.remove(designId)
       return UiBuilderAdminRestore.Restored(designId, 9, 4137, "journal cut", null)
+    }
+
+    val restoredBackups = mutableListOf<Pair<String, String>>()
+
+    override fun adminDesignBackups(designId: String): List<UiBuilderDesignBackup> =
+      if (designId == "torn") listOf(UiBuilderDesignBackup("2026-12-17", 7, 0, 1_024))
+      else emptyList()
+
+    override fun adminRestoreDesignBackup(designId: String, day: String): UiBuilderAdminRestore {
+      restoredBackups += designId to day
+      unusable.remove(designId)
+      return UiBuilderAdminRestore.Restored(designId, 7, 0, "journal cut", null)
     }
   }
 
@@ -287,6 +300,58 @@ class ServeUiBuilderBrokenDesignToolsTest {
   }
 
   @Test
+  fun `lists a broken design's backups and restores one only over unreadable files`() {
+    val admin = FakeAdmin()
+    val mcp = mcp(admin)
+    val listed =
+      Json.parseToJsonElement(
+          call(mcp, ServeUiBuilderBrokenDesignTools.LIST_BROKEN_DESIGNS, "{}", ADMIN).getOrThrow(),
+        )
+        .jsonObject
+    val torn =
+      listed["designs"]!!.jsonArray.single {
+        it.jsonObject["designId"]!!.jsonPrimitive.content == "torn"
+      }
+    assertEquals(
+      "2026-12-17",
+      torn.jsonObject["backups"]!!.jsonArray.single().jsonObject["day"]!!.jsonPrimitive.content,
+    )
+
+    val outgrown =
+      call(
+        mcp,
+        ServeUiBuilderBrokenDesignTools.ADMIN_REPAIR_DESIGN,
+        """{"designId":"outgrown","backupDay":"2026-12-17"}""",
+        ADMIN,
+      )
+    assertContains(outgrown.refusal, "a backup does not replace them")
+    val both =
+      call(
+        mcp,
+        ServeUiBuilderBrokenDesignTools.ADMIN_REPAIR_DESIGN,
+        """{"designId":"torn","backupDay":"2026-12-17","document":{"id":"torn"}}""",
+        ADMIN,
+      )
+    assertContains(both.refusal, "at most one of")
+
+    val restored =
+      Json.parseToJsonElement(
+          call(
+              mcp,
+              ServeUiBuilderBrokenDesignTools.ADMIN_REPAIR_DESIGN,
+              """{"designId":"torn","backupDay":"2026-12-17"}""",
+              ADMIN,
+            )
+            .getOrThrow(),
+        )
+        .jsonObject
+    assertEquals("7", restored["revision"].toString())
+    assertContains(restored["summary"]!!.jsonPrimitive.content, "from its backup of 2026-12-17")
+    assertEquals(listOf("torn" to "2026-12-17"), admin.restoredBackups)
+    assertEquals(emptyList(), admin.restored, "a backup restore is not a salvage")
+  }
+
+  @Test
   fun `repins the stored document on the server, changing nothing else`() {
     val admin = FakeAdmin()
     val mcp = mcp(admin)
@@ -298,7 +363,7 @@ class ServeUiBuilderBrokenDesignToolsTest {
         """{"designId":"outgrown","document":{"id":"outgrown"},"catalogPin":$served}""",
         ADMIN,
       )
-    assertContains(both.refusal, "not both")
+    assertContains(both.refusal, "at most one of")
     val otherCatalog =
       call(
         mcp,

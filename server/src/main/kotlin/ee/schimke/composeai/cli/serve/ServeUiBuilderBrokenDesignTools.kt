@@ -69,6 +69,7 @@ internal class ServeUiBuilderBrokenDesignTools(
             title = summary?.title,
             ownerActorId = summary?.ownerActorId,
             revision = summary?.revision,
+            backups = admin.backups(designId).map { BrokenDesignBackupV1(it.day, it.revision) },
           )
         }
     if (only != null && rows.isEmpty()) throw notBroken(only)
@@ -90,11 +91,20 @@ internal class ServeUiBuilderBrokenDesignTools(
     val reason = brokenReason(designId)
     val document = args["document"]
     val catalogPin = args["catalogPin"]
-    if (document != null && catalogPin != null) {
-      throw McpRequestException("pass `document` or `catalogPin`, not both")
+    val backupDay = args.text("backupDay")
+    if (listOfNotNull(document, catalogPin, backupDay).size > 1) {
+      throw McpRequestException("pass at most one of `document`, `catalogPin` and `backupDay`")
     }
     val result =
-      if (designId in admin.unreadable()) {
+      if (backupDay != null) {
+        if (designId !in admin.unreadable()) {
+          throw McpRequestException(
+            "design $designId's stored files read ($reason), so a backup does not replace them; " +
+              "pass `catalogPin` or `document` instead",
+          )
+        }
+        admin.restoreBackup(designId, backupDay)
+      } else if (designId in admin.unreadable()) {
         if (document != null || catalogPin != null) {
           throw McpRequestException(
             "design $designId's stored files do not read, so it has no document to replace; " +
@@ -122,6 +132,7 @@ internal class ServeUiBuilderBrokenDesignTools(
         BrokenDesignRepairedV1(
           summary =
             "Design $designId is back at revision ${result.revision}" +
+              (backupDay?.let { " from its backup of $it" } ?: "") +
               (if (result.droppedJournalBytes > 0) {
                 ", ${result.droppedJournalBytes} journal byte(s) of edit history dropped"
               } else "") +
@@ -232,8 +243,9 @@ internal class ServeUiBuilderBrokenDesignTools(
           LIST_BROKEN_DESIGNS,
           "List the designs this server cannot serve, whoever owns them: each one's id, why it " +
             "does not open, whether its stored files are unreadable (`unreadable`: no document " +
-            "left, only a salvage of its files can bring it back), and its title, owner and " +
-            "revision where the server can still tell. With `designId` and `includeDocument`, " +
+            "left, only a salvage of its files can bring it back), its title, owner and " +
+            "revision where the server can still tell, and its daily `backups` (day and " +
+            "revision, newest first). With `designId` and `includeDocument`, " +
             "also the stored document of a design that reads but does not open, to repair with " +
             "$ADMIN_REPAIR_DESIGN." +
             WHO,
@@ -254,14 +266,18 @@ internal class ServeUiBuilderBrokenDesignTools(
             "back. A design that reads but only names a catalog revision this server no longer " +
             "serves needs just `catalogPin`: the served pin from ui_builder_list_catalogs, " +
             "swapped into the stored document on the server, so even a document too large to " +
-            "send is repaired. Nothing changes unless the result reads." +
+            "send is repaired. When the salvage cannot bring an unreadable design back, " +
+            "`backupDay` puts it back as one of its daily backups holds it (from " +
+            "$LIST_BROKEN_DESIGNS); edits after that day are lost. Nothing changes unless the " +
+            "result reads." +
             WHO,
           """
           {"type":"object","properties":{
             "designId":{"type":"string"},
             "salvageJournal":{"type":"boolean","description":"For unreadable files: cut a damaged journal back to its last whole record. Defaults to true."},
             "document":{"type":"object","description":"For a design that reads but does not open: the whole repaired document."},
-            "catalogPin":{"type":"object","description":"Instead of document: the served pin of the design's own catalog (ui_builder_list_catalogs), put in place of the stored one."}
+            "catalogPin":{"type":"object","description":"Instead of document: the served pin of the design's own catalog (ui_builder_list_catalogs), put in place of the stored one."},
+            "backupDay":{"type":"string","description":"For unreadable files the salvage cannot mend: the day (yyyy-MM-dd) of one of the design's backups, as ui_builder_list_broken_designs lists them, to restore it from."}
           },"required":["designId"],"additionalProperties":false}
           """,
         ),
@@ -299,7 +315,12 @@ internal data class BrokenDesignV1(
   val title: String? = null,
   val ownerActorId: String? = null,
   val revision: Long? = null,
+  /** Its daily backups, newest first: what `backupDay` can restore it from. */
+  val backups: List<BrokenDesignBackupV1> = emptyList(),
 )
+
+/** One daily backup of a broken design: the UTC day whose last state it holds, and its revision. */
+@Serializable internal data class BrokenDesignBackupV1(val day: String, val revision: Long)
 
 /** [ServeUiBuilderBrokenDesignTools.ADMIN_REPAIR_DESIGN]'s reply. */
 @Serializable
