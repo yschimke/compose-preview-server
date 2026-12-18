@@ -7169,7 +7169,7 @@ test("design cards expose two primary actions and tuck secondary controls into m
     .filter({ hasText: "Folder" })
     .click();
   await expect(
-    card.getByRole("textbox", { name: "Folder", exact: true }),
+    card.getByRole("combobox", { name: "Folder", exact: true }),
   ).toHaveValue("Media");
   await page.keyboard.press("Escape");
   await expect(
@@ -7183,4 +7183,68 @@ test("design cards expose two primary actions and tuck secondary controls into m
   await expect(
     card.getByRole("button", { name: "Create the copy" }),
   ).toBeHidden();
+});
+
+test("folders collapse, open individually, support bulk selection, and expose folder permissions", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 915 });
+  await page.route("**/api/ui-builder/v1/designs/**/export.svg**", (route) =>
+    route.fulfill({ path: renderSvgPlaceholder, contentType: "image/svg+xml" }),
+  );
+  await page.goto("/preview-harness/fixtures/pages/serve-ui-builder-designs.html");
+
+  const mediaSection = page.getByRole("region", { name: "Media" });
+  const unfiledSection = page.getByRole("region", { name: "No folder" });
+  const mediaToggle = mediaSection.locator(".cp-design-folder-toggle");
+  const mediaBody = mediaSection.locator(".cp-design-folder-body");
+
+  // Collapsing a folder hides its cards and persists in localStorage across reload.
+  await expect(mediaBody).toBeVisible();
+  await mediaToggle.click();
+  await expect(mediaToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(mediaBody).toBeHidden();
+  await page.reload();
+  await expect(mediaSection.locator(".cp-design-folder-toggle")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await expect(mediaSection.locator(".cp-design-folder-body")).toBeHidden();
+  await mediaSection.locator(".cp-design-folder-toggle").click();
+  await expect(mediaSection.locator(".cp-design-folder-body")).toBeVisible();
+
+  // Opening a single folder shows only that folder, pre-fills New design folder, and offers All folders.
+  await mediaSection.getByRole("button", { name: "Open folder" }).click();
+  await expect(mediaSection).toBeVisible();
+  await expect(unfiledSection).toBeHidden();
+  await expect(page.locator("#cp-folder-back")).toBeVisible();
+  await expect(page.locator('[data-cp-create-folder="true"]').first()).toHaveValue("Media");
+  await page.locator("#cp-folder-back").click();
+  await expect(unfiledSection).toBeVisible();
+
+  // Selecting a card reveals the bulk action bar (move, share, delete) with the selected design id.
+  const bulkBar = page.locator("#cp-designs-bulk");
+  await expect(bulkBar).toBeHidden();
+  await mediaSection.getByLabel("Select Morning player").check();
+  await expect(bulkBar).toBeVisible();
+  await expect(page.locator("#cp-bulk-count")).toHaveText("1 selected");
+  await expect(
+    page.locator('#cp-bulk-ids input[name="designId"][value="morning-player"]'),
+  ).toHaveCount(1);
+  await expect(bulkBar.getByText("Share selected")).toBeVisible();
+  await expect(bulkBar.getByText("Delete selected")).toBeVisible();
+  await page.locator("#cp-bulk-clear").click();
+  await expect(bulkBar).toBeHidden();
+
+  // Folder permissions and rename/remove panels expose their controls.
+  const perms = mediaSection.locator(".cp-design-folder-access");
+  await perms.locator("> summary").click();
+  await expect(perms.getByRole("button", { name: "Grant to folder" })).toBeVisible();
+  await expect(perms.getByRole("button", { name: "Make all public" })).toBeVisible();
+  await expect(perms.getByText("github:colleague")).toBeVisible();
+
+  const manage = mediaSection.locator(".cp-design-folder-manage");
+  await manage.locator("> summary").click();
+  await expect(manage.getByRole("button", { name: "Rename folder" })).toBeVisible();
+  await expect(manage.getByRole("button", { name: "Remove folder" })).toBeVisible();
 });
