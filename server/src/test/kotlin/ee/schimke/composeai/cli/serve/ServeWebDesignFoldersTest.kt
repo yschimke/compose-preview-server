@@ -226,4 +226,73 @@ class ServeWebDesignFoldersTest {
       "no notice when every owned catalog composes",
     )
   }
+
+  @Test
+  fun `folder sections are collapsible with open-folder focus and expand-collapse controls`() {
+    val page =
+      ServeWeb.uiBuilderDesignsPage(
+        rows = listOf(row("a", folder = "wear"), row("b", folder = "Tiles")),
+        viewerActorId = "github:octocat",
+      )
+
+    assertTrue("""class="cp-design-folder-toggle" aria-expanded="true"""" in page, page)
+    assertTrue("""class="cp-design-folder-body" id="cp-folder-body-0"""" in page, page)
+    assertTrue("""id="cp-folder-back"""" in page, page)
+    assertTrue("""id="cp-folders-expand-all"""" in page, page)
+    assertTrue("""id="cp-folders-collapse-all"""" in page, page)
+    assertTrue("""class="cp-action-chip cp-design-folder-focus"""" in page, page)
+    assertTrue("""<datalist id="cp-folder-options">""" in page, page)
+    assertTrue("""<option value="Tiles"></option>""" in page, page)
+    assertTrue("""<option value="wear"></option>""" in page, page)
+  }
+
+  @Test
+  fun `bulk folder actions and folder-level permissions render when enabled`() {
+    val page =
+      ServeWeb.uiBuilderDesignsPage(
+        rows =
+          listOf(
+            row("watch-face", folder = "wear").copy(folderAction = "/ui-builder/watch-face/folder"),
+            row("loose-sketch", folder = null)
+              .copy(folderAction = "/ui-builder/loose-sketch/folder"),
+          ),
+        viewerActorId = "github:octocat",
+        bulkFolderAction = "/ui-builder/designs/bulk-folder",
+        folderAccessAction = "/ui-builder/designs/folder-access",
+        folderPermissions =
+          mapOf(
+            "wear" to
+              ServeWeb.UiBuilderFolderPermissions(
+                publicRead = true,
+                grants =
+                  listOf(
+                    ServeWeb.UiBuilderAccessRow(
+                      actorId = "github:colleague",
+                      role = "editor",
+                      allowed = "read, write, export",
+                    ),
+                  ),
+              ),
+          ),
+      )
+
+    assertTrue(
+      """id="cp-designs-bulk" method="post" action="/ui-builder/designs/bulk-folder"""" in page,
+      page,
+    )
+    assertTrue("""class="cp-design-select" value="watch-face"""" in page, page)
+    assertTrue("""class="cp-design-select" value="loose-sketch"""" in page, page)
+    assertTrue("""id="cp-bulk-unfile"""" in page, page)
+    assertTrue("""list="cp-folder-options"""" in page, page)
+
+    val wearSection = page.sectionFor("wear")
+    assertTrue("""class="cp-design-folder-access"""" in wearSection, wearSection)
+    assertTrue("""Permissions · Public · 1""" in wearSection, wearSection)
+    assertTrue("""action="/ui-builder/designs/folder-access"""" in wearSection, wearSection)
+    assertTrue("""<code>github:colleague</code> (editor)""" in wearSection, wearSection)
+    assertTrue("""Grant to folder""" in wearSection, wearSection)
+
+    val unfiledSection = page.sectionFor("No folder")
+    assertFalse("""class="cp-design-folder-access"""" in unfiledSection, unfiledSection)
+  }
 }

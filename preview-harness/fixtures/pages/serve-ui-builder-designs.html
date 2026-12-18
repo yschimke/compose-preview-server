@@ -66,228 +66,452 @@
         <p class="cp-sub">Every design this server permits <code>github:octocat</code> to open,
         newest first. Open one to carry on with it, duplicate one to start from it.</p>
         
+        <datalist id="cp-folder-options"><option value="Media"></option></datalist>
         <nav class="cp-design-folders" aria-label="Folders" hidden>
-  <h2 class="cp-designs-h2">Folders</h2>
+  <div class="cp-design-folders-head">
+    <h2 class="cp-designs-h2">Folders</h2>
+    <div class="cp-design-folders-controls">
+      <button type="button" class="cp-action-chip" id="cp-folder-back" hidden>← All folders</button>
+      <button type="button" class="cp-action-chip" id="cp-folders-expand-all">Expand all</button>
+      <button type="button" class="cp-action-chip" id="cp-folders-collapse-all">Collapse all</button>
+    </div>
+  </div>
   <div class="cp-design-folder-picks">
   <button type="button" class="cp-design-folder-pick" data-cp-folder-index="0" data-cp-folder-name="Media" aria-label="Media, 1 design" aria-pressed="false"><span class="cp-design-folder-pick-name">Media</span> <span class="cp-designs-count">1</span></button>
   <button type="button" class="cp-design-folder-pick" data-cp-folder-index="1" data-cp-folder-name="" aria-label="No folder, 1 design" aria-pressed="false"><span class="cp-design-folder-pick-name">No folder</span> <span class="cp-designs-count">1</span></button>
   </div>
 </nav>
         
-        <div class="cp-designs-toolbar">
-  <label class="cp-designs-filter"><span class="cp-visually-hidden">Filter designs</span>
-    <input type="search" id="cp-design-filter" placeholder="Filter by name, id, catalog or folder"
-      autocomplete="off"></label>
-  <span class="cp-designs-count" id="cp-design-count">2 designs</span>
-</div>
-<script>
-(function () {
-  document.addEventListener("click", function (event) {
-    document.querySelectorAll(".cp-design-menu[open], .cp-design-duplicate[open]").forEach(function (menu) {
-      if (!menu.contains(event.target)) menu.open = false;
-    });
-  });
-  document.addEventListener("keydown", function (event) {
-    if (event.key !== "Escape") return;
-    document.querySelectorAll(".cp-design-menu[open], .cp-design-duplicate[open]").forEach(function (menu) {
-      menu.open = false;
-      menu.querySelector("summary").focus();
-    });
-  });
-  var box = document.getElementById("cp-design-filter");
-  var count = document.getElementById("cp-design-count");
-  var none = document.getElementById("cp-designs-none");
-  if (!box) return;
-  // null shows every folder; otherwise the index of the one folder picked above.
-  var picked = null;
-  function apply() {
-    // Looked up here, not when the script runs: the script sits above the grid, so at
-    // parse time there were no cards yet and the filter hid nothing and counted zero.
-    var q = box.value.trim().toLowerCase();
-    var shown = 0;
-    Array.prototype.slice.call(document.querySelectorAll(".cp-design-card")).forEach(function (card) {
-      var folder = card.closest(".cp-design-folder");
-      var inFolder = picked === null || (folder && folder.getAttribute("data-cp-folder-index") === picked);
-      var hit = inFolder && (q === "" || (card.getAttribute("data-cp-design") || "").indexOf(q) >= 0);
-      card.hidden = !hit;
-      if (hit) shown += 1;
-    });
-    // A folder whose every card is filtered out goes with them, heading and all; one that
-    // keeps some counts only what it still shows, like the total does.
-    Array.prototype.slice.call(document.querySelectorAll(".cp-design-folder")).forEach(
-      function (folder) {
-        var left = folder.querySelectorAll(".cp-design-card:not([hidden])").length;
-        folder.hidden = left === 0;
-        var label = folder.querySelector(".cp-design-folder-count");
-        if (label) label.textContent = left + (left === 1 ? " design" : " designs");
-      });
-    // Recent is across every folder, so it steps aside while one folder is picked.
-    var recent = document.querySelector(".cp-designs-recent");
-    if (recent) recent.hidden = picked !== null;
-    if (count) count.textContent = shown + (shown === 1 ? " design" : " designs");
-    if (none) none.hidden = shown !== 0;
-  }
-  box.addEventListener("input", apply);
-  var folders = document.querySelector(".cp-design-folders");
-  if (!folders) return;
-  var picks = Array.prototype.slice.call(folders.querySelectorAll(".cp-design-folder-pick"));
-  // index null shows every folder; there is no "All designs" pick to press for that.
-  function pick(index, remember) {
-    picked = index;
-    var name = null;
-    picks.forEach(function (button) {
-      var on = button.getAttribute("data-cp-folder-index") === index;
-      button.setAttribute("aria-pressed", on ? "true" : "false");
-      if (on && picked !== null) name = button.getAttribute("data-cp-folder-name");
-    });
-    if (remember && window.history && window.URLSearchParams) {
-      var params = new URLSearchParams(window.location.search);
-      if (name === null) params.delete("folder"); else params.set("folder", name);
-      var search = params.toString();
-      window.history.replaceState(null, "", window.location.pathname + (search ? "?" + search : "") + window.location.hash);
-    }
-    apply();
-  }
-  picks.forEach(function (button) {
-    button.addEventListener("click", function () {
-      // Pressing the picked folder again lets go of it, back to every folder.
-      var index = button.getAttribute("data-cp-folder-index");
-      pick(index === picked ? null : index, true);
-    });
-  });
-  var initial = null;
-  if (window.URLSearchParams) {
-    var wanted = new URLSearchParams(window.location.search).get("folder");
-    picks.forEach(function (button) {
-      if (wanted !== null && button.getAttribute("data-cp-folder-name") === wanted) {
-        initial = button.getAttribute("data-cp-folder-index");
-      }
-    });
-  }
-  folders.hidden = false;
-  // The cards are below this script, so a folder named in the URL is applied once they exist.
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function () { pick(initial, false); });
-  } else {
-    pick(initial, false);
-  }
-})();
-</script>
-        <section class="cp-design-folder" aria-label="Media" data-cp-folder-index="0">
-  <h2 class="cp-designs-h2 cp-design-folder-name">Media <span class="cp-designs-count cp-design-folder-count">1 design</span></h2>
-  <div class="cp-designs-grid">
-  <article class="cp-card cp-design-card" data-cp-design="morning player morning-player wear-m3-catalog media">
-            <a class="cp-design-thumb" href="/ui-builder/morning-player?token=fixture-token" tabindex="-1" aria-hidden="true">
-    <img src="/api/ui-builder/v1/designs/morning-player/export.svg?token=fixture-token" alt="" loading="lazy" decoding="async"
-      onerror="this.closest('.cp-design-thumb').classList.add('cp-design-thumb-empty');this.remove();">
-  </a>
-            <div class="cp-design-body">
-              <h2 class="cp-design-title"><a href="/ui-builder/morning-player?token=fixture-token">Morning player</a></h2>
-              <p class="cp-design-meta"><strong>Private</strong></p>
-              <p class="cp-design-meta">Wear app · updated 12 Jan 2026</p>
-              <p class="cp-design-meta"><code>morning-player</code></p>
-              <div class="cp-design-actions">
-                <a class="cp-action-chip" href="/ui-builder/morning-player?token=fixture-token">Open</a>
-                            <details class="cp-design-duplicate">
-                <summary class="cp-action-chip">Duplicate</summary>
-                <form class="cp-design-form" method="post" action="/ui-builder/designs/copy?token=fixture-token">
-                  <input type="hidden" name="sourceDesignId" value="morning-player">
-                  <label class="cp-grant-ttl"><span>New design id</span><input type="text" name="designId"
-                    value="shady-raccoon" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" required></label>
-                  <label class="cp-grant-ttl"><span>Visibility</span>
-    <select name="visibility" aria-label="Design visibility">
-      <option value="private" selected>Private — invited collaborators only</option>
-      <option value="public">Public (read only) — anyone with the link</option>
-    </select>
-  </label>
-                  <button class="cp-grant-approve" type="submit">Create the copy</button>
-                </form>
-              </details>
-                <details class="cp-design-menu">
-                  <summary class="cp-action-chip" aria-label="More actions for Morning player" title="More actions">⋮</summary>
-                  <div class="cp-design-menu-panel">
-                    <a class="cp-action-chip" href="/ui-builder/morning-player/history?token=fixture-token">History</a>
-                    <a class="cp-action-chip" href="/ui-builder/morning-player/access?token=fixture-token">Share</a>
-              <details class="cp-design-more">
-    <summary>Folder · Media</summary>
-    <form class="cp-design-form" method="post" action="/ui-builder/morning-player/folder?token=fixture-token">
-      <label class="cp-grant-ttl"><span>Folder</span><input type="text" name="folder"
-        value="Media" maxlength="160"
-        placeholder="Leave empty for no folder"></label>
-      <button class="cp-grant-approve" type="submit">Move</button>
-    </form>
-  </details>
-                          <details class="cp-design-more">
-                <summary>Sharing</summary>
-                <form method="post" action="/ui-builder/morning-player/access?token=fixture-token">
-    <input type="hidden" name="returnTo" value="designs">
-    <strong>Private</strong>.
-    <button class="cp-grant-approve" type="submit"
-      name="visibility" value="public">Make public</button>
-  </form><p><strong>Shared with:</strong></p><form method="post" action="/ui-builder/morning-player/access?token=fixture-token">
-    <input type="hidden" name="returnTo" value="designs">
-    <input type="hidden" name="actorId" value="github:colleague">
-    <code>github:colleague</code> (editor)
-    <button class="cp-grant-deny" type="submit" name="action" value="revoke">Remove</button>
-  </form>
-                <form class="cp-grant-form" method="post" action="/ui-builder/morning-player/access?token=fixture-token">
-                  <input type="hidden" name="returnTo" value="designs">
-                  <label class="cp-grant-ttl"><span>Actor id</span><input type="text" name="actorId" placeholder="github:octocat" required></label>
-                  <label><input type="radio" name="role" value="viewer" checked> viewer</label>
-                  <label><input type="radio" name="role" value="editor"> editor</label>
-                  <button class="cp-grant-approve" type="submit" name="action" value="share">Share</button>
-                </form>
-              </details>
-              <details class="cp-design-more cp-design-danger">
-    <summary>Delete</summary>
-    <form class="cp-design-form" method="post" action="/ui-builder/morning-player/delete?token=fixture-token">
-      <p class="cp-grant-fineprint">This moves <code>morning-player</code> to the trash with
-      its history, comments and access list. You can restore it from the trash below for a
-      day; after that it is gone for good.</p>
-      <button class="cp-grant-deny" type="submit" name="confirm" value="delete">Move to trash</button>
-    </form>
-  </details>
-                    <details class="cp-design-more">
-                      <summary>Design details</summary>
-                      <p class="cp-design-meta">wear-m3-catalog · revision 12</p>
-                      <p class="cp-design-meta">owner · may read, write, export, manage_access, delete</p>
-                    </details>
-                  </div>
-                </details>
-              </div>
-            </div>
-          </article>
+                <div class="cp-designs-toolbar">
+          <label class="cp-designs-filter"><span class="cp-visually-hidden">Filter designs</span>
+            <input type="search" id="cp-design-filter" placeholder="Filter by name, id, catalog or folder"
+              autocomplete="off"></label>
+          <span class="cp-designs-count" id="cp-design-count">2 designs</span>
+        </div>
+        <form class="cp-designs-bulk" id="cp-designs-bulk" method="post" action="/ui-builder/designs/bulk-folder?token=fixture-token" hidden>
+  <input type="hidden" name="returnFolder" value="" data-cp-return-folder="true">
+  <div class="cp-designs-bulk-info">
+    <strong id="cp-bulk-count">0 selected</strong>
+    <button type="button" class="cp-action-chip" id="cp-bulk-select-visible">Select visible</button>
+    <button type="button" class="cp-action-chip" id="cp-bulk-clear">Clear</button>
   </div>
-</section>
-<section class="cp-design-folder" aria-label="No folder" data-cp-folder-index="1">
-  <h2 class="cp-designs-h2 cp-design-folder-name">No folder <span class="cp-designs-count cp-design-folder-count">1 design</span></h2>
-  <div class="cp-designs-grid">
-  <article class="cp-card cp-design-card" data-cp-design="archived dashboard archived-dashboard m3-catalog">
-    <span class="cp-design-thumb cp-design-thumb-empty" aria-hidden="true">◇</span>
-    <div class="cp-design-body">
-      <h2 class="cp-design-title"><a href="/ui-builder/archived-dashboard?token=fixture-token">Archived dashboard</a></h2>
-      <p class="cp-design-meta"><strong>Visibility unavailable</strong></p>
-      <p class="cp-design-meta">Mobile app · updated 9 Jan 2026</p>
-      <p class="cp-design-meta"><code>archived-dashboard</code></p>
-      <p class="cp-grant-withheld"><strong>This design cannot be opened:</strong> catalog unavailable for stored design archived-dashboard</p>
-      <div class="cp-design-actions">
-        <a class="cp-action-chip" href="/ui-builder/archived-dashboard?token=fixture-token">Open</a>
+  <div class="cp-designs-bulk-controls">
+    <label class="cp-designs-bulk-folder">
+      <span class="cp-visually-hidden">Move selected to folder</span>
+      <input type="text" name="folder" id="cp-bulk-folder-input" maxlength="160" list="cp-folder-options"
+        placeholder="Folder name (empty = No folder)">
+    </label>
+    <button class="cp-grant-approve" type="submit">Move selected</button>
+    <button class="cp-action-chip" type="submit" id="cp-bulk-unfile">Remove from folder</button>
+  </div>
+  <div id="cp-bulk-ids"></div>
+</form>
+        <script>
+        (function () {
+          document.addEventListener("click", function (event) {
+            document.querySelectorAll(".cp-design-menu[open], .cp-design-duplicate[open], .cp-design-folder-access[open]").forEach(function (menu) {
+              if (!menu.contains(event.target)) menu.open = false;
+            });
+          });
+          document.addEventListener("keydown", function (event) {
+            if (event.key !== "Escape") return;
+            document.querySelectorAll(".cp-design-menu[open], .cp-design-duplicate[open], .cp-design-folder-access[open]").forEach(function (menu) {
+              menu.open = false;
+              var summary = menu.querySelector("summary");
+              if (summary) summary.focus();
+            });
+          });
+          var box = document.getElementById("cp-design-filter");
+          var count = document.getElementById("cp-design-count");
+          var none = document.getElementById("cp-designs-none");
+          if (!box) return;
+          // null shows every folder; otherwise the index of the one folder picked above.
+          var picked = null;
+          function setFolderExpanded(section, expanded) {
+            var toggle = section.querySelector(".cp-design-folder-toggle");
+            var body = section.querySelector(".cp-design-folder-body");
+            if (toggle) toggle.setAttribute("aria-expanded", expanded ? "true" : "false");
+            if (body) body.hidden = !expanded;
+            section.classList.toggle("cp-design-folder-collapsed", !expanded);
+          }
+          function apply() {
+            // Looked up here, not when the script runs: the script sits above the grid, so at
+            // parse time there were no cards yet and the filter hid nothing and counted zero.
+            var q = box.value.trim().toLowerCase();
+            var shown = 0;
+            Array.prototype.slice.call(document.querySelectorAll(".cp-design-card")).forEach(function (card) {
+              var folder = card.closest(".cp-design-folder");
+              var inFolder = picked === null || (folder && folder.getAttribute("data-cp-folder-index") === picked);
+              var hit = inFolder && (q === "" || (card.getAttribute("data-cp-design") || "").indexOf(q) >= 0);
+              card.hidden = !hit;
+              if (hit) shown += 1;
+            });
+            // A folder whose every card is filtered out goes with them, heading and all; one that
+            // keeps some counts only what it still shows, like the total does.
+            Array.prototype.slice.call(document.querySelectorAll(".cp-design-folder")).forEach(
+              function (folder) {
+                var left = folder.querySelectorAll(".cp-design-card:not([hidden])").length;
+                folder.hidden = left === 0;
+                var label = folder.querySelector(".cp-design-folder-count");
+                if (label) label.textContent = left + (left === 1 ? " design" : " designs");
+                if (left > 0 && (picked !== null || q !== "")) {
+                  setFolderExpanded(folder, true);
+                }
+              });
+            // Recent is across every folder, so it steps aside while one folder is picked.
+            var recent = document.querySelector(".cp-designs-recent");
+            if (recent) recent.hidden = picked !== null;
+            if (count) count.textContent = shown + (shown === 1 ? " design" : " designs");
+            if (none) none.hidden = shown !== 0;
+          }
+          box.addEventListener("input", apply);
 
-        <details class="cp-design-menu">
-          <summary class="cp-action-chip" aria-label="More actions for Archived dashboard" title="More actions">⋮</summary>
-          <div class="cp-design-menu-panel">
-            <a class="cp-action-chip" href="/ui-builder/archived-dashboard/history?token=fixture-token">History</a>
-            <p class="cp-design-meta">Shared by <code>github:designer</code>; the owner manages its grants.</p>
-            <details class="cp-design-more">
-              <summary>Design details</summary>
-              <p class="cp-design-meta">m3-catalog · revision 7</p>
-              <p class="cp-design-meta">viewer · may read, export</p>
-            </details>
+          function initControls() {
+            var bulkForm = document.getElementById("cp-designs-bulk");
+            var bulkCount = document.getElementById("cp-bulk-count");
+            var bulkIds = document.getElementById("cp-bulk-ids");
+            var bulkClear = document.getElementById("cp-bulk-clear");
+            var bulkSelectVisible = document.getElementById("cp-bulk-select-visible");
+            var bulkUnfile = document.getElementById("cp-bulk-unfile");
+            var bulkFolderInput = document.getElementById("cp-bulk-folder-input");
+
+            function syncBulk() {
+              var boxes = Array.prototype.slice.call(document.querySelectorAll(".cp-design-select"));
+              var checked = boxes.filter(function (cb) { return cb.checked; });
+              boxes.forEach(function (cb) {
+                var card = cb.closest(".cp-design-card");
+                if (card) card.classList.toggle("cp-design-card-selected", cb.checked);
+              });
+              if (!bulkForm) return;
+              bulkForm.hidden = checked.length === 0;
+              if (bulkCount) bulkCount.textContent = checked.length + " selected";
+              if (bulkIds) {
+                bulkIds.innerHTML = "";
+                checked.forEach(function (cb) {
+                  var input = document.createElement("input");
+                  input.type = "hidden";
+                  input.name = "designId";
+                  input.value = cb.value;
+                  bulkIds.appendChild(input);
+                });
+              }
+            }
+            document.addEventListener("change", function (event) {
+              if (event.target && event.target.classList && event.target.classList.contains("cp-design-select")) {
+                syncBulk();
+              }
+            });
+            if (bulkClear) {
+              bulkClear.addEventListener("click", function () {
+                document.querySelectorAll(".cp-design-select:checked").forEach(function (cb) { cb.checked = false; });
+                syncBulk();
+              });
+            }
+            if (bulkSelectVisible) {
+              bulkSelectVisible.addEventListener("click", function () {
+                document.querySelectorAll(".cp-design-card:not([hidden]) .cp-design-select").forEach(function (cb) {
+                  var folder = cb.closest(".cp-design-folder");
+                  if (!folder || !folder.hidden) cb.checked = true;
+                });
+                syncBulk();
+              });
+            }
+            if (bulkUnfile && bulkFolderInput) {
+              bulkUnfile.addEventListener("click", function () {
+                bulkFolderInput.value = "";
+              });
+            }
+            Array.prototype.slice.call(document.querySelectorAll(".cp-design-folder-select")).forEach(function (btn) {
+              btn.hidden = false;
+              btn.addEventListener("click", function () {
+                var section = btn.closest(".cp-design-folder");
+                if (!section) return;
+                var boxes = Array.prototype.slice.call(section.querySelectorAll(".cp-design-card:not([hidden]) .cp-design-select"));
+                var allChecked = boxes.length > 0 && boxes.every(function (cb) { return cb.checked; });
+                boxes.forEach(function (cb) { cb.checked = !allChecked; });
+                syncBulk();
+              });
+            });
+            Array.prototype.slice.call(document.querySelectorAll(".cp-design-folder-toggle")).forEach(function (toggle) {
+              toggle.addEventListener("click", function () {
+                var section = toggle.closest(".cp-design-folder");
+                if (!section) return;
+                var expanded = toggle.getAttribute("aria-expanded") !== "false";
+                setFolderExpanded(section, !expanded);
+              });
+            });
+
+            var folders = document.querySelector(".cp-design-folders");
+            if (!folders) return;
+            var picks = Array.prototype.slice.call(folders.querySelectorAll(".cp-design-folder-pick"));
+            var backBtn = document.getElementById("cp-folder-back");
+            var expandAllBtn = document.getElementById("cp-folders-expand-all");
+            var collapseAllBtn = document.getElementById("cp-folders-collapse-all");
+            var focusButtons = Array.prototype.slice.call(document.querySelectorAll(".cp-design-folder-focus"));
+
+            // index null shows every folder; there is no "All designs" pick to press for that.
+            function pick(index, remember) {
+              picked = index;
+              var name = null;
+              picks.forEach(function (button) {
+                var on = button.getAttribute("data-cp-folder-index") === index;
+                button.setAttribute("aria-pressed", on ? "true" : "false");
+                if (on && picked !== null) name = button.getAttribute("data-cp-folder-name");
+              });
+              focusButtons.forEach(function (btn) {
+                var same = btn.getAttribute("data-cp-folder-index") === index;
+                btn.textContent = same ? "← All folders" : "Open folder";
+                btn.hidden = false;
+              });
+              if (backBtn) backBtn.hidden = picked === null;
+              if (expandAllBtn) expandAllBtn.hidden = picked !== null || picks.length < 2;
+              if (collapseAllBtn) collapseAllBtn.hidden = picked !== null || picks.length < 2;
+              Array.prototype.slice.call(document.querySelectorAll("[data-cp-return-folder]")).forEach(function (input) {
+                if (name === null) {
+                  input.disabled = true;
+                  input.value = "";
+                } else {
+                  input.disabled = false;
+                  input.value = name;
+                }
+              });
+              if (remember && window.history && window.URLSearchParams) {
+                var params = new URLSearchParams(window.location.search);
+                if (name === null) params.delete("folder"); else params.set("folder", name);
+                var search = params.toString();
+                window.history.replaceState(null, "", window.location.pathname + (search ? "?" + search : "") + window.location.hash);
+              }
+              apply();
+            }
+            picks.forEach(function (button) {
+              button.addEventListener("click", function () {
+                // Pressing the picked folder again lets go of it, back to every folder.
+                var index = button.getAttribute("data-cp-folder-index");
+                pick(index === picked ? null : index, true);
+              });
+            });
+            focusButtons.forEach(function (button) {
+              button.addEventListener("click", function () {
+                var index = button.getAttribute("data-cp-folder-index");
+                pick(index === picked ? null : index, true);
+              });
+            });
+            if (backBtn) {
+              backBtn.addEventListener("click", function () { pick(null, true); });
+            }
+            if (expandAllBtn) {
+              expandAllBtn.addEventListener("click", function () {
+                document.querySelectorAll(".cp-design-folder").forEach(function (section) {
+                  setFolderExpanded(section, true);
+                });
+              });
+            }
+            if (collapseAllBtn) {
+              collapseAllBtn.addEventListener("click", function () {
+                document.querySelectorAll(".cp-design-folder").forEach(function (section) {
+                  setFolderExpanded(section, false);
+                });
+              });
+            }
+            var initial = null;
+            if (window.URLSearchParams) {
+              var wanted = new URLSearchParams(window.location.search).get("folder");
+              picks.forEach(function (button) {
+                if (wanted !== null && button.getAttribute("data-cp-folder-name") === wanted) {
+                  initial = button.getAttribute("data-cp-folder-index");
+                }
+              });
+            }
+            folders.hidden = false;
+            pick(initial, false);
+          }
+          // The cards are below this script, so controls and URL folder selection wire up once they exist.
+          if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", initControls);
+          } else {
+            initControls();
+          }
+        })();
+        </script>
+        <section class="cp-design-folder" aria-label="Media" data-cp-folder-index="0">
+              <div class="cp-design-folder-head">
+                <h2 class="cp-designs-h2 cp-design-folder-name">
+                  <button type="button" class="cp-design-folder-toggle" aria-expanded="true" aria-controls="cp-folder-body-0">
+                    <span class="cp-design-folder-chevron" aria-hidden="true">▾</span>
+                    <span class="cp-design-folder-title">Media</span>
+                    <span class="cp-designs-count cp-design-folder-count">1 design</span>
+                  </button>
+                </h2>
+                <div class="cp-design-folder-tools">
+                  <button type="button" class="cp-action-chip cp-design-folder-focus" data-cp-folder-index="0" hidden>Open folder</button>
+                  <button type="button" class="cp-action-chip cp-design-folder-select" data-cp-folder-index="0" hidden>Select all</button>
+                          <details class="cp-design-folder-access">
+          <summary class="cp-action-chip" aria-label="Permissions for folder Media">Permissions · 1</summary>
+          <div class="cp-design-folder-access-panel">
+            <p class="cp-grant-fineprint">Applies to all 1 design you own in
+            <strong>Media</strong>, and to designs you move here.</p>
+            <form class="cp-design-folder-vis" method="post" action="/ui-builder/designs/folder-access?token=fixture-token">
+              <input type="hidden" name="folder" value="Media">
+              <input type="hidden" name="returnFolder" value="" data-cp-return-folder="true">
+              <p class="cp-design-meta"><strong>Private</strong> for this folder.</p>
+              <div class="cp-design-folder-vis-buttons">
+                <button class="cp-grant-approve" type="submit" name="visibility" value="public">Make all public</button>
+                <button class="cp-grant-deny" type="submit" name="visibility" value="private">Make all private</button>
+              </div>
+            </form>
+            <p class="cp-design-meta"><strong>Folder collaborators:</strong></p><form class="cp-design-folder-grant-row" method="post" action="/ui-builder/designs/folder-access?token=fixture-token">
+  <input type="hidden" name="folder" value="Media">
+  <input type="hidden" name="returnFolder" value="" data-cp-return-folder="true">
+  <input type="hidden" name="actorId" value="github:colleague">
+  <span><code>github:colleague</code> (editor)</span>
+  <button class="cp-grant-deny" type="submit" name="action" value="revoke">Remove</button>
+</form>
+            <form class="cp-grant-form" method="post" action="/ui-builder/designs/folder-access?token=fixture-token">
+              <input type="hidden" name="folder" value="Media">
+              <input type="hidden" name="returnFolder" value="" data-cp-return-folder="true">
+              <label class="cp-grant-ttl"><span>Actor id</span><input type="text" name="actorId" placeholder="github:octocat" required></label>
+              <label><input type="radio" name="role" value="viewer" checked> viewer</label>
+              <label><input type="radio" name="role" value="editor"> editor</label>
+              <button class="cp-grant-approve" type="submit" name="action" value="share">Grant to folder</button>
+            </form>
           </div>
         </details>
-      </div>
+                </div>
+              </div>
+              <div class="cp-design-folder-body" id="cp-folder-body-0">
+                <div class="cp-designs-grid">
+                <article class="cp-card cp-design-card" data-cp-design="morning player morning-player wear-m3-catalog media" data-cp-design-id="morning-player">
+                          <a class="cp-design-thumb" href="/ui-builder/morning-player?token=fixture-token" tabindex="-1" aria-hidden="true">
+                  <img src="/api/ui-builder/v1/designs/morning-player/export.svg?token=fixture-token" alt="" loading="lazy" decoding="async"
+                    onerror="this.closest('.cp-design-thumb').classList.add('cp-design-thumb-empty');this.remove();">
+                </a>
+                          <div class="cp-design-body">
+                            <div class="cp-design-title-row">
+                              <label class="cp-design-select-wrap" title="Select for bulk actions"><input type="checkbox" class="cp-design-select" value="morning-player" aria-label="Select Morning player"></label><h2 class="cp-design-title"><a href="/ui-builder/morning-player?token=fixture-token">Morning player</a></h2>
+                            </div>
+                            <p class="cp-design-meta"><strong>Private</strong></p>
+                            <p class="cp-design-meta">Wear app · updated 12 Jan 2026</p>
+                            <p class="cp-design-meta"><code>morning-player</code></p>
+                            <div class="cp-design-actions">
+                              <a class="cp-action-chip" href="/ui-builder/morning-player?token=fixture-token">Open</a>
+                                          <details class="cp-design-duplicate">
+                              <summary class="cp-action-chip">Duplicate</summary>
+                              <form class="cp-design-form" method="post" action="/ui-builder/designs/copy?token=fixture-token">
+                                <input type="hidden" name="sourceDesignId" value="morning-player">
+                                <label class="cp-grant-ttl"><span>New design id</span><input type="text" name="designId"
+                                  value="shady-raccoon" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" required></label>
+                                <label class="cp-grant-ttl"><span>Visibility</span>
+                  <select name="visibility" aria-label="Design visibility">
+                    <option value="private" selected>Private — invited collaborators only</option>
+                    <option value="public">Public (read only) — anyone with the link</option>
+                  </select>
+                </label>
+                                <button class="cp-grant-approve" type="submit">Create the copy</button>
+                              </form>
+                            </details>
+                              <details class="cp-design-menu">
+                                <summary class="cp-action-chip" aria-label="More actions for Morning player" title="More actions">⋮</summary>
+                                <div class="cp-design-menu-panel">
+                                  <a class="cp-action-chip" href="/ui-builder/morning-player/history?token=fixture-token">History</a>
+                                  <a class="cp-action-chip" href="/ui-builder/morning-player/access?token=fixture-token">Share</a>
+                            <details class="cp-design-more">
+                  <summary>Folder · Media</summary>
+                  <form class="cp-design-form" method="post" action="/ui-builder/morning-player/folder?token=fixture-token">
+                    <label class="cp-grant-ttl"><span>Folder</span><input type="text" name="folder"
+                      value="Media" maxlength="160" list="cp-folder-options"
+                      placeholder="Leave empty for no folder"></label>
+                    <button class="cp-grant-approve" type="submit">Move</button>
+                  </form>
+                </details>
+                                        <details class="cp-design-more">
+                              <summary>Sharing</summary>
+                              <form method="post" action="/ui-builder/morning-player/access?token=fixture-token">
+                  <input type="hidden" name="returnTo" value="designs">
+                  <strong>Private</strong>.
+                  <button class="cp-grant-approve" type="submit"
+                    name="visibility" value="public">Make public</button>
+                </form><p><strong>Shared with:</strong></p><form method="post" action="/ui-builder/morning-player/access?token=fixture-token">
+                  <input type="hidden" name="returnTo" value="designs">
+                  <input type="hidden" name="actorId" value="github:colleague">
+                  <code>github:colleague</code> (editor)
+                  <button class="cp-grant-deny" type="submit" name="action" value="revoke">Remove</button>
+                </form>
+                              <form class="cp-grant-form" method="post" action="/ui-builder/morning-player/access?token=fixture-token">
+                                <input type="hidden" name="returnTo" value="designs">
+                                <label class="cp-grant-ttl"><span>Actor id</span><input type="text" name="actorId" placeholder="github:octocat" required></label>
+                                <label><input type="radio" name="role" value="viewer" checked> viewer</label>
+                                <label><input type="radio" name="role" value="editor"> editor</label>
+                                <button class="cp-grant-approve" type="submit" name="action" value="share">Share</button>
+                              </form>
+                            </details>
+                            <details class="cp-design-more cp-design-danger">
+                  <summary>Delete</summary>
+                  <form class="cp-design-form" method="post" action="/ui-builder/morning-player/delete?token=fixture-token">
+                    <p class="cp-grant-fineprint">This moves <code>morning-player</code> to the trash with
+                    its history, comments and access list. You can restore it from the trash below for a
+                    day; after that it is gone for good.</p>
+                    <button class="cp-grant-deny" type="submit" name="confirm" value="delete">Move to trash</button>
+                  </form>
+                </details>
+                                  <details class="cp-design-more">
+                                    <summary>Design details</summary>
+                                    <p class="cp-design-meta">wear-m3-catalog · revision 12</p>
+                                    <p class="cp-design-meta">owner · may read, write, export, manage_access, delete</p>
+                                  </details>
+                                </div>
+                              </details>
+                            </div>
+                          </div>
+                        </article>
+                </div>
+              </div>
+            </section>
+<section class="cp-design-folder" aria-label="No folder" data-cp-folder-index="1">
+  <div class="cp-design-folder-head">
+    <h2 class="cp-designs-h2 cp-design-folder-name">
+      <button type="button" class="cp-design-folder-toggle" aria-expanded="true" aria-controls="cp-folder-body-1">
+        <span class="cp-design-folder-chevron" aria-hidden="true">▾</span>
+        <span class="cp-design-folder-title">No folder</span>
+        <span class="cp-designs-count cp-design-folder-count">1 design</span>
+      </button>
+    </h2>
+    <div class="cp-design-folder-tools">
+      <button type="button" class="cp-action-chip cp-design-folder-focus" data-cp-folder-index="1" hidden>Open folder</button>
+
+
     </div>
-  </article>
+  </div>
+  <div class="cp-design-folder-body" id="cp-folder-body-1">
+    <div class="cp-designs-grid">
+    <article class="cp-card cp-design-card" data-cp-design="archived dashboard archived-dashboard m3-catalog" data-cp-design-id="archived-dashboard">
+      <span class="cp-design-thumb cp-design-thumb-empty" aria-hidden="true">◇</span>
+      <div class="cp-design-body">
+        <div class="cp-design-title-row">
+          <h2 class="cp-design-title"><a href="/ui-builder/archived-dashboard?token=fixture-token">Archived dashboard</a></h2>
+        </div>
+        <p class="cp-design-meta"><strong>Visibility unavailable</strong></p>
+        <p class="cp-design-meta">Mobile app · updated 9 Jan 2026</p>
+        <p class="cp-design-meta"><code>archived-dashboard</code></p>
+        <p class="cp-grant-withheld"><strong>This design cannot be opened:</strong> catalog unavailable for stored design archived-dashboard</p>
+        <div class="cp-design-actions">
+          <a class="cp-action-chip" href="/ui-builder/archived-dashboard?token=fixture-token">Open</a>
+
+          <details class="cp-design-menu">
+            <summary class="cp-action-chip" aria-label="More actions for Archived dashboard" title="More actions">⋮</summary>
+            <div class="cp-design-menu-panel">
+              <a class="cp-action-chip" href="/ui-builder/archived-dashboard/history?token=fixture-token">History</a>
+              <p class="cp-design-meta">Shared by <code>github:designer</code>; the owner manages its grants.</p>
+              <details class="cp-design-more">
+                <summary>Design details</summary>
+                <p class="cp-design-meta">m3-catalog · revision 7</p>
+                <p class="cp-design-meta">viewer · may read, export</p>
+              </details>
+            </div>
+          </details>
+        </div>
+      </div>
+    </article>
+    </div>
   </div>
 </section>
 <p class="cp-sub" id="cp-designs-none" hidden>No design here matches that.</p>

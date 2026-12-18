@@ -3283,6 +3283,23 @@ class ServeWebFixtureTest {
         suggestedDesignId = "cheeky-raccoon",
         navSuffix = "?token=fixture-token",
         version = version,
+        bulkFolderAction = "/ui-builder/designs/bulk-folder?token=fixture-token",
+        folderAccessAction = "/ui-builder/designs/folder-access?token=fixture-token",
+        folderPermissions =
+          mapOf(
+            "Media" to
+              ServeWeb.UiBuilderFolderPermissions(
+                publicRead = false,
+                grants =
+                  listOf(
+                    ServeWeb.UiBuilderAccessRow(
+                      actorId = "github:colleague",
+                      role = "editor",
+                      allowed = "read, write, export",
+                    ),
+                  ),
+              ),
+          ),
       )
     // The playground editor (`GET /playground`). Always token-gated (it runs user code), so the
     // fixture is the non-public form. Rendered with the catalog selector populated

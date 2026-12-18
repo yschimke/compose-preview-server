@@ -13,7 +13,9 @@ import ee.schimke.composeai.uibuilder.protocol.DesignEnvironmentV1
 import ee.schimke.composeai.uibuilder.protocol.DesignListItemV1
 import ee.schimke.composeai.uibuilder.protocol.DesignStateV1
 import ee.schimke.composeai.uibuilder.protocol.ExportCapabilitiesV1
+import ee.schimke.composeai.uibuilder.protocol.GrantActorAccessMutationV1
 import ee.schimke.composeai.uibuilder.protocol.LayoutDirectionV1
+import ee.schimke.composeai.uibuilder.protocol.RevokeActorAccessMutationV1
 import ee.schimke.composeai.uibuilder.protocol.ServiceErrorCodeV1
 import ee.schimke.composeai.uibuilder.protocol.ServiceSnapshotV1
 import ee.schimke.composeai.uibuilder.protocol.ThemeV1
@@ -131,6 +133,33 @@ class ServeUiBuilderDesignManagementRoutesTest {
               )
           is UiBuilderServiceRequest.GetDesignAccess ->
             UiBuilderServiceResponse.DesignAccess(request.designId, access(request.designId))
+          is UiBuilderServiceRequest.UpdateDesignAccess -> {
+            val current = access(request.designId)
+            var grants = current.actorGrants
+            for (mutation in request.mutations) {
+              when (mutation) {
+                is GrantActorAccessMutationV1 -> {
+                  grants =
+                    grants.filterNot { it.actorId == mutation.actorId } +
+                      ee.schimke.composeai.uibuilder.protocol.DesignActorGrantV1(
+                        actorId = mutation.actorId,
+                        role = mutation.role,
+                        allowedActions = mutation.allowedActions,
+                        grantedByActorId = call.actor.actorId,
+                        grantedAtEpochMillis = 1_700_000_200_000,
+                      )
+                }
+                is RevokeActorAccessMutationV1 -> {
+                  grants = grants.filterNot { it.actorId == mutation.actorId }
+                }
+                else -> Unit
+              }
+            }
+            val updated =
+              current.copy(accessRevision = current.accessRevision + 1, actorGrants = grants)
+            accessControls[request.designId] = updated
+            UiBuilderServiceResponse.DesignAccess(request.designId, updated)
+          }
           is UiBuilderServiceRequest.ListCatalogs ->
             UiBuilderServiceResponse.Catalogs(listOf(catalog))
           is UiBuilderServiceRequest.CreateDesign -> {
@@ -159,9 +188,14 @@ class ServeUiBuilderDesignManagementRoutesTest {
       ): Closeable = Closeable {}
     }
 
-  private fun access(designId: String) =
-    DesignAccessControlV1(accessRevision = 1, ownerActorId = OWNER, actorGrants = emptyList())
-      .also { require(designId.isNotBlank()) }
+  private val accessControls = ConcurrentHashMap<String, DesignAccessControlV1>()
+
+  private fun access(designId: String): DesignAccessControlV1 {
+    require(designId.isNotBlank())
+    return accessControls.computeIfAbsent(designId) {
+      DesignAccessControlV1(accessRevision = 1, ownerActorId = OWNER, actorGrants = emptyList())
+    }
+  }
 
   private val authorization = ServeUiBuilderAuthorization { call, _, _ ->
     when (val actor = call.request.headers["X-Test-Actor"]) {
@@ -405,6 +439,131 @@ class ServeUiBuilderDesignManagementRoutesTest {
     assertEquals(303, code)
     assertEquals("/ui-builder/from-one", location)
     assertTrue(documents.containsKey("from-one"))
+  }
+
+  @Test
+  fun `bulk folder move organizes multiple designs at once and rejects cross-origin`() {
+    documents["evening-player"] = document("evening-player", "Evening player")
+    documents["night-player"] = document("night-player", "Night player")
+
+    val (crossCode, _) =
+      post(
+        "/ui-builder/designs/bulk-folder",
+        FormBody.Builder().add("designId", "morning-player").add("folder", "Media").build(),
+        origin = "https://evil.example",
+      )
+    assertEquals(403, crossCode)
+
+    val (moveCode, moveLocation) =
+      post(
+        "/ui-builder/designs/bulk-folder",
+        FormBody.Builder()
+          .add("designId", "morning-player")
+          .add("designId", "evening-player")
+          .add("folder", "Media")
+          .build(),
+      )
+    assertEquals(303, moveCode)
+    assertTrue(moveLocation?.startsWith("/ui-builder/designs?") == true, moveLocation)
+
+    val page = designsPage()
+    val mediaSection =
+      page
+        .substringAfter("""<section class="cp-design-folder" aria-label="Media" """)
+        .substringBefore("</section>")
+    assertTrue("morning-player" in mediaSection, mediaSection)
+    assertTrue("evening-player" in mediaSection, mediaSection)
+    assertFalse("night-player" in mediaSection, mediaSection)
+
+    val (unfileCode, _) =
+      post(
+        "/ui-builder/designs/bulk-folder",
+        FormBody.Builder()
+          .add("designId", "morning-player")
+          .add("designId", "evening-player")
+          .add("folder", "")
+          .build(),
+      )
+    assertEquals(303, unfileCode)
+    assertFalse("""<section class="cp-design-folder"""" in designsPage())
+  }
+
+  @Test
+  fun `folder permissions apply to all owned designs in the folder and to designs moved in later`() {
+    documents["evening-player"] = document("evening-player", "Evening player")
+    documents["later-player"] = document("later-player", "Later player")
+
+    assertEquals(
+      303,
+      post(
+          "/ui-builder/designs/bulk-folder",
+          FormBody.Builder()
+            .add("designId", "morning-player")
+            .add("designId", "evening-player")
+            .add("folder", "Media")
+            .build(),
+        )
+        .first,
+    )
+
+    val (grantCode, _) =
+      post(
+        "/ui-builder/designs/folder-access",
+        FormBody.Builder()
+          .add("folder", "Media")
+          .add("actorId", "github:alice")
+          .add("role", "editor")
+          .add("action", "share")
+          .build(),
+      )
+    assertEquals(303, grantCode)
+    assertEquals(
+      listOf("github:alice" to DesignAccessRoleV1.EDITOR),
+      access("morning-player").actorGrants.map { it.actorId to it.role },
+    )
+    assertEquals(
+      listOf("github:alice" to DesignAccessRoleV1.EDITOR),
+      access("evening-player").actorGrants.map { it.actorId to it.role },
+    )
+    assertEquals(emptyList(), access("later-player").actorGrants)
+
+    val (publicCode, _) =
+      post(
+        "/ui-builder/designs/folder-access",
+        FormBody.Builder().add("folder", "Media").add("visibility", "public").build(),
+      )
+    assertEquals(303, publicCode)
+    assertTrue(ServeUiBuilderVisibility.isPublic(access("morning-player")))
+    assertTrue(ServeUiBuilderVisibility.isPublic(access("evening-player")))
+    assertFalse(ServeUiBuilderVisibility.isPublic(access("later-player")))
+
+    // Moving a design into Media later inherits both the collaborator grant and public visibility.
+    assertEquals(
+      303,
+      post("/ui-builder/later-player/folder", FormBody.Builder().add("folder", "Media").build())
+        .first,
+    )
+    assertTrue(ServeUiBuilderVisibility.isPublic(access("later-player")))
+    assertTrue(
+      access("later-player").actorGrants.any {
+        it.actorId == "github:alice" && it.role == DesignAccessRoleV1.EDITOR
+      },
+    )
+
+    // Revoking at the folder level removes the collaborator from every design in the folder.
+    val (revokeCode, _) =
+      post(
+        "/ui-builder/designs/folder-access",
+        FormBody.Builder()
+          .add("folder", "Media")
+          .add("actorId", "github:alice")
+          .add("action", "revoke")
+          .build(),
+      )
+    assertEquals(303, revokeCode)
+    assertFalse(access("morning-player").actorGrants.any { it.actorId == "github:alice" })
+    assertFalse(access("evening-player").actorGrants.any { it.actorId == "github:alice" })
+    assertFalse(access("later-player").actorGrants.any { it.actorId == "github:alice" })
   }
 
   private fun listItem(document: DesignDocumentV1): DesignListItemV1 =

@@ -6876,6 +6876,9 @@ class ServeHttpServer(
     // Copy from an existing design. Registered before the compatibility route below, whose
     // `{catalog}` would otherwise swallow `designs`.
     post("${base}/designs/copy") { handleUiBuilderCopy() }
+    // Bulk folder moves and folder-level sharing/visibility from the designs file manager.
+    post("${base}/designs/bulk-folder") { handleUiBuilderBulkFolderMove() }
+    post("${base}/designs/folder-access") { handleUiBuilderFolderAccessUpdate() }
     // Start a design from a seed document a listed site prepared (--ui-builder-import-origins).
     // Under `designs/`, like copy, so it never shadows a design whose id is `import`.
     if (uiBuilderImportOrigins.isNotEmpty()) {
@@ -16349,6 +16352,24 @@ class ServeHttpServer(
     }
   }
 
+  private fun RoutingContext.designsRedirectUrl(
+    notice: String = "",
+    folder: String? = null,
+  ): String {
+    val base = "/ui-builder/designs${agentGrantTokenQuery()}"
+    val extra = buildList {
+      if (folder != null) add("folder" to folder)
+      if (notice.isNotBlank()) add("notice" to notice)
+    }
+    if (extra.isEmpty()) return base
+    val sep = if ("?" in base) "&" else "?"
+    return base +
+      sep +
+      extra.joinToString("&") { (name, value) ->
+        "${WebEscaping.urlEncodeSegment(name)}=${WebEscaping.urlEncodeSegment(value)}"
+      }
+  }
+
   /** `POST /ui-builder/{designId}/folder` — move a design in the shared server file manager. */
   private suspend fun RoutingContext.handleUiBuilderFolderMove() {
     if (!isSameOriginFormSubmission()) {
@@ -16374,12 +16395,23 @@ class ServeHttpServer(
       )
       return
     }
-    val folder = call.receiveParameters()["folder"]
-    when (val result = withContext(Dispatchers.IO) { store.move(designId, folder) }) {
+    val form = call.receiveParameters()
+    val folder = form["folder"]
+    val normalized = folder?.trim()?.takeIf { it.isNotEmpty() }
+    val returnFolder = form["returnFolder"]
+    when (val result = withContext(Dispatchers.IO) { store.move(designId, normalized) }) {
       FolderWriteResult.Stored -> {
+        val appliedPerms =
+          applyFolderPermissionsToDesign(service, store, actor, designId, normalized)
+        val notice =
+          when {
+            normalized == null -> "Removed $designId from its folder."
+            appliedPerms -> "Moved $designId to \"$normalized\" and applied folder permissions."
+            else -> "Moved $designId to \"$normalized\"."
+          }
         call.response.headers.append(
           HttpHeaders.Location,
-          "/ui-builder/designs${agentGrantTokenQuery()}",
+          designsRedirectUrl(notice = notice, folder = returnFolder),
         )
         call.respond(HttpStatusCode.SeeOther)
       }
@@ -16388,6 +16420,226 @@ class ServeHttpServer(
       is FolderWriteResult.Failed ->
         call.respondText(result.reason, status = HttpStatusCode.InternalServerError)
     }
+  }
+
+  /** `POST /ui-builder/designs/bulk-folder` — move multiple designs into or out of a folder. */
+  private suspend fun RoutingContext.handleUiBuilderBulkFolderMove() {
+    if (!isSameOriginFormSubmission()) {
+      call.respondText("cross-site folder changes are refused", status = HttpStatusCode.Forbidden)
+      return
+    }
+    val service = designService
+    val authorization = uiBuilderAuthorization
+    val store = uiBuilderFolderStore
+    if (service == null || authorization == null || store == null) {
+      call.respondText("folder storage is unavailable", status = HttpStatusCode.NotFound)
+      return
+    }
+    val actor = authorizeUiBuilderPage(authorization, UiBuilderRouteCapability.WRITE) ?: return
+    val form = call.receiveParameters()
+    val designIds =
+      form.getAll("designId").orEmpty().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    val folder = form["folder"]
+    val normalized = folder?.trim()?.takeIf { it.isNotEmpty() }
+    val returnFolder = form["returnFolder"]
+    val folderError = store.validateFolderName(normalized)
+    if (folderError != null) {
+      call.respondText(folderError, status = HttpStatusCode.UnprocessableEntity)
+      return
+    }
+    if (designIds.isEmpty()) {
+      call.response.headers.append(
+        HttpHeaders.Location,
+        designsRedirectUrl(notice = "No designs were selected.", folder = returnFolder),
+      )
+      call.respond(HttpStatusCode.SeeOther)
+      return
+    }
+    var moved = 0
+    var skipped = 0
+    var permsApplied = 0
+    for (designId in designIds) {
+      val actions = service.designActions(actor, designId)
+      if (actions == null || !actions.contains(DesignAccessActionV1.WRITE)) {
+        skipped += 1
+        continue
+      }
+      when (withContext(Dispatchers.IO) { store.move(designId, normalized) }) {
+        FolderWriteResult.Stored -> {
+          moved += 1
+          if (applyFolderPermissionsToDesign(service, store, actor, designId, normalized)) {
+            permsApplied += 1
+          }
+        }
+        is FolderWriteResult.Refused,
+        is FolderWriteResult.Failed -> skipped += 1
+      }
+    }
+    val noun = if (moved == 1) "design" else "designs"
+    val baseNotice =
+      when {
+        moved == 0 -> "No designs were moved."
+        normalized == null -> "Removed $moved $noun from their folder."
+        permsApplied > 0 -> "Moved $moved $noun to \"$normalized\" and applied folder permissions."
+        else -> "Moved $moved $noun to \"$normalized\"."
+      }
+    val notice =
+      if (skipped > 0 && moved > 0) "$baseNotice ($skipped skipped without write access.)"
+      else baseNotice
+    call.response.headers.append(
+      HttpHeaders.Location,
+      designsRedirectUrl(notice = notice, folder = returnFolder),
+    )
+    call.respond(HttpStatusCode.SeeOther)
+  }
+
+  /**
+   * `POST /ui-builder/designs/folder-access` — grant/revoke permissions or set visibility at the
+   * folder level, persisting the rule for the owner and applying it to every design they own in
+   * that folder.
+   */
+  private suspend fun RoutingContext.handleUiBuilderFolderAccessUpdate() {
+    if (!isSameOriginFormSubmission()) {
+      call.respondText("cross-site sharing is refused", status = HttpStatusCode.Forbidden)
+      return
+    }
+    val service = designService
+    val authorization = uiBuilderAuthorization
+    val store = uiBuilderFolderStore
+    if (service == null || authorization == null || store == null) {
+      call.respondText("folder storage is unavailable", status = HttpStatusCode.NotFound)
+      return
+    }
+    val actor = authorizeUiBuilderPage(authorization, UiBuilderRouteCapability.WRITE) ?: return
+    val form = call.receiveParameters()
+    val folder = form["folder"].orEmpty().trim()
+    val returnFolder = form["returnFolder"]
+    if (folder.isEmpty()) {
+      call.response.headers.append(
+        HttpHeaders.Location,
+        designsRedirectUrl(notice = "A folder name is required.", folder = returnFolder),
+      )
+      call.respond(HttpStatusCode.SeeOther)
+      return
+    }
+    val folderError = store.validateFolderName(folder)
+    if (folderError != null) {
+      call.respondText(folderError, status = HttpStatusCode.UnprocessableEntity)
+      return
+    }
+    val visibility = form["visibility"]?.takeIf { it == "public" || it == "private" }
+    val target = form["actorId"].orEmpty().trim()
+    val revoking = form["action"] == "revoke"
+    val role =
+      if (form["role"] == "editor") DesignAccessRoleV1.EDITOR else DesignAccessRoleV1.VIEWER
+
+    if (visibility == null) {
+      if (ServeUiBuilderVisibility.isReservedActor(target)) {
+        call.response.headers.append(
+          HttpHeaders.Location,
+          designsRedirectUrl(
+            notice =
+              "$target stands for everyone; use Make all public or Make all private instead.",
+            folder = returnFolder,
+          ),
+        )
+        call.respond(HttpStatusCode.SeeOther)
+        return
+      }
+      if (target.isBlank() || target == actor.actorId) {
+        call.response.headers.append(
+          HttpHeaders.Location,
+          designsRedirectUrl(
+            notice =
+              if (target.isBlank()) "Nothing was shared: no actor id was given."
+              else "That is your own actor id; owner access is not a grant to add or remove.",
+            folder = returnFolder,
+          ),
+        )
+        call.respond(HttpStatusCode.SeeOther)
+        return
+      }
+    }
+
+    val writeResult =
+      withContext(Dispatchers.IO) {
+        when {
+          visibility != null ->
+            store.setFolderVisibility(actor.actorId, folder, visibility == "public")
+          revoking -> store.revokeFolderAccess(actor.actorId, folder, target)
+          else -> store.grantFolderAccess(actor.actorId, folder, target, role.name.lowercase())
+        }
+      }
+    when (writeResult) {
+      FolderWriteResult.Stored -> Unit
+      is FolderWriteResult.Refused -> {
+        call.respondText(writeResult.reason, status = HttpStatusCode.UnprocessableEntity)
+        return
+      }
+      is FolderWriteResult.Failed -> {
+        call.respondText(writeResult.reason, status = HttpStatusCode.InternalServerError)
+        return
+      }
+    }
+
+    val allFolders = withContext(Dispatchers.IO) { store.readAll() }
+    val ownedDesignIds = mutableListOf<String>()
+    var cursor: String? = null
+    do {
+      when (val response = service.executeMapped(ListDesignsRequestV1(cursor, 200), actor)) {
+        is UiBuilderServiceResponse.Designs -> {
+          for (item in response.designs) {
+            if (
+              item.requesterAccess.role == DesignAccessRoleV1.OWNER &&
+                allFolders[item.designId] == folder
+            ) {
+              ownedDesignIds += item.designId
+            }
+          }
+          cursor = response.nextCursor
+        }
+        else -> cursor = null
+      }
+    } while (cursor != null)
+
+    val mutation =
+      when {
+        visibility == "public" -> ServeUiBuilderVisibility.makePublic()
+        visibility == "private" -> ServeUiBuilderVisibility.makePrivate()
+        revoking -> RevokeActorAccessMutationV1(target)
+        else -> folderGrantMutation(target, role)
+      }
+    var updatedCount = 0
+    for (designId in ownedDesignIds) {
+      val current =
+        (service.executeMapped(GetDesignAccessRequestV1(designId), actor)
+            as? UiBuilderServiceResponse.DesignAccess)
+          ?.access ?: continue
+      val updated =
+        service.executeMapped(
+          UpdateDesignAccessRequestV1(designId, current.accessRevision, listOf(mutation)),
+          actor,
+        )
+      if (updated is UiBuilderServiceResponse.DesignAccess) {
+        updatedCount += 1
+      }
+    }
+
+    val countLabel = "$updatedCount design${if (updatedCount == 1) "" else "s"}"
+    val notice =
+      when {
+        visibility == "public" ->
+          "Folder \"$folder\" is now public (read only) — applied to $countLabel."
+        visibility == "private" -> "Folder \"$folder\" is now private — applied to $countLabel."
+        revoking -> "Removed $target from folder \"$folder\" — applied to $countLabel."
+        else ->
+          "Granted $target ${role.name.lowercase()} access to folder \"$folder\" — applied to $countLabel."
+      }
+    call.response.headers.append(
+      HttpHeaders.Location,
+      designsRedirectUrl(notice = notice, folder = returnFolder),
+    )
+    call.respond(HttpStatusCode.SeeOther)
   }
 
   /**
@@ -16616,6 +16868,28 @@ class ServeHttpServer(
               "/ui-builder/${WebEscaping.urlEncodeSegment(it.designId)}/restore$tokenQuery",
           )
         }
+    val folderPermissions =
+      withContext(Dispatchers.IO) {
+        uiBuilderFolderStore?.readPermissions(actor.actorId).orEmpty().mapValues { (_, record) ->
+          ServeWeb.UiBuilderFolderPermissions(
+            publicRead = record.publicRead,
+            grants =
+              record.grants.map { grant ->
+                ServeWeb.UiBuilderAccessRow(
+                  actorId = grant.actorId,
+                  role = grant.role,
+                  allowed = if (grant.role == "editor") "read, write, export" else "read, export",
+                )
+              },
+          )
+        }
+      }
+    val bulkFolderAction =
+      if (uiBuilderFolderStore != null && mayCreate) "/ui-builder/designs/bulk-folder$tokenQuery"
+      else ""
+    val folderAccessAction =
+      if (uiBuilderFolderStore != null && mayCreate) "/ui-builder/designs/folder-access$tokenQuery"
+      else ""
     val skin = call.siteSkin()
     markGeneration("static-page", "no-store")
     call.respondText(
@@ -16640,6 +16914,9 @@ class ServeHttpServer(
         requestAccessHref = requestAccessHref,
         trash = trash,
         brand = profile?.pageBrand(),
+        bulkFolderAction = bulkFolderAction,
+        folderAccessAction = folderAccessAction,
+        folderPermissions = folderPermissions,
       ),
       ContentType.Text.Html,
     )

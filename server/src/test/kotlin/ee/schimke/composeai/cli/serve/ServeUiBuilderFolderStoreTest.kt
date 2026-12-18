@@ -65,4 +65,57 @@ class ServeUiBuilderFolderStoreTest {
 
     assertEquals(emptyMap(), store.readAll())
   }
+
+  @Test
+  fun `folder permissions persist per owner and survive reopening the store`() {
+    assertEquals(
+      FolderWriteResult.Stored,
+      store.grantFolderAccess("github:owner", "wear", "github:alice", "viewer"),
+    )
+    assertEquals(
+      FolderWriteResult.Stored,
+      store.grantFolderAccess("github:owner", "wear", "github:alice", "editor"),
+    )
+    assertEquals(
+      FolderWriteResult.Stored,
+      store.setFolderVisibility("github:owner", "wear", publicRead = true),
+    )
+    assertEquals(
+      FolderWriteResult.Stored,
+      store.grantFolderAccess("github:other", "wear", "github:bob", "viewer"),
+    )
+
+    val reopened = ServeUiBuilderFolderStore(root)
+    val ownerPerms = reopened.readFolderPermissions("github:owner", "wear")
+    assertEquals(true, ownerPerms?.publicRead)
+    assertEquals(listOf(FolderGrantRecord("github:alice", "editor")), ownerPerms?.grants)
+
+    val otherPerms = reopened.readFolderPermissions("github:other", "wear")
+    assertEquals(null, otherPerms?.publicRead)
+    assertEquals(listOf(FolderGrantRecord("github:bob", "viewer")), otherPerms?.grants)
+
+    assertEquals(
+      FolderWriteResult.Stored,
+      reopened.revokeFolderAccess("github:owner", "wear", "github:alice"),
+    )
+    val afterRevoke = reopened.readFolderPermissions("github:owner", "wear")
+    assertEquals(true, afterRevoke?.publicRead)
+    assertEquals(emptyList(), afterRevoke?.grants)
+  }
+
+  @Test
+  fun `folder permissions refuse invalid folder names and roles`() {
+    assertIs<FolderWriteResult.Refused>(
+      store.grantFolderAccess("github:owner", "", "github:alice", "viewer"),
+    )
+    assertIs<FolderWriteResult.Refused>(
+      store.grantFolderAccess("github:owner", "wear", "", "viewer"),
+    )
+    assertIs<FolderWriteResult.Refused>(
+      store.grantFolderAccess("github:owner", "wear", "github:alice", "owner"),
+    )
+    assertIs<FolderWriteResult.Refused>(
+      store.setFolderVisibility("github:owner", "x".repeat(161), true),
+    )
+  }
 }
