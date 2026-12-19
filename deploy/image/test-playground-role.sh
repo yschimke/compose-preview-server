@@ -98,9 +98,18 @@ has --image-upload-repo ||
   note "the ui-builder role drops --image-upload-repo, so every cookie preview signs is rejected"
 
 run SERVE_UI_BUILDER_EXTERNAL=1 || note "preview with SERVE_UI_BUILDER_EXTERNAL=1 did not start: $(tail -1 "${work}/log")"
-for forbidden in --ui-builder-dir --ui-builder-state-dir --ui-builder-catalogs; do
+for forbidden in --ui-builder-dir --ui-builder-catalogs --ui-builder-upstream; do
   has "${forbidden}" && note "preview with SERVE_UI_BUILDER_EXTERNAL=1 kept ${forbidden}"
 done
+# No store of its own: the catalogs.json editor pin alone would open one over the builder container's
+# directory, a second copy of every design that agents' MCP edits went to.
+grep -A1 -x -- --ui-builder-state-dir "${work}/out" | grep -qx none ||
+  note "preview with SERVE_UI_BUILDER_EXTERNAL=1 does not pass --ui-builder-state-dir none"
+
+run SERVE_UI_BUILDER_EXTERNAL=1 SERVE_UI_BUILDER_UPSTREAM_URL=http://ui-builder:8080 ||
+  note "preview with an upstream did not start: $(tail -1 "${work}/log")"
+grep -A1 -x -- --ui-builder-upstream "${work}/out" | grep -qx http://ui-builder:8080 ||
+  note "SERVE_UI_BUILDER_UPSTREAM_URL is not passed as --ui-builder-upstream"
 
 # --- a typo fails loudly rather than starting the wrong server -----------------------------------
 if run SERVE_ROLE=playgorund; then

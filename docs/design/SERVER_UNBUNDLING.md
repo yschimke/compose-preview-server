@@ -125,6 +125,15 @@ Move order, smallest coupling first:
 When nothing is forwarded any more, the legacy container is removed, `SERVE_UI_BUILDER_EXTERNAL=1`
 becomes the only mode, and the jars leave `:server`.
 
+Until then, `SERVE_UI_BUILDER_EXTERNAL=1` must mean that `preview` holds no designs at all. It once
+did not: the `catalogs.json` editor pin gave `preview` an editor directory, and its design store
+defaulted to `ui-builder-state` beside the shared `/config/catalogs.json`, the same directory the
+`ui-builder` container owns. Agents' `ui_builder_*` calls on preview.coo.ee's `/mcp` edited that
+second copy, which the editor never showed, and both processes wrote one directory. The entrypoint
+now passes `--ui-builder-state-dir none` in that mode, and `SERVE_UI_BUILDER_UPSTREAM_URL`
+(`--ui-builder-upstream`) sends those tool calls to the `ui-builder` container, which answers them
+from the one store (`ServeUiBuilderMcpUpstream`).
+
 ### 4. The hosted MCP moves to compose-preview-mcp
 
 Once the catalog read API and the render request are typed, `ServeCatalogMcp` and

@@ -87,6 +87,17 @@
             "playground"
           ]
         },
+        "upstreamUrl": {
+          "description": "With SERVE_UI_BUILDER_EXTERNAL=1, the builder container this server forwards its `ui_builder_*` MCP tools and view images to, so `/mcp` reaches the one design store. Unset, `/mcp` lists no builder tools.",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:https?://[^\\s/?#@]+(?:/[^\\s]*)?)$",
+          "x-env": "SERVE_UI_BUILDER_UPSTREAM_URL",
+          "x-apply": "restart",
+          "x-roles": [
+            "preview"
+          ]
+        },
         "importOrigins": {
           "description": "Sites whose seed documents a signed-in person may start a UI-builder design from, at `/ui-builder/designs/import?url=<seed URL on that origin>`. The design is created as that person, private to them; the site holds no credential on this server. Off when empty.",
           "type": "array",

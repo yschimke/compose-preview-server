@@ -282,6 +282,11 @@ class ServeHttpServer(
    */
   private val sites: ServeSiteRegistry = ServeSiteRegistry.empty(),
   private val uiBuilderHost: String? = null,
+  /**
+   * `--ui-builder-upstream`: the process that holds the designs, when it is not this one. The
+   * builder's MCP tools are listed here and answered there; see [ServeUiBuilderMcpUpstream].
+   */
+  private val uiBuilderUpstream: ServeUiBuilderMcpUpstream? = null,
   private val uiBuilderStartUrl: String? = null,
   /**
    * `--cli-start-url`: the CLI and project-previews guide `/start` sends a visitor to on every host
@@ -966,6 +971,7 @@ class ServeHttpServer(
         renderSemaphore,
         projectHistory = projectHistory,
         uiBuilder = uiBuilderMcp,
+        uiBuilderUpstream = uiBuilderUpstream.takeIf { uiBuilderMcp == null },
         uiBuilderEditor = uiBuilderEditorApp,
         uiBuilderNative = admittedNativePreview != null,
         catalogNativeRender = featureFlags.catalogNativeRender,
@@ -10597,6 +10603,40 @@ class ServeHttpServer(
       }
     }
 
+    // The builder's tools, where another process holds the designs: sent there as they came, and
+    // its answer returned unchanged. Never beside a local door, so one store answers them.
+    val upstream = uiBuilderUpstream?.takeIf { uiBuilderMcp == null && it.forwards(request) }
+    if (upstream != null) {
+      val answer =
+        try {
+          upstream.forward(
+            bytes.decodeToString(),
+            // A `?token=` the local gate accepted travels as the header the upstream reads.
+            header = { name ->
+              call.request.headers[name]
+                ?: call.request.queryParameters["token"]?.takeIf {
+                  name.equals(TOKEN_HEADER, ignoreCase = true)
+                }
+            },
+            forwardedProto = externalOrigin().substringBefore("://"),
+          )
+        } catch (e: Exception) {
+          call.respondText(
+            "the UI builder did not answer: ${e.message}",
+            status = HttpStatusCode.BadGateway,
+          )
+          return
+        }
+      answer.wwwAuthenticate?.let { call.response.headers.append(HttpHeaders.WWWAuthenticate, it) }
+      call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+      call.respondText(
+        answer.body,
+        answer.contentType?.let(ContentType::parse) ?: ContentType.Application.Json,
+        HttpStatusCode.fromValue(answer.status),
+      )
+      return
+    }
+
     suspend fun dispatch(
       interaction: ServeCatalogMcp.ClientInteraction =
         ServeCatalogMcp.ClientInteraction.Unsupported,
@@ -10724,6 +10764,19 @@ class ServeHttpServer(
     val signature = params["sig"]
     if (uri == null || expiry == null || signature == null) {
       return call.respond(HttpStatusCode.NotFound)
+    }
+    // A builder view is kept, and its link signed, by the process that holds the designs; its
+    // links carry this server's canonical origin, so they arrive here.
+    val upstream = uiBuilderUpstream?.takeIf { uiBuilderMcp == null }
+    if (upstream != null && uri.startsWith(ServeUiBuilderMcpUpstream.BUILDER_RESOURCE_PREFIX)) {
+      val image =
+        try {
+          upstream.image(ServeCatalogMcp.IMAGE_URL_PATH + requestQuerySuffix())
+        } catch (e: Exception) {
+          null
+        } ?: return call.respond(HttpStatusCode.NotFound)
+      call.response.headers.append(HttpHeaders.CacheControl, "private, max-age=300")
+      return call.respondBytes(image, ContentType.Image.PNG)
     }
     val png =
       try {
