@@ -311,6 +311,10 @@ class ServeAgentGrantRoutingTest {
       result["instructions"]!!.jsonPrimitive.content.contains("`home` is canonical"),
       "a catalog-only host must not advertise UI-builder rules",
     )
+    assertFalse(
+      result["instructions"]!!.jsonPrimitive.content.contains("ui-builder-read"),
+      "a catalog-only host must not ask for UI-builder capabilities",
+    )
 
     val listed = mcpAnonymous("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""")
     assertEquals(200, listed.first)

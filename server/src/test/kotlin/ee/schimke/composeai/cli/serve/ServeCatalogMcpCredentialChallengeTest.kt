@@ -16,6 +16,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -106,6 +107,24 @@ class ServeCatalogMcpCredentialChallengeTest {
       )
     assertNull(reply.challenge)
     assertEquals("true", reply.result()["isError"]!!.jsonPrimitive.content)
+  }
+
+  @Test
+  fun `a capability refusal names the capability and tells it apart from design sharing`() {
+    val reply =
+      call(
+        ServeUiBuilderMcp.LIST_DESIGNS,
+        "{}",
+        uiBuilder = ServeUiBuilderMcp(service),
+        uiBuilderDecision = UiBuilderAuthorizationDecision.Forbidden,
+      )
+    val text =
+      reply.result()["content"]!!.jsonArray.single().jsonObject["text"]!!.jsonPrimitive.content
+    // The wire name is what request_access takes, so the agent can ask for exactly that.
+    assertTrue("'ui-builder-read'" in text, text)
+    assertTrue("request_access" in text, text)
+    // A design-sharing refusal is a different check that a new grant does not fix.
+    assertTrue("actor may not read design" in text, text)
   }
 
   @Test
