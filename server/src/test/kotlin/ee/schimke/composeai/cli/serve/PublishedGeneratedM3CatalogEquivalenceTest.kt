@@ -2,6 +2,7 @@ package ee.schimke.composeai.cli.serve
 
 import ee.schimke.composeai.discovery.ComponentRecord
 import ee.schimke.composeai.discovery.ComponentRecordFile
+import ee.schimke.composeai.uibuilder.export.ScreenDocumentProjection
 import ee.schimke.composeai.uibuilder.export.ScreenExportGate
 import ee.schimke.composeai.uibuilder.protocol.AnimationStateV1
 import ee.schimke.composeai.uibuilder.protocol.BooleanValueV1
@@ -556,6 +557,8 @@ class PublishedGeneratedM3CatalogEquivalenceTest {
     val refused = sortedMapOf<String, String>()
     val offered = composed.components.filter { it.componentId.startsWith("m3/") }
     for (component in offered) {
+      // Asserted below as delegation: what it writes is the builder's.
+      if (component.componentId == "m3/search-bar") continue
       val generated = executor.generate(screenAround(component))
       if (generated is ScreenGeneratorComposeExportExecutor.Generated.Refused) {
         val reason = generated.reasons.first()
@@ -574,24 +577,53 @@ class PublishedGeneratedM3CatalogEquivalenceTest {
       "the set of published m3 components the generator cannot write has changed",
     )
 
-    // `m3/search-bar` refuses above only because the probe authors `expanded = true`.
+    // `m3/search-bar`'s export is the builder's: the server's answer is the library's, for the
+    // record it resolves. Collapsed is written for the `state` overload this record carries;
+    // whether expanded is, is the builder's call.
     val searchBar = offered.single { it.componentId == "m3/search-bar" }
-    val probe = screenAround(searchBar)
-    val collapsed =
-      executor.generate(
+    // The record the server resolves the node against: the published id added to the component.
+    val published = composedRecords.getValue("m3/search-bar")
+    val searchBarRecord =
+      record
+        .newBuilder()
+        .apply {
+          components =
+            record.components
+              .filter { it.canonicalId == published.canonicalId }
+              .map {
+                it.newBuilder().apply { componentIds = it.componentIds + "m3/search-bar" }.build()
+              }
+        }
+        .build()
+    for (expanded in listOf(false, true)) {
+      val probe = screenAround(searchBar)
+      val document =
         probe.copy(
           nodes =
             LinkedHashMap(
               probe.nodes.mapValues { (_, node) ->
-                node.copy(properties = node.properties + ("expanded" to BooleanValueV1(false)))
+                node.copy(properties = node.properties + ("expanded" to BooleanValueV1(expanded)))
               },
             ),
-        ),
-      )
-    assertTrue(
-      collapsed is ScreenGeneratorComposeExportExecutor.Generated.Emitted,
-      "a collapsed m3/search-bar exports for the `state` overload: $collapsed",
-    )
+        )
+      val library =
+        (ScreenDocumentProjection.project(document) as ScreenDocumentProjection.Outcome.Projected)
+          .forRecord(searchBarRecord)
+      val server = executor.generate(document)
+      when (library) {
+        is ScreenDocumentProjection.Outcome.Projected ->
+          assertTrue(
+            server is ScreenGeneratorComposeExportExecutor.Generated.Emitted,
+            "expanded=$expanded: the library writes this search bar, the server refused: $server",
+          )
+        is ScreenDocumentProjection.Outcome.Refused ->
+          assertEquals(
+            library.reasons,
+            (server as? ScreenGeneratorComposeExportExecutor.Generated.Refused)?.reasons,
+            "expanded=$expanded: the server's refusal is the library's",
+          )
+      }
+    }
 
     // Every allowed value of every enumerated required property, not just the first: e.g.
     // `m3/text-field` passed on `filled` while `outlined` refused due to a wrong callable in the
@@ -891,12 +923,6 @@ class PublishedGeneratedM3CatalogEquivalenceTest {
           "a member of androidx.compose.material3.SplitButtonDefaults, so a call site needs an instance of it",
         "m3/range-slider" to
           "no placeholder can be written for required parameter `value: ClosedFloatingPointRange<Float>`",
-        // The probe authors `expanded = true`. Collapsed, the bar is written for the record's
-        // `SearchBar(state, inputField)` overload (asserted in the test); expanded, it is not.
-        "m3/search-bar" to
-          "an expanded `SearchBar` cannot be written: the overload this catalog records, " +
-            "`SearchBar(state, inputField)`, draws only the collapsed bar, and its expanded view " +
-            "is a separate `ExpandedFullScreenSearchBar` the catalog does not offer",
         "m3/search-input-field" to
           "a member of androidx.compose.material3.SearchBarDefaults, so a call site needs an instance of it",
         "m3/segmented-button" to
