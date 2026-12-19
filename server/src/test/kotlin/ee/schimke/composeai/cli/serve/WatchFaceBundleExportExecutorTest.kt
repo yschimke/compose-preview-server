@@ -327,6 +327,24 @@ class WatchFaceBundleExportExecutorTest {
   }
 
   @Test
+  fun `a font pinned as preview still gets the preview drawable`() {
+    val ttf = byteArrayOf(0, 1, 0, 0, 9)
+    val document =
+      withText(template("digital-watch-face"), "preview")
+        .copy(
+          assets =
+            mapOf("preview" to AssetBindingV1("font/ttf", "f1", UploadedAssetSourceV1("f1"))),
+        )
+    val artifact =
+      WatchFaceBundleExportExecutor(renderer, MemoryAssets(mapOf("f1" to ttf)))
+        .export(request(document))
+    assertEquals(emptyList(), errors(artifact))
+    val files = unzip(artifact)
+    assertContentEquals(ttf, files.getValue("res/font/preview.ttf"))
+    assertTrue("res/drawable/preview.png" in files)
+  }
+
+  @Test
   fun `a family naming a pinned bitmap, not a font, is refused`() {
     val document =
       withText(template("digital-watch-face"), "logo")

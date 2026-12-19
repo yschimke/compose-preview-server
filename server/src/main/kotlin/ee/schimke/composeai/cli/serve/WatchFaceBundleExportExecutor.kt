@@ -229,7 +229,13 @@ internal class WatchFaceBundleExportExecutor(
           ),
         )
       }
-      if (files.none { it.fileName.substringBeforeLast('.') == WatchFaceDrawables.PREVIEW }) {
+      // Only a drawable is the preview: a font pinned under `preview` is `font/preview.ttf`.
+      if (
+        files.none {
+          it.directory.startsWith("drawable") &&
+            it.fileName.substringBeforeLast('.') == WatchFaceDrawables.PREVIEW
+        }
+      ) {
         val (png, why) = preview()
         files +=
           WffResourceFile(
