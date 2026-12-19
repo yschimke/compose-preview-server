@@ -64,8 +64,9 @@ class ServeUiBuilderMcpUpstream(
     return when ((request["method"] as? JsonPrimitive)?.contentOrNull) {
       "tools/call" -> isBuilderTool((params["name"] as? JsonPrimitive)?.contentOrNull)
       "resources/read" ->
-        (params["uri"] as? JsonPrimitive)?.contentOrNull?.startsWith(BUILDER_RESOURCE_PREFIX) ==
-          true
+        (params["uri"] as? JsonPrimitive)?.contentOrNull?.let { uri ->
+          uri.startsWith(BUILDER_RESOURCE_PREFIX) || uri == ServeUiBuilderEditorApp.RESOURCE_URI
+        } == true
       else -> false
     }
   }

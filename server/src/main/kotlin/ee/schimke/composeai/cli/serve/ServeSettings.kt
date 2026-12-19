@@ -285,6 +285,18 @@ object ServeSettings {
         BOTH,
       ),
       Setting(
+        "uiBuilder.upstreamUrl",
+        "SERVE_UI_BUILDER_UPSTREAM_URL",
+        Type.Text(
+          pattern = Regex("https?://[^\\s/?#@]+(?:/[^\\s]*)?"),
+          patternHint = "an HTTP(S) URL without credentials, such as http://ui-builder:8080",
+        ),
+        Apply.RESTART,
+        "With SERVE_UI_BUILDER_EXTERNAL=1, the builder container this server forwards its " +
+          "`ui_builder_*` MCP tools and view images to, so `/mcp` reaches the one design " +
+          "store. Unset, `/mcp` lists no builder tools.",
+      ),
+      Setting(
         "uiBuilder.importOrigins",
         "SERVE_UI_BUILDER_IMPORT_ORIGINS",
         Type.Names(

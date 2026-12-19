@@ -149,6 +149,14 @@ class ServeUiBuilderMcpUpstreamTest {
         ),
       ),
     )
+    // The editor MCP App the upstream's tool declarations advertise.
+    assertTrue(
+      upstream.forwards(
+        message(
+          """{"method":"resources/read","params":{"uri":"${ServeUiBuilderEditorApp.RESOURCE_URI}"}}""",
+        ),
+      ),
+    )
     assertFalse(
       upstream.forwards(
         message("""{"method":"tools/call","params":{"name":"catalog_render_preview"}}"""),
