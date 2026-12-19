@@ -225,6 +225,7 @@ class ServePushNotifierTest {
         designs = { PushDesign(title = "Checkout", ownerActorId = "github:alice") },
         canRead = { _, _ -> true },
         baseUrl = { "https://preview.example" },
+        transport = HttpPushTransport(okhttp3.Dns.SYSTEM),
         endpointAllowed = { true },
         onLog = { logs += it },
         debounceMillis =
@@ -306,6 +307,7 @@ class ServePushNotifierTest {
         designs = { PushDesign(title = "Checkout", ownerActorId = "github:alice") },
         canRead = { actor, _ -> actor != "github:carol" },
         baseUrl = { "https://preview.example" },
+        transport = HttpPushTransport(okhttp3.Dns.SYSTEM),
         endpointAllowed = { true },
         debounceMillis = 20,
       )
@@ -334,5 +336,38 @@ class ServePushNotifierTest {
     // A mention of somebody without read access is not delivered.
     comments.post("d1", "github:bob", CommentPostRequest(body = "@carol thoughts?"))
     assertNull(fake.received.poll(500, TimeUnit.MILLISECONDS))
+  }
+
+  @Test
+  fun `PublicOnlyDns pins verified public addresses and refuses private or mixed results`() {
+    val publicAddr = java.net.InetAddress.getByName("93.184.216.34")
+    val privateAddr = java.net.InetAddress.getByName("127.0.0.1")
+    var calls = 0
+    val dns = PublicOnlyDns {
+      calls++
+      arrayOf(publicAddr)
+    }
+    assertEquals(listOf(publicAddr), dns.lookup("push.example.com"))
+    assertEquals(1, calls)
+
+    val privateDns = PublicOnlyDns { arrayOf(privateAddr) }
+    kotlin.test.assertFailsWith<java.net.UnknownHostException> {
+      privateDns.lookup("rebind.example.com")
+    }
+
+    val mixedDns = PublicOnlyDns { arrayOf(publicAddr, privateAddr) }
+    kotlin.test.assertFailsWith<java.net.UnknownHostException> {
+      mixedDns.lookup("mixed.example.com")
+    }
+  }
+
+  @Test
+  fun `default HttpPushTransport refuses loopback endpoints at connect time`() {
+    val transport = HttpPushTransport()
+    kotlin.test.assertFailsWith<java.net.UnknownHostException> {
+      kotlinx.coroutines.runBlocking {
+        transport.send("http://127.0.0.1:1/push/test", emptyMap(), ByteArray(0))
+      }
+    }
   }
 }

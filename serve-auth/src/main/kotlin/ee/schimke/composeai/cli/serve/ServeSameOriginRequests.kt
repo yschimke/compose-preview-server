@@ -42,12 +42,12 @@ object ServeSameOriginRequests {
    * Otherwise `Origin` is compared with the host the request was addressed to. A request with
    * neither header is not from a browser page at all (curl, a script), and is left alone.
    */
-  fun isSameOrigin(call: ApplicationCall): Boolean {
+  fun isSameOrigin(call: ApplicationCall, trustForwardedHeaders: Boolean = false): Boolean {
     val headers = call.request.headers
     val fetchSite = headers["Sec-Fetch-Site"]
     if (fetchSite == "same-origin" || fetchSite == "none") return true
     val origin = headers[HttpHeaders.Origin]
-    if (origin != null) return originMatches(origin, call)
+    if (origin != null) return originMatches(origin, call, trustForwardedHeaders)
     return fetchSite == null
   }
 
@@ -55,8 +55,10 @@ object ServeSameOriginRequests {
    * True when this request is authenticated by the session cookie alone and did not come from a
    * page on this server — the requests the session-cookie routes refuse.
    */
-  fun isForeignSessionRequest(call: ApplicationCall): Boolean =
-    carriesSessionOnly(call) && !isSameOrigin(call)
+  fun isForeignSessionRequest(
+    call: ApplicationCall,
+    trustForwardedHeaders: Boolean = false,
+  ): Boolean = carriesSessionOnly(call) && !isSameOrigin(call, trustForwardedHeaders)
 
   /**
    * True when a session-cookie request to a JSON route declares some other body type. A page's own
@@ -106,7 +108,11 @@ object ServeSameOriginRequests {
   private const val TOKEN_HEADER: String = "X-Compose-Preview-Token"
   private const val ADMIN_TOKEN_HEADER: String = "X-Compose-Preview-Admin-Token"
 
-  private fun originMatches(origin: String, call: ApplicationCall): Boolean {
+  private fun originMatches(
+    origin: String,
+    call: ApplicationCall,
+    trustForwardedHeaders: Boolean = false,
+  ): Boolean {
     // `Origin` is scheme://host[:port], or `null` from an opaque origin, which matches nothing.
     // Authorities are compared rather than full origins: behind a proxy that terminates TLS the
     // schemes legitimately differ.
@@ -117,7 +123,11 @@ object ServeSameOriginRequests {
     val addressed =
       listOfNotNull(
         headers[HttpHeaders.Host],
-        headers["X-Forwarded-Host"]?.substringBefore(',')?.trim(),
+        if (trustForwardedHeaders) {
+          headers["X-Forwarded-Host"]?.substringBefore(',')?.trim()
+        } else {
+          null
+        },
       )
     return addressed.any { it.equals(authority, ignoreCase = true) }
   }

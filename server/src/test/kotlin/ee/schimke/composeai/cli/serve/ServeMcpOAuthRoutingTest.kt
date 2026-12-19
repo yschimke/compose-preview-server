@@ -146,6 +146,27 @@ class ServeMcpOAuthRoutingTest {
   }
 
   @Test
+  fun `client registration rejects dangerous redirect_uri schemes`() {
+    for (badUri in
+      listOf(
+        "javascript:alert(1)",
+        "JAVASCRIPT:alert(1)",
+        "data:text/html,<script>alert(1)</script>",
+        "blob:https://example.com/123",
+        "vbscript:msgbox(1)",
+        "file:///etc/passwd",
+      )) {
+      val (code, body, _) =
+        post(
+          ServeMcpOAuth.REGISTER_PATH,
+          """{"client_name":"Bad client","redirect_uris":["$badUri"]}""",
+        )
+      assertEquals(400, code, "expected 400 for $badUri")
+      assertEquals("invalid_redirect_uri", str(body, "error"), "for $badUri")
+    }
+  }
+
+  @Test
   fun `cached client can authorize after HTTP server restart`() {
     val directory = Files.createTempDirectory("oauth-http-restart-").toFile()
     val file = File(directory, "clients.json")

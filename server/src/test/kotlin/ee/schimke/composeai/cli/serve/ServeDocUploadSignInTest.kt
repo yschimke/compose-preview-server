@@ -68,6 +68,27 @@ class ServeDocUploadSignInTest {
   }
 
   @Test
+  fun `a cross-origin signed-in upload is refused`() {
+    val cookie = githubSessionCookie()
+    assertEquals(
+      403,
+      upload {
+        header("Cookie", cookie)
+        header("Origin", "https://attacker.example")
+        header("Sec-Fetch-Site", "cross-site")
+      },
+    )
+    assertEquals(
+      201,
+      upload {
+        header("Cookie", cookie)
+        header("Origin", "http://127.0.0.1:${server.port}")
+        header("Sec-Fetch-Site", "same-origin")
+      },
+    )
+  }
+
+  @Test
   fun `the operator token may upload`() {
     assertEquals(201, upload { header(ServeHttpServer.TOKEN_HEADER, OPERATOR_TOKEN) })
   }

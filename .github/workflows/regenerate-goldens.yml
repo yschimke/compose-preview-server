@@ -154,9 +154,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.resolve.outputs.ref }}
-          # Kept, unlike every other checkout in this repository: this job's product is a commit on
-          # that branch.
-          persist-credentials: true
+          # Do not persist credentials into .git/config while npm ci and Gradle execute; the push
+          # step authenticates its single git push invocation with GITHUB_TOKEN directly.
+          persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -212,6 +212,7 @@ jobs:
         id: push
         env:
           BRANCH: ${{ needs.resolve.outputs.ref }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # Every path scripts/regenerate-goldens.sh rewrites. A golden the script regenerates
@@ -234,7 +235,9 @@ jobs:
             -m "Written by npm --prefix serve-web run build and scripts/regenerate-goldens.sh from the current serve-web, ServeWeb and ExplodedSvg: ${files} file(s)."
           # The branch can have moved since checkout — Renovate rebases, a reviewer pushes.
           # --force-with-lease refuses instead of clobbering, and the next failure regenerates.
-          git push --force-with-lease origin "HEAD:${BRANCH}"
+          auth_header="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\n')"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_header}" \
+            push --force-with-lease origin "HEAD:${BRANCH}"
           {
             echo "pushed=true"
             echo "files=${files}"

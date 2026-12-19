@@ -2,28 +2,37 @@ package ee.schimke.composeai.cli.serve
 
 import java.io.Closeable
 import java.io.IOException
+import java.net.InetAddress
 import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
+import java.net.UnknownHostException
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.time.Duration
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.future.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Dns
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 
 /**
  * Web Push for comments and review activity, reaching somebody whose tab is closed. Subscribes to
@@ -488,33 +497,99 @@ internal fun interface PushTransport {
 }
 
 /**
- * `java.net.http`, as the webhook uses: no new dependency, short timeouts, and **no redirects** —
- * the endpoint was validated, and a 3xx would hand the choice of destination to whoever answered.
+ * Resolves a push endpoint hostname once and verifies every returned address is public before
+ * OkHttp opens the socket, closing the DNS rebinding TOCTOU window between validation and connect.
+ */
+internal class PublicOnlyDns(
+  private val resolve: (String) -> Array<InetAddress> = InetAddress::getAllByName,
+) : Dns {
+  override fun lookup(hostname: String): List<InetAddress> {
+    val addresses =
+      try {
+        resolve(hostname).toList()
+      } catch (e: UnknownHostException) {
+        throw e
+      } catch (e: Exception) {
+        throw UnknownHostException("Failed to resolve $hostname").apply { initCause(e) }
+      }
+    if (addresses.isEmpty() || !addresses.all(ServePushEndpoints::isPublic)) {
+      throw UnknownHostException("Refused non-public address for $hostname")
+    }
+    return addresses
+  }
+}
+
+/**
+ * OkHttp-backed transport with short timeouts, **no redirects** (a 3xx would hand the choice of
+ * destination to whoever answered), and [PublicOnlyDns] pinning verified public addresses at
+ * connect time.
  */
 internal class HttpPushTransport(
-  private val http: HttpClient =
-    HttpClient.newBuilder()
-      .connectTimeout(Duration.ofSeconds(5))
-      .followRedirects(HttpClient.Redirect.NEVER)
-      .build(),
+  private val http: OkHttpClient = defaultHttpClient(PublicOnlyDns()),
 ) : PushTransport {
+  constructor(dns: Dns) : this(defaultHttpClient(dns))
+
   override suspend fun send(
     endpoint: String,
     headers: Map<String, String>,
     body: ByteArray,
   ): PushResponse {
-    val request =
-      HttpRequest.newBuilder(URI(endpoint))
-        .timeout(Duration.ofSeconds(10))
-        .apply { headers.forEach { (name, value) -> header(name, value) } }
-        .POST(HttpRequest.BodyPublishers.ofByteArray(body))
+    val contentType =
+      headers.entries
+        .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
+        ?.value
+        ?.toMediaTypeOrNull()
+    val requestBuilder = Request.Builder().url(endpoint).post(body.toRequestBody(contentType))
+    headers.forEach { (name, value) ->
+      if (!name.equals("Content-Type", ignoreCase = true)) {
+        requestBuilder.header(name, value)
+      }
+    }
+    val call = http.newCall(requestBuilder.build())
+    return suspendCancellableCoroutine { continuation ->
+      continuation.invokeOnCancellation { call.cancel() }
+      call.enqueue(
+        object : Callback {
+          override fun onFailure(call: Call, e: IOException) {
+            if (continuation.isActive) continuation.resumeWithException(e)
+          }
+
+          override fun onResponse(call: Call, response: Response) {
+            response.use { res ->
+              val result =
+                PushResponse(
+                  status = res.code,
+                  retryAfterSeconds = res.header("Retry-After")?.let(::parseRetryAfter),
+                )
+              if (continuation.isActive) continuation.resume(result)
+            }
+          }
+        },
+      )
+    }
+  }
+
+  companion object {
+    fun defaultHttpClient(dns: Dns = PublicOnlyDns()): OkHttpClient =
+      OkHttpClient.Builder()
+        .connectTimeout(Duration.ofSeconds(5))
+        .callTimeout(Duration.ofSeconds(10))
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .dns(dns)
+        .apply {
+          if (dns is PublicOnlyDns) {
+            // OkHttp bypasses Dns.lookup for IP literals, so validate them before connecting.
+            addInterceptor { chain ->
+              val host = chain.request().url.host.removeSurrounding("[", "]")
+              if (host.contains(':') || host.all { it.isDigit() || it == '.' }) {
+                dns.lookup(host)
+              }
+              chain.proceed(chain.request())
+            }
+          }
+        }
         .build()
-    val response = http.sendAsync(request, HttpResponse.BodyHandlers.discarding()).await()
-    return PushResponse(
-      status = response.statusCode(),
-      retryAfterSeconds =
-        response.headers().firstValue("Retry-After").orElse(null)?.let(::parseRetryAfter),
-    )
   }
 }
 
