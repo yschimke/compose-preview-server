@@ -473,7 +473,14 @@ internal class ScreenGeneratorComposeExportExecutor(
         val outcome =
           ScreenDocumentProjection.project(document, screenName, tagNodes, typefaces = typefaces)
       ) {
-        is ScreenDocumentProjection.Outcome.Projected -> outcome
+        // Written for the overloads this record carries: m3-catalog's `SearchBar` takes `state`,
+        // not the `expanded` its builder authors.
+        is ScreenDocumentProjection.Outcome.Projected ->
+          when (val adapted = outcome.forRecord(merged)) {
+            is ScreenDocumentProjection.Outcome.Projected -> adapted
+            is ScreenDocumentProjection.Outcome.Refused ->
+              return Generated.Refused(UNEXPRESSIBLE_DOCUMENT, adapted.reasons)
+          }
         is ScreenDocumentProjection.Outcome.Refused ->
           return Generated.Refused(UNEXPRESSIBLE_DOCUMENT, outcome.reasons)
       }
