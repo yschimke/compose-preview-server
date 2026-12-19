@@ -140,15 +140,26 @@ fun registerIsolatedDesktopSidecar(
       },
     )
     val nameByPath = artifactsProvider.map { resolved ->
-      val staged = resolved.filterNot { it.file.name.startsWith("skiko-awt-runtime-") }
-      val counts = staged.groupingBy { it.file.name }.eachCount()
-      staged.associate { artifact ->
+      val staged =
+        resolved
+          .filterNot { it.file.name.startsWith("skiko-awt-runtime-") }
+          .distinctBy { it.file.absolutePath }
+      val fileCounts = staged.groupingBy { it.file.name }.eachCount()
+      val moduleNamed = staged.map { artifact ->
         val original = artifact.file.name
+        if (fileCounts.getValue(original) > 1) {
+          val id = artifact.id.componentIdentifier
+          if (id is ModuleComponentIdentifier) "${id.module}-${id.version}.jar" else original
+        } else original
+      }
+      val moduleCounts = moduleNamed.groupingBy { it }.eachCount()
+      staged.zip(moduleNamed).associate { (artifact, candidate) ->
         val mapped =
-          if (counts.getValue(original) > 1) {
+          if (moduleCounts.getValue(candidate) > 1) {
             val id = artifact.id.componentIdentifier
-            if (id is ModuleComponentIdentifier) "${id.module}-${id.version}.jar" else original
-          } else original
+            if (id is ModuleComponentIdentifier) "${id.group}-${id.module}-${id.version}.jar"
+            else candidate
+          } else candidate
         artifact.file.absolutePath to mapped
       }
     }
