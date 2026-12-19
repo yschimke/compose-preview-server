@@ -172,7 +172,7 @@ graphics-shapes = "1.1.0"
 # export emits from compose-ui-builder 3.165.0.
 # 2.111.0 adds `colorTween` to the state profile (compose-ai-tools#6885), which the remote-m3 switch
 # recipe writes.
-composeai-tools = "2.112.0"
+composeai-tools = "2.113.2"
 # The yschimke/android-simulator release whose `lib-simulator/` (`LaunchMain`) and `lib-dex2jar/` the
 # preview-host image ships for the `dwf-apk` watch-face renderer (`render-host`'s
 # `DwfApkDaemonBridge`). compose-ai-tools stopped bundling both when the simulator moved there
