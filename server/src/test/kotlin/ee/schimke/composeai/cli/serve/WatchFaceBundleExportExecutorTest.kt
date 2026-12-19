@@ -111,6 +111,34 @@ class WatchFaceBundleExportExecutorTest {
     )
   }
 
+  /** [document] with a `wff/part-text` drawn in font [family] added to its scene. */
+  private fun withText(document: DesignDocumentV1, family: String): DesignDocumentV1 {
+    val root = document.roots.single()
+    val scene = document.nodes.getValue(root)
+    val text =
+      DesignNodeV1(
+        id = "label",
+        componentId = WatchFaceXmlExporter.PART_TEXT,
+        properties =
+          mapOf(
+            "x" to IntegerValueV1(75),
+            "y" to IntegerValueV1(300),
+            "width" to IntegerValueV1(300),
+            "height" to IntegerValueV1(60),
+            "text" to StringValueV1("%d"),
+            "parameters" to StringValueV1("[DAY]"),
+            "family" to StringValueV1(family),
+          ),
+      )
+    val content = scene.slots["content"].orEmpty() + text.id
+    return document.copy(
+      nodes =
+        document.nodes +
+          (root to scene.copy(slots = scene.slots + ("content" to content))) +
+          (text.id to text),
+    )
+  }
+
   private val png: ByteArray by lazy {
     ByteArrayOutputStream()
       .also { ImageIO.write(BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB), "png", it) }
@@ -252,6 +280,49 @@ class WatchFaceBundleExportExecutorTest {
     assertContains(
       files.getValue(WffBundleLayout.WATCH_FACE_PATH).decodeToString(),
       "resource=\"logo\"",
+    )
+  }
+
+  @Test
+  fun `a design's font assets are its font resources`() {
+    val ttf = byteArrayOf(0, 1, 0, 0, 9)
+    val document =
+      withText(template("digital-watch-face"), "inter_tight")
+        .copy(
+          assets =
+            mapOf(
+              "inter_tight" to AssetBindingV1("font/ttf", "f1", UploadedAssetSourceV1("f1")),
+              "preview" to AssetBindingV1("image/png", "d3", UploadedAssetSourceV1("d3")),
+            ),
+        )
+    assertEquals(emptyList(), WatchFaceBundleExportExecutor.refusals(document))
+    val artifact =
+      WatchFaceBundleExportExecutor(
+          { fail("a design that pins its own preview is not rendered") },
+          MemoryAssets(mapOf("f1" to ttf, "d3" to png)),
+        )
+        .export(request(document))
+    assertEquals(emptyList(), errors(artifact))
+    val files = unzip(artifact)
+    assertContentEquals(ttf, files.getValue("res/font/inter_tight.ttf"))
+    assertContains(
+      files.getValue(WffBundleLayout.WATCH_FACE_PATH).decodeToString(),
+      "family=\"inter_tight\"",
+    )
+  }
+
+  @Test
+  fun `a face naming a font it does not pin is refused with the node`() {
+    val document = withText(template("digital-watch-face"), "inter_tight")
+    val refusal = WatchFaceBundleExportExecutor.refusals(document).single()
+    assertEquals(WatchFaceBundleExportExecutor.MISSING_RESOURCE, refusal.code)
+    assertEquals("label", refusal.nodeId)
+    assertContains(refusal.message, "family \"inter_tight\"")
+    assertEquals(
+      emptyList(),
+      WatchFaceBundleExportExecutor.refusals(
+        withText(template("digital-watch-face"), "SYNC_TO_DEVICE"),
+      ),
     )
   }
 

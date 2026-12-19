@@ -163,9 +163,11 @@ internal class WatchFaceBundleExportExecutor(
       }
 
     private fun missingResources(document: DesignDocumentV1, xml: String): List<Refusal> =
-      WatchFaceDrawables.missing(xml, WatchFaceDrawables.pinnedNames(document), document).map {
-        Refusal(it.code, it.message, it.nodeId)
-      }
+      WatchFaceDrawables.pinnedNames(document)
+        .let { pinned ->
+          WatchFaceDrawables.missing(xml, pinned, document, availableFonts = pinned)
+        }
+        .map { Refusal(it.code, it.message, it.nodeId) }
 
     /**
      * [document] as bundle files, or every reason it cannot be one. [preview] answers the PNG
@@ -191,7 +193,9 @@ internal class WatchFaceBundleExportExecutor(
         WatchFaceDrawables.pinned(
           document,
           assets,
-          WatchFaceDrawables.referenced(exported.xml).toSet(),
+          (WatchFaceDrawables.referenced(exported.xml) +
+              WatchFaceDrawables.referencedFonts(exported.xml))
+            .toSet(),
         )
       for (problem in pinned.problems) {
         val diagnostic =
