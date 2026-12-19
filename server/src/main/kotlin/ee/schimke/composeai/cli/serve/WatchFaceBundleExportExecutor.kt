@@ -163,9 +163,13 @@ internal class WatchFaceBundleExportExecutor(
       }
 
     private fun missingResources(document: DesignDocumentV1, xml: String): List<Refusal> =
-      WatchFaceDrawables.missing(xml, WatchFaceDrawables.pinnedNames(document), document).map {
-        Refusal(it.code, it.message, it.nodeId)
-      }
+      WatchFaceDrawables.missing(
+          xml,
+          WatchFaceDrawables.pinnedNames(document),
+          document,
+          availableFonts = WatchFaceDrawables.pinnedFontNames(document),
+        )
+        .map { Refusal(it.code, it.message, it.nodeId) }
 
     /**
      * [document] as bundle files, or every reason it cannot be one. [preview] answers the PNG
@@ -191,7 +195,9 @@ internal class WatchFaceBundleExportExecutor(
         WatchFaceDrawables.pinned(
           document,
           assets,
-          WatchFaceDrawables.referenced(exported.xml).toSet(),
+          (WatchFaceDrawables.referenced(exported.xml) +
+              WatchFaceDrawables.referencedFonts(exported.xml))
+            .toSet(),
         )
       for (problem in pinned.problems) {
         val diagnostic =
@@ -223,7 +229,13 @@ internal class WatchFaceBundleExportExecutor(
           ),
         )
       }
-      if (files.none { it.fileName.substringBeforeLast('.') == WatchFaceDrawables.PREVIEW }) {
+      // Only a drawable is the preview: a font pinned under `preview` is `font/preview.ttf`.
+      if (
+        files.none {
+          it.directory.startsWith("drawable") &&
+            it.fileName.substringBeforeLast('.') == WatchFaceDrawables.PREVIEW
+        }
+      ) {
         val (png, why) = preview()
         files +=
           WffResourceFile(
