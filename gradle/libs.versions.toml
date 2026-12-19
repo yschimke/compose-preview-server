@@ -341,7 +341,7 @@ composeai-preview-daemon = "3.30.6"
 # grants carry into `ui_builder_repair_design` as `mayRepairForPrincipal`.
 # 3.51.0 adds the `ui-builder-admin-repair` agent-grant capability (compose-preview-contracts#266),
 # which the broken-design tools require.
-composeai-contracts = "3.51.0"
+composeai-contracts = "3.52.0"
 
 # The extracted UI builder (yschimke/compose-ui-builder), resolved from its RELEASES. Three jars
 # and a BOM on Maven Central, and the editor archive as a GitHub release asset reached through the
