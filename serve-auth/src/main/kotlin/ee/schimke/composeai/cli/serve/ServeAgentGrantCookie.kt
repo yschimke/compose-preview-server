@@ -45,10 +45,11 @@ object ServeAgentGrantCookie {
     call: ApplicationCall,
     store: ServeAgentGrantStore,
     secure: Boolean = false,
+    trustForwardedHeaders: Boolean = false,
   ): ServeAgentGrantStore.Grant? {
     if (
       ServeSameOriginRequests.isStateChangingOrUpgrade(call) &&
-        !ServeSameOriginRequests.isSameOrigin(call)
+        !ServeSameOriginRequests.isSameOrigin(call, trustForwardedHeaders)
     ) {
       return null
     }

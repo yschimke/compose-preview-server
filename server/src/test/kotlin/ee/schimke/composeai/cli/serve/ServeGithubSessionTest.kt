@@ -302,6 +302,29 @@ class ServeGithubSessionTest {
     assertTrue(signedIn(cookie), "the session survives a GET of the logout path")
   }
 
+  @Test
+  fun `a cross-origin logout request is refused and keeps the session`() {
+    val cookie = signIn()
+    val (code, cleared) =
+      noRedirect
+        .newCall(
+          Request.Builder()
+            .url("http://127.0.0.1:${server.port}${ServeGithubAuth.LOGOUT_PATH}")
+            .header("Cookie", cookie.substringBefore(";"))
+            .header("Origin", "https://attacker.example")
+            .header("Sec-Fetch-Site", "cross-site")
+            .post(EMPTY_FORM)
+            .build(),
+        )
+        .execute()
+        .use { resp ->
+          resp.code to resp.headers("Set-Cookie").firstOrNull { it.startsWith("cp_gh_auth=") }
+        }
+    assertEquals(403, code)
+    assertNull(cleared, "a cross-origin logout must not clear the session cookie")
+    assertTrue(signedIn(cookie), "the session survives a cross-origin logout POST")
+  }
+
   /**
    * Sign-out returns to the same page via the `return` parameter [ServeGithubAuth.loginPath] uses;
    * only same-origin relative paths survive, so it cannot be an open redirect.

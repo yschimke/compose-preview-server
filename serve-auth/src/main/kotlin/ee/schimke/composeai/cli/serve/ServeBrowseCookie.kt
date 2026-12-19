@@ -64,12 +64,17 @@ object ServeBrowseCookie {
    * WebSocket upgrade must also come from a page this server served: the cookie is sent by the
    * browser on its own, so it counts only where the request's origin says the page asked for it.
    */
-  fun presents(call: ApplicationCall, serverToken: String, secure: Boolean = false): Boolean {
+  fun presents(
+    call: ApplicationCall,
+    serverToken: String,
+    secure: Boolean = false,
+    trustForwardedHeaders: Boolean = false,
+  ): Boolean {
     if (serverToken.isBlank()) return false
     val presented = call.request.cookies.rawCookies[name(secure)] ?: return false
     if (!ServeUrls.tokensMatch(value(serverToken), presented)) return false
     return !ServeSameOriginRequests.isStateChangingOrUpgrade(call) ||
-      ServeSameOriginRequests.isSameOrigin(call)
+      ServeSameOriginRequests.isSameOrigin(call, trustForwardedHeaders)
   }
 
   fun cookie(serverToken: String, secure: Boolean): Cookie =

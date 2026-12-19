@@ -48,12 +48,23 @@ class ServeSameOriginRequestsTest {
   }
 
   @Test
-  fun `the proxy's forwarded host counts as this host`() {
-    val port = serve()
+  fun `the proxy's forwarded host counts as this host only when proxy headers are trusted`() {
+    val untrustedPort = serve(trustForwardedHeaders = false)
+    assertEquals(
+      "foreign",
+      post(
+        untrustedPort,
+        origin = "https://ui.coo.ee",
+        host = "ui-builder:8080",
+        forwardedHost = "ui.coo.ee",
+      ),
+    )
+    stop?.invoke()
+    val trustedPort = serve(trustForwardedHeaders = true)
     assertEquals(
       "same",
       post(
-        port,
+        trustedPort,
         origin = "https://ui.coo.ee",
         host = "ui-builder:8080",
         forwardedHost = "ui.coo.ee",
@@ -72,12 +83,13 @@ class ServeSameOriginRequestsTest {
     )
   }
 
-  private fun serve(): Int {
+  private fun serve(trustForwardedHeaders: Boolean = false): Int {
     val engine =
       embeddedServer(CIO, host = "127.0.0.1", port = 0) {
           routing {
             post("/write") {
-              val foreign = ServeSameOriginRequests.isForeignSessionRequest(call)
+              val foreign =
+                ServeSameOriginRequests.isForeignSessionRequest(call, trustForwardedHeaders)
               call.respondText(if (foreign) "foreign" else "same")
             }
           }

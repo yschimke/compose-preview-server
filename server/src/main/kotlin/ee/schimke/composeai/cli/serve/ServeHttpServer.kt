@@ -1215,7 +1215,7 @@ class ServeHttpServer(
         val current: ApplicationCall = context
         if (
           ServeSameOriginRequests.isWebSocketUpgrade(current) &&
-            ServeSameOriginRequests.isForeignSessionRequest(current)
+            ServeSameOriginRequests.isForeignSessionRequest(current, trustForwardedFor)
         ) {
           current.respondText("socket origin not accepted", status = HttpStatusCode.Forbidden)
           finish()
@@ -1477,7 +1477,7 @@ class ServeHttpServer(
           // The REST and protocol routes below read the same credentials the form routes do, and a
           // write carried by the session cookie is accepted only from a page on the same host.
           val sameOriginUiBuilderAuthorization =
-            uiBuilderAuthorization.acceptingSessionWritesFromSameOrigin()
+            uiBuilderAuthorization.acceptingSessionWritesFromSameOrigin(trustForwardedFor)
           uiBuilderDwfPreview?.let {
             installUiBuilderDwfRoutes(
               designService,
@@ -1690,6 +1690,10 @@ class ServeHttpServer(
           // POST only ([ServeGithubAuth.handleLogout]): a prefetcher or unfurler following the URL
           // gets 405 rather than signing the visitor out.
           post(ServeGithubAuth.LOGOUT_PATH) {
+            if (!ServeSameOriginRequests.isSameOrigin(call, trustForwardedFor)) {
+              call.respondText("request origin not accepted", status = HttpStatusCode.Forbidden)
+              return@post
+            }
             // Before the session cookie is cleared, while it still names who is signing out.
             push?.forgetSignedOutBrowser(call)
             with(auth) { handleLogout() }
@@ -1714,7 +1718,7 @@ class ServeHttpServer(
           post(ServeAgentGrants.LEAVE_PATH) {
             // Same-origin only: a foreign page must not be able to sign this browser out of its
             // grant any more than into one.
-            if (!ServeSameOriginRequests.isSameOrigin(call)) {
+            if (!ServeSameOriginRequests.isSameOrigin(call, trustForwardedFor)) {
               call.response.headers.append(HttpHeaders.CacheControl, "no-store")
               call.respond(HttpStatusCode.Forbidden)
               return@post
@@ -1846,13 +1850,12 @@ class ServeHttpServer(
           }
           val segments = call.parameters.getAll("path").orEmpty().filter { it.isNotEmpty() }
           val rel = if (segments.isEmpty()) "index.html" else segments.joinToString("/")
-          val base = dir.toPath().toAbsolutePath().normalize()
-          val resolved = base.resolve(rel).normalize()
-          if (!resolved.startsWith(base) || !resolved.toFile().isFile) {
+          val base = dir.canonicalFile.toPath()
+          val file = File(dir, rel).canonicalFile
+          if (!file.toPath().startsWith(base) || !file.isFile) {
             call.respondText("not found", status = HttpStatusCode.NotFound)
             return@get
           }
-          val file = resolved.toFile()
           // Opened top-level, the player shell runs under `sandbox allow-scripts`
           // ([ServePagePolicy.sandboxFor]), an opaque origin whose module and Wasm requests need
           // CORS (as `/wasm/`).
@@ -1897,7 +1900,7 @@ class ServeHttpServer(
         // (`serve-web/src/push/pushWorker.ts`). Ungated because the browser fetches worker updates
         // without credentials, and served even with push off so existing subscribers update.
         get(PUSH_SERVICE_WORKER_PATH) { respondPushServiceWorker() }
-        push?.let { lane -> installPushRoutes(lane) }
+        push?.let { lane -> installPushRoutes(lane, trustForwardedFor) }
         // The manifest's install-dialog screenshots: committed captures, ungated like the icons.
         get(ServeSiteIcon.SCREENSHOT_NARROW_PATH) { respondScreenshot() }
         get(ServeSiteIcon.SCREENSHOT_WIDE_PATH) { respondScreenshot() }
@@ -3477,6 +3480,7 @@ class ServeHttpServer(
       )
       return
     }
+    if (rejectForeignSessionRequest()) return
     val name = call.request.queryParameters["name"]
     val url = call.request.queryParameters["url"]
     // Cap the body as it streams in — receiving it whole first would let a client OOM the server
@@ -3842,7 +3846,7 @@ class ServeHttpServer(
    * credentials pass ([ServeSameOriginRequests]).
    */
   private suspend fun RoutingContext.rejectForeignSessionRequest(json: Boolean = false): Boolean {
-    if (ServeSameOriginRequests.isForeignSessionRequest(call)) {
+    if (ServeSameOriginRequests.isForeignSessionRequest(call, trustForwardedFor)) {
       call.respondText("request origin not accepted", status = HttpStatusCode.Forbidden)
       return true
     }
@@ -14961,7 +14965,7 @@ class ServeHttpServer(
    * token in links, so [linkToken] answers empty.
    */
   private fun ApplicationCall.browsesByCookie(): Boolean =
-    !isPublic && ServeBrowseCookie.presents(this, serverToken, cookiesSecure())
+    !isPublic && ServeBrowseCookie.presents(this, serverToken, cookiesSecure(), trustForwardedFor)
 
   /** Whether this call already speaks with the operator's standing authority. */
   private fun ApplicationCall.presentsOperatorCredential(): Boolean {
@@ -15108,7 +15112,7 @@ class ServeHttpServer(
     val sameOrigin =
       call.request.headers["Sec-Fetch-Site"] == "same-origin" ||
         (call.request.headers[HttpHeaders.Origin] != null &&
-          ServeSameOriginRequests.isSameOrigin(call))
+          ServeSameOriginRequests.isSameOrigin(call, trustForwardedFor))
     if (!sameOrigin) {
       call.respond(HttpStatusCode.Forbidden)
       return
@@ -15154,7 +15158,7 @@ class ServeHttpServer(
     // A signed-in browser identity outranks an ambient grant cookie; an explicit cpat above still
     // wins.
     if (githubAuth?.currentSignedInLogin(call) != null) return null
-    return ServeAgentGrantCookie.grant(call, store, call.cookiesSecure())
+    return ServeAgentGrantCookie.grant(call, store, call.cookiesSecure(), trustForwardedFor)
   }
 
   /**
@@ -15221,13 +15225,12 @@ class ServeHttpServer(
     }
     val segments = call.parameters.getAll("path").orEmpty().filter { it.isNotEmpty() }
     val rel = if (segments.isEmpty()) "index.html" else segments.joinToString("/")
-    val base = dir.toPath().toAbsolutePath().normalize()
-    val resolved = base.resolve(rel).normalize()
-    if (!resolved.startsWith(base) || !resolved.toFile().isFile) {
+    val base = dir.canonicalFile.toPath()
+    val file = File(dir, rel).canonicalFile
+    if (!file.toPath().startsWith(base) || !file.isFile) {
       call.respondText("not found", status = HttpStatusCode.NotFound)
       return
     }
-    val file = resolved.toFile()
     // A catalog's own app is that producer's code and is sandboxed when opened top-level; the
     // packaged frontend this distribution ships is not ([ServePagePolicy.sandboxFor]).
     if (catalogApp == null) ServePagePolicy.markServerOwned(call)
@@ -18788,11 +18791,20 @@ class ServeHttpServer(
         )
         return
       }
-      if (parsed.redirectUris.any { runCatching { URI(it) }.getOrNull()?.scheme == null }) {
+      val parsedUris = parsed.redirectUris.map { runCatching { URI(it) }.getOrNull() }
+      if (parsedUris.any { it?.scheme == null }) {
         respondOAuthError(
           HttpStatusCode.BadRequest,
           "invalid_redirect_uri",
           "Every redirect_uri must be an absolute URI.",
+        )
+        return
+      }
+      if (parsedUris.any { it?.scheme?.lowercase() in DISALLOWED_OAUTH_REDIRECT_SCHEMES }) {
+        respondOAuthError(
+          HttpStatusCode.BadRequest,
+          "invalid_redirect_uri",
+          "Disallowed redirect_uri scheme.",
         )
         return
       }
@@ -19363,6 +19375,10 @@ class ServeHttpServer(
 
     /** The `POST /render/{name}` body bound — the catalog MCP endpoint's, for the same document. */
     internal const val MAX_RENDER_BODY_BYTES: Long = 1024L * 1024
+
+    /** Schemes never permitted for OAuth `redirect_uri` registration. */
+    private val DISALLOWED_OAUTH_REDIRECT_SCHEMES: Set<String> =
+      setOf("javascript", "data", "blob", "vbscript", "file")
 
     /**
      * A render body's JSON object as query-shaped params, or null unless it is an object of
