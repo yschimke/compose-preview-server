@@ -574,6 +574,25 @@ class PublishedGeneratedM3CatalogEquivalenceTest {
       "the set of published m3 components the generator cannot write has changed",
     )
 
+    // `m3/search-bar` refuses above only because the probe authors `expanded = true`.
+    val searchBar = offered.single { it.componentId == "m3/search-bar" }
+    val probe = screenAround(searchBar)
+    val collapsed =
+      executor.generate(
+        probe.copy(
+          nodes =
+            LinkedHashMap(
+              probe.nodes.mapValues { (_, node) ->
+                node.copy(properties = node.properties + ("expanded" to BooleanValueV1(false)))
+              },
+            ),
+        ),
+      )
+    assertTrue(
+      collapsed is ScreenGeneratorComposeExportExecutor.Generated.Emitted,
+      "a collapsed m3/search-bar exports for the `state` overload: $collapsed",
+    )
+
     // Every allowed value of every enumerated required property, not just the first: e.g.
     // `m3/text-field` passed on `filled` while `outlined` refused due to a wrong callable in the
     // variant table. Asserted empty, since a component exporting on one value and refusing another
@@ -872,8 +891,12 @@ class PublishedGeneratedM3CatalogEquivalenceTest {
           "a member of androidx.compose.material3.SplitButtonDefaults, so a call site needs an instance of it",
         "m3/range-slider" to
           "no placeholder can be written for required parameter `value: ClosedFloatingPointRange<Float>`",
+        // The probe authors `expanded = true`. Collapsed, the bar is written for the record's
+        // `SearchBar(state, inputField)` overload (asserted in the test); expanded, it is not.
         "m3/search-bar" to
-          "no placeholder can be written for required parameter `state: SearchBarState`",
+          "an expanded `SearchBar` cannot be written: the overload this catalog records, " +
+            "`SearchBar(state, inputField)`, draws only the collapsed bar, and its expanded view " +
+            "is a separate `ExpandedFullScreenSearchBar` the catalog does not offer",
         "m3/search-input-field" to
           "a member of androidx.compose.material3.SearchBarDefaults, so a call site needs an instance of it",
         "m3/segmented-button" to
