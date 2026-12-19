@@ -10611,7 +10611,13 @@ class ServeHttpServer(
         try {
           upstream.forward(
             bytes.decodeToString(),
-            header = { call.request.headers[it] },
+            // A `?token=` the local gate accepted travels as the header the upstream reads.
+            header = { name ->
+              call.request.headers[name]
+                ?: call.request.queryParameters["token"]?.takeIf {
+                  name.equals(TOKEN_HEADER, ignoreCase = true)
+                }
+            },
             forwardedProto = externalOrigin().substringBefore("://"),
           )
         } catch (e: Exception) {

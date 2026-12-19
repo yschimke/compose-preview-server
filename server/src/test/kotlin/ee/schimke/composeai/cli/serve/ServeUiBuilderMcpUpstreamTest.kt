@@ -120,12 +120,15 @@ class ServeUiBuilderMcpUpstreamTest {
     registry.close()
   }
 
-  private fun postMcp(body: String): Pair<Int, String> {
+  private fun postMcp(body: String, queryToken: Boolean = false): Pair<Int, String> {
     val request =
       Request.Builder()
-        .url("http://127.0.0.1:${previewStarted.value.port}/mcp")
+        .url(
+          "http://127.0.0.1:${previewStarted.value.port}/mcp" +
+            if (queryToken) "?token=$OPERATOR_TOKEN" else "",
+        )
         .post(body.toRequestBody("application/json".toMediaType()))
-        .header(ServeHttpServer.TOKEN_HEADER, OPERATOR_TOKEN)
+        .apply { if (!queryToken) header(ServeHttpServer.TOKEN_HEADER, OPERATOR_TOKEN) }
         .header("Accept", "application/json")
         .build()
     OkHttpClient().newCall(request).execute().use {
@@ -215,6 +218,14 @@ class ServeUiBuilderMcpUpstreamTest {
     val forwarded = seen.last()
     assertEquals(call, forwarded.body)
     assertEquals(OPERATOR_TOKEN, forwarded.headers[ServeHttpServer.TOKEN_HEADER])
+  }
+
+  @Test
+  fun `a token the caller sent as a query parameter reaches the upstream`() {
+    val call =
+      """{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"ui_builder_get_design","arguments":{"designId":"d"}}}"""
+    postMcp(call, queryToken = true)
+    assertEquals(OPERATOR_TOKEN, seen.last().headers[ServeHttpServer.TOKEN_HEADER])
   }
 
   @Test
