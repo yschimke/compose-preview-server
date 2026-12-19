@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.226.0](https://github.com/yschimke/compose-preview-server/compare/v3.225.0...v3.226.0) (2026-12-19)
+
+
+### Bug Fixes
+
+* **deps:** bump compose-ui-builder to 3.177.0 ([#2280](https://github.com/yschimke/compose-preview-server/issues/2280)) ([a52ac45](https://github.com/yschimke/compose-preview-server/commit/a52ac4545b95e512e152b356215eb266ff473e57))
+* **deps:** update dependency ee.schimke.composeai:compose-preview-daemon-bom to v3.30.6 ([#2274](https://github.com/yschimke/compose-preview-server/issues/2274)) ([0786b60](https://github.com/yschimke/compose-preview-server/commit/0786b6073aa0c9c5bd6c50416e9112edeee6382b))
+* **deps:** update dependency ee.schimke.composeai:livery-bom to v0.33.0 ([#2251](https://github.com/yschimke/compose-preview-server/issues/2251)) ([3989acc](https://github.com/yschimke/compose-preview-server/commit/3989acc8cd5d9a0d8e2e04e27b034f39b3b23995))
+* **deps:** update rc-players ([#2252](https://github.com/yschimke/compose-preview-server/issues/2252)) ([d0b10cd](https://github.com/yschimke/compose-preview-server/commit/d0b10cd67b2682bc783e3db8caba676d2625bd3b))
+* **serve:** disambiguate sidecar jars by group when module names collide ([#2276](https://github.com/yschimke/compose-preview-server/issues/2276)) ([be31485](https://github.com/yschimke/compose-preview-server/commit/be3148514c897affc17812796e2a6af4fb79e0bf))
+
 ## [3.225.0](https://github.com/yschimke/compose-preview-server/compare/v3.224.0...v3.225.0) (2026-12-18)
 
 
