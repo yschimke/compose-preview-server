@@ -243,6 +243,18 @@ class ServeUiBuilderMcpUpstreamTest {
   }
 
   @Test
+  fun `the schemas the builder's tools name are listed and served here`() {
+    val (_, list) = postMcp("""{"jsonrpc":"2.0","id":3,"method":"resources/list"}""")
+    assertTrue(UiBuilderJsonSchemas.DOCUMENT_URI in list, list)
+    val (status, read) =
+      postMcp(
+        """{"jsonrpc":"2.0","id":4,"method":"resources/read","params":{"uri":"${UiBuilderJsonSchemas.MUTATION_URI}"}}""",
+      )
+    assertEquals(200, status)
+    assertTrue(UiBuilderJsonSchemas.MEDIA_TYPE in read, read)
+  }
+
+  @Test
   fun `catalog tools stay here`() {
     val (status, _) =
       postMcp("""{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"status"}}""")

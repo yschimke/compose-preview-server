@@ -1113,8 +1113,8 @@ class ServeCatalogMcp(
       add(ServeLibraryMcp.resourceDescriptor())
       editorApp()?.let { add(it.resourceDescriptor()) }
       // UI-builder schemas, static and public, so an agent has them before its first call rather
-      // than after a refusal.
-      if (uiBuilder != null) {
+      // than after a refusal. Also beside a builder upstream, whose forwarded tools name them.
+      if (uiBuilder != null || uiBuilderUpstream != null) {
         UiBuilderJsonSchemas.served.forEach { schema ->
           add(
             buildJsonObject {
@@ -1160,7 +1160,7 @@ class ServeCatalogMcp(
       return editor.readResource(origin)
     }
     UiBuilderJsonSchemas.byUri(uri)
-      ?.takeIf { uiBuilder != null }
+      ?.takeIf { uiBuilder != null || uiBuilderUpstream != null }
       ?.let { schema ->
         return buildJsonObject {
           putJsonArray("contents") {
