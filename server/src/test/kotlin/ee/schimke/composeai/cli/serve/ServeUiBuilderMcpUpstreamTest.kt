@@ -31,14 +31,24 @@ import okhttp3.RequestBody.Companion.toRequestBody
 class ServeUiBuilderMcpUpstreamTest {
   private companion object {
     const val OPERATOR_TOKEN = "operator-secret-token"
+    val PNG = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte())
   }
 
   private class Seen(val body: String, val headers: Map<String, String?>)
 
   private val seen = ConcurrentLinkedQueue<Seen>()
 
+  private val imageQueries = ConcurrentLinkedQueue<String>()
+
   private val server =
     HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+      createContext("/mcp/render.png") { exchange ->
+        imageQueries += exchange.requestURI.rawQuery
+        val bytes = PNG
+        exchange.responseHeaders.add("Content-Type", "image/png")
+        exchange.sendResponseHeaders(200, bytes.size.toLong())
+        exchange.responseBody.use { it.write(bytes) }
+      }
       createContext("/mcp") { exchange ->
         val body = exchange.requestBody.readBytes().decodeToString()
         seen +=
@@ -197,6 +207,20 @@ class ServeUiBuilderMcpUpstreamTest {
     val forwarded = seen.last()
     assertEquals(call, forwarded.body)
     assertEquals(OPERATOR_TOKEN, forwarded.headers[ServeHttpServer.TOKEN_HEADER])
+  }
+
+  @Test
+  fun `a builder view's signed link, which carries this origin, is fetched from the upstream`() {
+    val query = "uri=compose-preview%3A%2F%2Fui-builder-view%2Fkey&exp=1&sig=signature"
+    val request =
+      Request.Builder()
+        .url("http://127.0.0.1:${previewStarted.value.port}/mcp/render.png?$query")
+        .build()
+    OkHttpClient().newCall(request).execute().use {
+      assertEquals(200, it.code)
+      assertTrue(PNG.contentEquals(it.body.bytes()))
+    }
+    assertEquals(query, imageQueries.single())
   }
 
   @Test

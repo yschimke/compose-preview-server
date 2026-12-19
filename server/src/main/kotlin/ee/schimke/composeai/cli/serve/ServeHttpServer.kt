@@ -10759,6 +10759,19 @@ class ServeHttpServer(
     if (uri == null || expiry == null || signature == null) {
       return call.respond(HttpStatusCode.NotFound)
     }
+    // A builder view is kept, and its link signed, by the process that holds the designs; its
+    // links carry this server's canonical origin, so they arrive here.
+    val upstream = uiBuilderUpstream?.takeIf { uiBuilderMcp == null }
+    if (upstream != null && uri.startsWith(ServeUiBuilderMcpUpstream.BUILDER_RESOURCE_PREFIX)) {
+      val image =
+        try {
+          upstream.image(ServeCatalogMcp.IMAGE_URL_PATH + requestQuerySuffix())
+        } catch (e: Exception) {
+          null
+        } ?: return call.respond(HttpStatusCode.NotFound)
+      call.response.headers.append(HttpHeaders.CacheControl, "private, max-age=300")
+      return call.respondBytes(image, ContentType.Image.PNG)
+    }
     val png =
       try {
         mcp.signedImagePng(uri, expiry, signature)

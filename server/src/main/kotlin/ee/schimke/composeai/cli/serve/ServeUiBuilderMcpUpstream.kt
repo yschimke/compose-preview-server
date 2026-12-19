@@ -34,7 +34,7 @@ import kotlinx.serialization.json.put
  * as it came. The upstream checks the grant itself.
  */
 class ServeUiBuilderMcpUpstream(
-  base: URI,
+  private val base: URI,
   /**
    * The host the upstream is reached at from outside (`--ui-builder-host`, ui.coo.ee), so the links
    * it writes into answers (render PNGs, editor URLs) lead back to it rather than to this process.
@@ -127,6 +127,21 @@ class ServeUiBuilderMcpUpstream(
       body = response.body(),
       wwwAuthenticate = response.headers().firstValue("WWW-Authenticate").orElse(null),
     )
+  }
+
+  /**
+   * A signed builder image (`/mcp/render.png?uri=compose-preview://ui-builder…`), fetched from the
+   * upstream by the same path and query; null when it does not have it.
+   */
+  suspend fun image(pathAndQuery: String): ByteArray? {
+    require(pathAndQuery.startsWith("/")) { "a path, not a URL" }
+    val request =
+      HttpRequest.newBuilder(base.resolve(pathAndQuery)).timeout(LIST_TIMEOUT).GET().build()
+    val response =
+      withContext(Dispatchers.IO) {
+        client.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray()).await()
+      }
+    return response.body().takeIf { response.statusCode() == 200 }
   }
 
   private fun fetchTools(): List<JsonObject> {
