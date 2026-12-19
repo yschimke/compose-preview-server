@@ -163,10 +163,12 @@ internal class WatchFaceBundleExportExecutor(
       }
 
     private fun missingResources(document: DesignDocumentV1, xml: String): List<Refusal> =
-      WatchFaceDrawables.pinnedNames(document)
-        .let { pinned ->
-          WatchFaceDrawables.missing(xml, pinned, document, availableFonts = pinned)
-        }
+      WatchFaceDrawables.missing(
+          xml,
+          WatchFaceDrawables.pinnedNames(document),
+          document,
+          availableFonts = WatchFaceDrawables.pinnedFontNames(document),
+        )
         .map { Refusal(it.code, it.message, it.nodeId) }
 
     /**

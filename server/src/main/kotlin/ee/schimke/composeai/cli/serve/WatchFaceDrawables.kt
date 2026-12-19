@@ -125,9 +125,19 @@ internal object WatchFaceDrawables {
     return Pinned(files, problems)
   }
 
-  /** The keys of [document]'s assets that can name a drawable, whatever their bytes. */
+  /**
+   * The keys of [document]'s assets that can name a drawable, whatever their bytes: every
+   * resource-named key but a font's, which is packed as a font and so satisfies no `resource`.
+   */
   fun pinnedNames(document: DesignDocumentV1): Set<String> =
-    document.assets.keys.filter(RESOURCE_NAME::matches).toSet()
+    document.assets.filter { (key, binding) -> RESOURCE_NAME.matches(key) && !isFont(binding) }.keys
+
+  /** The keys of [document]'s font assets (TTF, OTF), which a `<Font family>` can name. */
+  fun pinnedFontNames(document: DesignDocumentV1): Set<String> =
+    document.assets.filter { (key, binding) -> RESOURCE_NAME.matches(key) && isFont(binding) }.keys
+
+  private fun isFont(binding: AssetBindingV1): Boolean =
+    binding.mediaType.substringBefore(';').trim().lowercase() in FONT_EXTENSIONS
 
   /**
    * The bitmap names [xml]'s `resource` attributes refer to, in document order. An expression (a

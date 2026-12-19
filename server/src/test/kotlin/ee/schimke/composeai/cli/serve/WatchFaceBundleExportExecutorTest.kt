@@ -327,6 +327,18 @@ class WatchFaceBundleExportExecutorTest {
   }
 
   @Test
+  fun `a family naming a pinned bitmap, not a font, is refused`() {
+    val document =
+      withText(template("digital-watch-face"), "logo")
+        .copy(
+          assets = mapOf("logo" to AssetBindingV1("image/png", "d1", UploadedAssetSourceV1("d1"))),
+        )
+    val refusal = WatchFaceBundleExportExecutor.refusals(document).single()
+    assertEquals(WatchFaceBundleExportExecutor.MISSING_RESOURCE, refusal.code)
+    assertContains(refusal.message, "family \"logo\"")
+  }
+
+  @Test
   fun `a face naming a bitmap it does not pin is refused with the node`() {
     val document = withImage(template("digital-watch-face"), "logo")
     val refusal = WatchFaceBundleExportExecutor.refusals(document).single()
