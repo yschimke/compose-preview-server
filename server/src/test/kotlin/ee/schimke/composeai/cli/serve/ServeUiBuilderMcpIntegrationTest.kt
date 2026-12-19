@@ -136,6 +136,14 @@ class ServeUiBuilderMcpIntegrationTest {
     assertTrue(instructions.contains("`home` is canonical"), instructions)
     assertTrue(instructions.contains("explicitly choosing"), instructions)
     assertFalse(instructions.contains("pending comments"), instructions)
+    // Every client reads these at connect time, so they carry the access rule agents miss and
+    // point at the full guidance.
+    assertTrue(instructions.contains("capabilities, not scope"), instructions)
+    for (wire in listOf("ui-builder-read", "ui-builder-write", "ui-builder-export")) {
+      assertTrue(instructions.contains(wire), instructions)
+    }
+    assertTrue(instructions.contains("each on its own line"), instructions)
+    assertTrue(instructions.contains(ServeCatalogMcp.AGENT_SKILLS_URL), instructions)
   }
 
   @Test

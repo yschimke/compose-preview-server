@@ -389,7 +389,12 @@ class ServeCatalogMcp(
           "for at least that interval with jitter, then retry. Cheap reads need no export slot." +
           if (uiBuilder == null) ""
           else
-            " UI-builder tools accept optional agentName and agentModel for the participant toolbar; report your client name and current model only when known. Active tool calls and the last 30 seconds of activity appear on that design. A UI-builder document's `home` is canonical: edit that original, and never " +
+            " The ui_builder_* tools need capabilities, not scope: ask for every one the task " +
+              "needs in one request_access (ui-builder-read, ui-builder-write, " +
+              "ui-builder-export), and show approveUrl and userCode each on its own line. Full " +
+              "agent guidance: the compose-ui-builder and compose-catalog skills, " +
+              "$AGENT_SKILLS_URL." +
+              " UI-builder tools accept optional agentName and agentModel for the participant toolbar; report your client name and current model only when known. Active tool calls and the last 30 seconds of activity appear on that design. A UI-builder document's `home` is canonical: edit that original, and never " +
               "re-import it as a second design or move, save back, or discard it without the " +
               "human explicitly choosing." +
               (if (uiBuilder?.supportsComments != true) ""
@@ -3269,11 +3274,14 @@ class ServeCatalogMcp(
           )
         UiBuilderAuthorizationDecision.Forbidden ->
           return toolError(
-            "the presented identity lacks the UI-builder ${capability.name.lowercase()} capability. " +
-              "A grant only carries what this server's --agent-grant-capabilities allows and what " +
-              "the approver ticked, so either the ask was narrowed at approval or the box's " +
-              "ceiling excludes it — request again, and if the approval page says the box does " +
-              "not offer it, the operator has to add the capability and restart.",
+            "the presented identity lacks the UI-builder ${capability.name.lowercase()} " +
+              "capability '${capability.agentGrantCapability().wire}'. A grant only carries what " +
+              "this server's --agent-grant-capabilities allows and what the approver ticked, so " +
+              "either the ask was narrowed at approval or the box's ceiling excludes it — call " +
+              "request_access again naming it alongside the capabilities you already hold, and if " +
+              "the approval page says the box does not offer it, the operator has to add the " +
+              "capability and restart. This is not 'actor may not read design', which is the " +
+              "design's own sharing and which a new grant does not change.",
           )
       }
     builder.additionalCapabilityFor(name, args)?.let { additional ->
@@ -4399,6 +4407,13 @@ class ServeCatalogMcp(
      * store: a second door, not new authority. See docs/design/AGENT_ACCESS_GRANTS.md.
      */
     const val TOKEN_ARGUMENT = "token"
+
+    /**
+     * Where the full agent guidance for this endpoint lives (the compose-ui-builder and
+     * compose-catalog skills). Named in the `initialize` instructions, which every MCP client reads
+     * at connect time, so an agent that never opened the docs still finds them.
+     */
+    const val AGENT_SKILLS_URL = "https://github.com/yschimke/skills"
 
     private const val RESOURCE_TOKEN_META_KEY = "compose-preview/token"
 
