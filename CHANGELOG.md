@@ -1,5 +1,20 @@
 # Changelog
 
+## [3.228.0](https://github.com/yschimke/compose-preview-server/compare/v3.227.0...v3.228.0) (2026-12-19)
+
+
+### Features
+
+* **mcp:** name UI Builder capabilities and the skills in initialize ([#2285](https://github.com/yschimke/compose-preview-server/issues/2285)) ([f88d90b](https://github.com/yschimke/compose-preview-server/commit/f88d90be044cbe2497b02c22909cd17ede38c0e1))
+
+
+### Bug Fixes
+
+* **deps:** update dependency ee.schimke.composeai:compose-ai-tools-bom to v2.113.4 ([#2287](https://github.com/yschimke/compose-preview-server/issues/2287)) ([3c94d8a](https://github.com/yschimke/compose-preview-server/commit/3c94d8a39be1055ead21fa9aee06ffa1355862e2))
+* **deps:** update dependency ee.schimke.composeai:compose-preview-daemon-bom to v3.30.8 ([#2288](https://github.com/yschimke/compose-preview-server/issues/2288)) ([5cd5f7a](https://github.com/yschimke/compose-preview-server/commit/5cd5f7a44f8083488cab69389191422064d620b4))
+* **deps:** update dependency ee.schimke.composeai:rc-players-bom to v4.17.0 ([#2289](https://github.com/yschimke/compose-preview-server/issues/2289)) ([a3a8f64](https://github.com/yschimke/compose-preview-server/commit/a3a8f64ef1999009d397c734c0df0f74f8c0cf9e))
+* **ui-builder:** answer builder MCP tools from the process that holds the designs ([#2284](https://github.com/yschimke/compose-preview-server/issues/2284)) ([8e222f4](https://github.com/yschimke/compose-preview-server/commit/8e222f40a5e6cc49287ed10b2d4d0fa2cd512bd1))
+
 ## [3.227.0](https://github.com/yschimke/compose-preview-server/compare/v3.226.0...v3.227.0) (2026-12-19)
 
 
