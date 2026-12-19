@@ -1,5 +1,20 @@
 # Changelog
 
+## [3.227.0](https://github.com/yschimke/compose-preview-server/compare/v3.226.0...v3.227.0) (2026-12-19)
+
+
+### Features
+
+* pack a watch face's font assets as res/font ([#2283](https://github.com/yschimke/compose-preview-server/issues/2283)) ([f56f5f7](https://github.com/yschimke/compose-preview-server/commit/f56f5f75eb216af8c178b4ff88d579576f71b1af))
+
+
+### Bug Fixes
+
+* **deps:** update dependency ee.schimke.composeai:compose-ai-tools-bom to v2.113.2 ([#2277](https://github.com/yschimke/compose-preview-server/issues/2277)) ([840675a](https://github.com/yschimke/compose-preview-server/commit/840675aa1d672e52f4fc70cfa3503a251f7f22b2))
+* **deps:** update dependency ee.schimke.composeai:compose-preview-contracts-bom to v3.52.0 ([#2278](https://github.com/yschimke/compose-preview-server/issues/2278)) ([4f627bb](https://github.com/yschimke/compose-preview-server/commit/4f627bb752e143b231e4904cf3df8be17cee7ad1))
+* **deps:** update dependency ee.schimke.composeai:rc-players-bom to v4.16.0 ([#2279](https://github.com/yschimke/compose-preview-server/issues/2279)) ([f55dc4a](https://github.com/yschimke/compose-preview-server/commit/f55dc4a54753cc9b46254879299a7283c256c171))
+* **ui-builder:** write each search bar for the record before generating it ([#2282](https://github.com/yschimke/compose-preview-server/issues/2282)) ([9f9a46c](https://github.com/yschimke/compose-preview-server/commit/9f9a46c544b9d5ab84532e1e1acdc0ee1f88ed7b))
+
 ## [3.226.0](https://github.com/yschimke/compose-preview-server/compare/v3.225.0...v3.226.0) (2026-12-19)
 
 
