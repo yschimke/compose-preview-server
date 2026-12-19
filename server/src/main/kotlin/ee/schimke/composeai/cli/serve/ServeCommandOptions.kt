@@ -858,6 +858,19 @@ public class ServeCommandOptions(
   override val uiBuilderStateDirFlag: String? =
     args.flagValue("--ui-builder-state-dir")?.takeIf { it.isNotBlank() }
 
+  override val uiBuilderUpstream: String? =
+    args
+      .flagValue("--ui-builder-upstream")
+      ?.takeIf { it.isNotBlank() }
+      ?.also { raw ->
+        val uri = runCatching { java.net.URI(raw) }.getOrNull()
+        require(
+          uri != null && (uri.scheme == "http" || uri.scheme == "https") && uri.host != null,
+        ) {
+          "--ui-builder-upstream must be an http(s) URL such as http://ui-builder:8080, got `$raw`"
+        }
+      }
+
   override val uiBuilderMigrateState: Boolean = "--ui-builder-migrate-state" in args
 
   /** Experimental AndroidX-conformant Remote Compose CMP/Wasm player distribution. */
@@ -1453,6 +1466,10 @@ public class ServeCommandOptions(
                           WebSocket API. Defaults to ui-builder-state beside --catalogs-file, or
                           ~/.compose-preview/ui-builder-state for a local standalone builder.
                           `none` serves static builder assets without the editable design API.
+        --ui-builder-upstream <url>
+                          The process that holds the designs, when it is not this one (the
+                          builder's own container, e.g. http://ui-builder:8080). No design store is
+                          opened here, and the ui_builder_* MCP tools are answered there.
         --ui-builder-migrate-state
                           Explicitly migrate a validated v1 design store to v2 before serving.
                           Retains the exact v1 generation for rollback; never runs implicitly.

@@ -64,6 +64,12 @@ class ServeCatalogMcp(
    */
   private val uiBuilder: ServeUiBuilderMcp? = null,
   /**
+   * Where the builder's tools are answered when [uiBuilder] is null because another process holds
+   * the designs (`--ui-builder-upstream`): its tools are listed here, and the HTTP transport sends
+   * their calls there. See [ServeUiBuilderMcpUpstream].
+   */
+  private val uiBuilderUpstream: ServeUiBuilderMcpUpstream? = null,
+  /**
    * The UI Builder editor as an MCP App ([ServeUiBuilderEditorApp]), or null: absent unless the
    * served archive's shell edits server designs (`mcpApp >= 2`). Needs [uiBuilder] as well.
    */
@@ -840,6 +846,8 @@ class ServeCatalogMcp(
       // The editor MCP App, only where the archive's shell edits server designs (mcpApp 2+).
       if (uiBuilderEditor != null) addAll(ServeUiBuilderEditorApp.declarations(::tool))
     }
+    // Answered by the process that holds the designs; never beside a local door.
+    if (uiBuilder == null) uiBuilderUpstream?.let { addAll(it.tools()) }
     add(
       tool(
         "list_data_products",

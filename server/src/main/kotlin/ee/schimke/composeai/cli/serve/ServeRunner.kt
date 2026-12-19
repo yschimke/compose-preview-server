@@ -2544,6 +2544,9 @@ public class ServeRunner(
         "--ui-builder-migrate-state requires an enabled UI-builder app and durable state",
       )
     }
+    // Another process holds the designs: a store here would be a second copy of them, over the
+    // same directory when both default to `ui-builder-state` beside a shared `--catalogs-file`.
+    if (uiBuilderUpstream != null) return null
     if (appDirectory == null || uiBuilderStateDirFlag == "none") return null
     val directory =
       uiBuilderStateDirFlag?.let(::File)
@@ -3706,6 +3709,8 @@ public class ServeRunner(
         appCatalogSessions = configuredApps,
         sites = sites,
         uiBuilderHost = uiBuilderHost,
+        uiBuilderUpstream =
+          uiBuilderUpstream?.let { ServeUiBuilderMcpUpstream(java.net.URI(it), uiBuilderHost) },
         uiBuilderStartUrl = uiBuilderStartUrl,
         cliStartUrl = cliStartUrl,
         uiBuilderImportOrigins = uiBuilderImportOrigins,

@@ -643,6 +643,16 @@ if [[ -f /opt/compose-preview-server/ui-builder/index.html && "${SERVE_ROLE:-}" 
     args+=(--vapid-public-key "${SERVE_VAPID_PUBLIC_KEY:-}" --vapid-private-key "${SERVE_VAPID_PRIVATE_KEY:-}")
   fi
 fi
+# The dedicated container holds the designs, so this process must not open a store of its own: the
+# `catalogs.json` editor pin alone would otherwise give it one, defaulting to the same
+# `ui-builder-state` directory beside /config/catalogs.json that the builder's container owns. Agents'
+# `ui_builder_*` MCP calls here then edited a second copy the editor never saw. With
+# SERVE_UI_BUILDER_UPSTREAM_URL (http://ui-builder:8080 on preview.coo.ee) those calls are answered
+# by that container instead; without it, this /mcp lists no builder tools.
+if [[ "${SERVE_UI_BUILDER_EXTERNAL:-0}" == "1" && "${SERVE_ROLE:-}" != "ui-builder" ]]; then
+  args+=(--ui-builder-state-dir none)
+  [[ -n "${SERVE_UI_BUILDER_UPSTREAM_URL:-}" ]] && args+=(--ui-builder-upstream "${SERVE_UI_BUILDER_UPSTREAM_URL}")
+fi
 # Explicit per-catalog apps remain additive and take precedence over the packaged fallback.
 [[ -n "${SERVE_WASM_DIR:-}" ]] && args+=(--wasm-dir "${SERVE_WASM_DIR}")
 # Trusted server-side re-render — ON by default, and cheap: for a Trusted catalog

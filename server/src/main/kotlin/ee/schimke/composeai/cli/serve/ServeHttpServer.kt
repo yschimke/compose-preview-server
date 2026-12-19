@@ -282,6 +282,11 @@ class ServeHttpServer(
    */
   private val sites: ServeSiteRegistry = ServeSiteRegistry.empty(),
   private val uiBuilderHost: String? = null,
+  /**
+   * `--ui-builder-upstream`: the process that holds the designs, when it is not this one. The
+   * builder's MCP tools are listed here and answered there; see [ServeUiBuilderMcpUpstream].
+   */
+  private val uiBuilderUpstream: ServeUiBuilderMcpUpstream? = null,
   private val uiBuilderStartUrl: String? = null,
   /**
    * `--cli-start-url`: the CLI and project-previews guide `/start` sends a visitor to on every host
@@ -966,6 +971,7 @@ class ServeHttpServer(
         renderSemaphore,
         projectHistory = projectHistory,
         uiBuilder = uiBuilderMcp,
+        uiBuilderUpstream = uiBuilderUpstream.takeIf { uiBuilderMcp == null },
         uiBuilderEditor = uiBuilderEditorApp,
         uiBuilderNative = admittedNativePreview != null,
         catalogNativeRender = featureFlags.catalogNativeRender,
@@ -10595,6 +10601,34 @@ class ServeHttpServer(
           return
         }
       }
+    }
+
+    // The builder's tools, where another process holds the designs: sent there as they came, and
+    // its answer returned unchanged. Never beside a local door, so one store answers them.
+    val upstream = uiBuilderUpstream?.takeIf { uiBuilderMcp == null && it.forwards(request) }
+    if (upstream != null) {
+      val answer =
+        try {
+          upstream.forward(
+            bytes.decodeToString(),
+            header = { call.request.headers[it] },
+            forwardedProto = externalOrigin().substringBefore("://"),
+          )
+        } catch (e: Exception) {
+          call.respondText(
+            "the UI builder did not answer: ${e.message}",
+            status = HttpStatusCode.BadGateway,
+          )
+          return
+        }
+      answer.wwwAuthenticate?.let { call.response.headers.append(HttpHeaders.WWWAuthenticate, it) }
+      call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+      call.respondText(
+        answer.body,
+        answer.contentType?.let(ContentType::parse) ?: ContentType.Application.Json,
+        HttpStatusCode.fromValue(answer.status),
+      )
+      return
     }
 
     suspend fun dispatch(

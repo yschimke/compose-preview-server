@@ -701,6 +701,14 @@ public interface ServeOptions {
   public val uiBuilderStateDirFlag: String?
     get() = null
 
+  /**
+   * `--ui-builder-upstream <url>`: the process that holds the designs, when it is not this one (the
+   * builder's own container). No design store is opened here, and the builder's MCP tools are
+   * answered there.
+   */
+  public val uiBuilderUpstream: String?
+    get() = null
+
   /** Explicitly migrate a validated v1 UI-builder store to the latest recoverable format. */
   public val uiBuilderMigrateState: Boolean
     get() = false
