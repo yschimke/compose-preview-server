@@ -1,25 +1,21 @@
 # Chat surfaces
 
-## Browser-owned chat
+## Agent handoff (formerly browser-owned chat)
 
-The companion compose-ui-builder change adds **Connect agent → Browser chat** with local history,
-default design instructions and opt-in comment monitoring while the page is open. Its lifecycle
-and credential storage are documented in
-[Browser-owned design chat](https://github.com/yschimke/compose-ui-builder/blob/f46bed156dabbed974ef5c85878e09b77306c640/docs/design/UI_BUILDER_BROWSER_CHAT.md).
-Deploying it requires a release of that editor and the normal `composeai-ui-builder` pin update;
-changing this document does not upgrade the served editor archive.
+The editor no longer runs an in-browser OpenRouter chat (removed in `compose-ui-builder` 3.181.0,
+followed by removing browser-side OpenRouter guidelines sign-in in 3.182.0). Instead, **Connect
+agent** hands off directly to the person's own agent (copy prompt, host deep links, and
+`ui_builder_await_comments` for ongoing work on canvas comments).
 
-The shared server remains the design and discussion service. Chat calls OpenRouter directly from
-the editor; no user provider keys, private conversation store, inference proxy or persistent agent
-runner are added here. Existing operator-funded guideline checks are a separate opt-in feature.
-The editor's CSP already admits `https://openrouter.ai`; catalog runtime frames do not receive
-that permission. The existing comment feed supplies snapshots, and reviews remain private until
-a person chooses to post through the ordinary comment UI.
+The shared server remains the design and discussion service: no user provider keys, private
+conversation store, or persistent agent runner are kept here. Existing operator-funded guideline
+checks remain a separate server-side opt-in feature. Because the editor no longer calls OpenRouter
+from the browser, its `connect-src` CSP no longer admits `https://openrouter.ai`.
 
-For work after the browser closes, the user's own agent runtime watches comments through
-`ui_builder_await_comments` and saves its own conversation/cursor. It authenticates using the
-existing scoped, expiring and revocable design access grant. Reopening browser chat never renews
-a grant or automatically starts monitoring. This server does not need the agent's provider token.
+For work while the browser is open or after it closes, the user's own agent runtime watches comments
+through `ui_builder_await_comments` and keeps its own conversation/cursor. It authenticates using
+the existing scoped, expiring and revocable design access grant. This server does not need the
+agent's provider token.
 
 ## External chat surfaces
 

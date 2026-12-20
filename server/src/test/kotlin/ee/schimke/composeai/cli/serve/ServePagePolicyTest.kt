@@ -191,20 +191,17 @@ class ServePagePolicyTest {
   }
 
   @Test
-  fun `only the UI-builder editor may reach OpenRouter, not the runtimes it frames`() {
-    assertTrue(directives("/ui-builder").getValue("connect-src").contains("https://openrouter.ai"))
-    assertTrue(
-      directives("/ui-builder/designs/x").getValue("connect-src").contains("https://openrouter.ai"),
-    )
-    assertTrue(
-      directives("/ui-builder/x").getValue("connect-src").contains("https://openrouter.ai"),
-    )
-    assertFalse(
-      directives("/ui-builder/runtime/r1/index.html")
-        .getValue("connect-src")
-        .contains("openrouter"),
-    )
-    assertFalse(directives("/m3-catalog/").getValue("connect-src").contains("openrouter"))
+  fun `neither the UI-builder editor nor its framed runtimes admit OpenRouter`() {
+    for (path in
+      listOf(
+        "/ui-builder",
+        "/ui-builder/designs/x",
+        "/ui-builder/x",
+        "/ui-builder/runtime/r1/index.html",
+        "/m3-catalog/",
+      )) {
+      assertFalse(directives(path).getValue("connect-src").contains("openrouter"), path)
+    }
   }
 
   @Test

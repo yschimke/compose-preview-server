@@ -286,7 +286,7 @@ class ServeUiBuilderHostRootTest {
       val elsewhere = server.call(prefixed, OTHER).pageHeaders()
       val csp = onRoot[ServePagePolicy.HEADER] ?: error("$rooted has no CSP")
       assertTrue("'wasm-unsafe-eval'" in csp, "$rooted must be able to compile the editor: $csp")
-      assertTrue("https://openrouter.ai" in csp, "$rooted is the editor shell: $csp")
+      assertFalse("openrouter" in csp, "$rooted should not admit OpenRouter in connect-src: $csp")
       assertEquals(elsewhere, onRoot, "$rooted on the builder host vs $prefixed elsewhere")
     }
   }
