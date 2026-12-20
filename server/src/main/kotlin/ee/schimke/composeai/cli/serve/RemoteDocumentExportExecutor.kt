@@ -4,11 +4,15 @@ import ee.schimke.composeai.remotecompose.json.RemoteComposeJson
 import ee.schimke.composeai.remotecompose.json.RemoteComposeJsonException
 import ee.schimke.composeai.uibuilder.export.RemoteDocumentExportSupport
 import ee.schimke.composeai.uibuilder.export.RemoteDocumentJsonExporter
+import ee.schimke.composeai.uibuilder.export.WidgetAssetBytes
 import ee.schimke.composeai.uibuilder.protocol.DiagnosticSeverityV1
+import ee.schimke.composeai.uibuilder.protocol.EmbeddedAssetSourceV1
 import ee.schimke.composeai.uibuilder.protocol.ExportArtifactV1
 import ee.schimke.composeai.uibuilder.protocol.ExportDiagnosticV1
 import ee.schimke.composeai.uibuilder.protocol.ExportEncodingV1
+import ee.schimke.composeai.uibuilder.protocol.UploadedAssetSourceV1
 import ee.schimke.composeai.uibuilder.service.RevisionPinnedUiBuilderExport
+import ee.schimke.composeai.uibuilder.service.UiBuilderAssetStore
 import ee.schimke.composeai.uibuilder.service.UiBuilderExportExecutor
 import java.security.MessageDigest
 import java.util.Base64
@@ -18,6 +22,11 @@ internal class RemoteDocumentExportExecutor(
   private val delegate: UiBuilderExportExecutor,
   private val compiler: ((String) -> ByteArray)? =
     if (compilerAvailable) RemoteComposeJson::compile else null,
+  /**
+   * Where uploaded pictures' bytes live, for an `asset/image` the lowering inlines; null on a host
+   * that keeps none, which then refuses an uploaded picture by key.
+   */
+  private val assetStore: UiBuilderAssetStore? = null,
 ) : UiBuilderExportExecutor {
   val supportsBinary: Boolean
     get() = compiler != null
@@ -30,7 +39,14 @@ internal class RemoteDocumentExportExecutor(
     val binary = request.format == RemoteDocumentExportSupport.documentFormat
     val diagnostics = mutableListOf<ExportDiagnosticV1>()
     val bytes =
-      when (val lowered = RemoteDocumentJsonExporter.export(request.document, request.catalog)) {
+      when (
+        val lowered =
+          RemoteDocumentJsonExporter.export(
+            request.document,
+            request.catalog,
+            assetBytes(request),
+          )
+      ) {
         is RemoteDocumentJsonExporter.Result.Refused -> {
           diagnostics +=
             lowered.reasons.map {
@@ -79,6 +95,22 @@ internal class RemoteDocumentExportExecutor(
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) },
       diagnostics = diagnostics,
     )
+  }
+
+  /**
+   * The design's pictures as base64: an embedded binding carries its bytes, an uploaded one names a
+   * content-addressed key in [assetStore].
+   */
+  private fun assetBytes(request: RevisionPinnedUiBuilderExport): WidgetAssetBytes {
+    val bindings = request.document.assets
+    return WidgetAssetBytes { key ->
+      when (val source = bindings[key]?.source) {
+        is EmbeddedAssetSourceV1 -> source.base64
+        is UploadedAssetSourceV1 ->
+          assetStore?.read(source.storageKey)?.let(Base64.getEncoder()::encodeToString)
+        else -> null
+      }
+    }
   }
 
   companion object {

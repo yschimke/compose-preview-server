@@ -2731,7 +2731,8 @@ public class ServeRunner(
     // One export-capability value, shared by published catalogs and the executor, so published
     // catalogs advertise exactly what the renderer supports.
     val documentExporter =
-      if (UiBuilderBuildFeatures.remoteCompose) RemoteDocumentExportExecutor(pictureExporter)
+      if (UiBuilderBuildFeatures.remoteCompose)
+        RemoteDocumentExportExecutor(pictureExporter, assetStore = assetStore)
       else null
     // Document formats this server compiles to `.rc` through the format's own service, each with
     // one service-account credential. Kobento's `convert` needs its token; without one the Kobento

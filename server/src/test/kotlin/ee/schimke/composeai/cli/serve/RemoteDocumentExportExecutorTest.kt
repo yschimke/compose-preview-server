@@ -310,10 +310,13 @@ class RemoteDocumentExportExecutorTest {
     val format = formats().last()
     var compiled = false
     val executor =
-      RemoteDocumentExportExecutor(delegate) {
-        compiled = true
-        byteArrayOf()
-      }
+      RemoteDocumentExportExecutor(
+        delegate,
+        compiler = {
+          compiled = true
+          byteArrayOf()
+        },
+      )
     val document =
       document().let {
         it.copy(nodes = it.nodes + ("first" to DesignNodeV1("first", "unmapped/component")))
@@ -323,6 +326,57 @@ class RemoteDocumentExportExecutorTest {
     assertEquals("", result.content)
     assertTrue(
       result.diagnostics.any { it.severity == DiagnosticSeverityV1.ERROR && "first" in it.message },
+    )
+  }
+
+  @Test
+  fun `an uploaded picture is inlined from the host's asset store`() {
+    val source = formats().first()
+    val png = Base64.getDecoder().decode(PNG_BASE64)
+    val store =
+      object : UiBuilderAssetStore {
+        override fun read(storageKey: String): ByteArray? = png.takeIf {
+          storageKey == "sha256-door"
+        }
+
+        override fun write(storageKey: String, bytes: ByteArray) = error("never written here")
+      }
+    val document =
+      document().let {
+        it.copy(
+          nodes =
+            it.nodes +
+              ("first" to
+                DesignNodeV1(
+                  "first",
+                  "asset/image",
+                  properties = mapOf("assetKey" to StringValueV1("door")),
+                )),
+          assets =
+            mapOf(
+              "door" to
+                AssetBindingV1(
+                  mediaType = "image/png",
+                  contentDigest = "sha256-door",
+                  source = UploadedAssetSourceV1("sha256-door"),
+                ),
+            ),
+        )
+      }
+
+    val inlined =
+      RemoteDocumentExportExecutor(delegate, assetStore = store).export(request(source, document))
+    assertTrue(
+      inlined.diagnostics.none { it.severity == DiagnosticSeverityV1.ERROR },
+      inlined.toString(),
+    )
+    assertTrue(PNG_BASE64 in inlined.content, inlined.content)
+
+    // A host with no store refuses the picture by key rather than drawing nothing.
+    val refused = RemoteDocumentExportExecutor(delegate).export(request(source, document))
+    assertTrue(
+      refused.diagnostics.any { it.severity == DiagnosticSeverityV1.ERROR && "door" in it.message },
+      refused.toString(),
     )
   }
 
@@ -356,5 +410,11 @@ class RemoteDocumentExportExecutorTest {
         ),
       )
     }
+  }
+
+  private companion object {
+    /** A 4×2 opaque red PNG. */
+    const val PNG_BASE64 =
+      "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAEklEQVR4nGP4z8DwHxkzoAsAAA8hD/EEN8afAAAAAElFTkSuQmCC"
   }
 }
