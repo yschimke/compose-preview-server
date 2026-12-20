@@ -340,6 +340,8 @@ class ServeUiBuilderMcp(
       APPLY,
       MOVE_DESIGN_HOME,
       REPLACE_DESIGN_DOCUMENT,
+      // A write on the target; the source is read as the actor, so it needs their read too.
+      COPY_DESIGN_INTO,
       RENAME_DESIGN,
       // Sharing writes to the design's access control, and the service admits only its owner.
       SHARE_DESIGN,
@@ -555,6 +557,7 @@ class ServeUiBuilderMcp(
         MOVE_DESIGN_HOME,
         REPLACE_DESIGN_DOCUMENT ->
           return authoritativeDocumentMutation(tool, args, actor, callId, clientInteraction)
+        COPY_DESIGN_INTO -> return copyDesignInto(args, actor, callId)
         RENAME_DESIGN,
         DELETE_DESIGN,
         RESTORE_DESIGN,
@@ -977,6 +980,108 @@ class ServeUiBuilderMcp(
           )
       }
     return envelope(callId, service.execute(UiBuilderServiceCall(actor, request)))
+  }
+
+  /**
+   * [COPY_DESIGN_INTO]: one design's content saved over another's, keeping the target's identity
+   * ([copiedDesignDocument]). Reads the source as [actor] — a design they cannot open is "no design
+   * this actor can read", never its contents — and writes the target through the same
+   * [UiBuilderServiceRequest.ReplaceDesignDocument] that [REPLACE_DESIGN_DOCUMENT] sends, so the
+   * service's write check, `baseRevision`, quotas, validation and idempotent `operationId` all
+   * apply unchanged, and the old revision is retained for a restore. A dry run checks the same
+   * access and returns the diff the copy would make, writing nothing.
+   */
+  private suspend fun copyDesignInto(
+    args: JsonObject,
+    actor: AuthenticatedUiBuilderActor,
+    callId: String,
+  ): String {
+    val sourceId = args.requiredText("sourceDesignId")
+    val sourceRevision = args.number("sourceRevision")
+    val targetId = args.requiredText("targetDesignId")
+    val baseRevision = args.requiredNumber("baseRevision")
+    val operationId = args.requiredText("operationId")
+    val keepTargetState =
+      (args["keepTargetStateVariables"] as? JsonPrimitive)?.booleanOrNull ?: true
+    val dryRun = (args[DRY_RUN_ARGUMENT] as? JsonPrimitive)?.booleanOrNull == true
+    if (sourceId == targetId && sourceRevision == null) {
+      throw McpRequestException(
+        "`sourceDesignId` and `targetDesignId` are the same design; pass `sourceRevision` to copy " +
+          "an older revision over it (or use ${ServeUiBuilderHistoryTools.RESTORE_REVISION})",
+      )
+    }
+    suspend fun documentOf(designId: String, revision: Long?, role: String): DesignDocumentV1 =
+      when (
+        val response =
+          execute(GetSnapshotRequestV1(designId = designId, revision = revision), actor)
+      ) {
+        is UiBuilderServiceResponse.Snapshot -> response.snapshot.state.document
+        else ->
+          throw McpRequestException(
+            "no $role design `$designId`" +
+              (revision?.let { " at revision $it" } ?: "") +
+              " this actor can read. Nothing was copied.",
+          )
+      }
+    val source = documentOf(sourceId, sourceRevision, "source")
+    val target = documentOf(targetId, null, "target")
+    if (service.designActions(actor, targetId)?.contains(DesignAccessActionV1.WRITE) != true) {
+      throw McpRequestException(
+        "design `$targetId` does not grant this actor write access. Nothing was copied.",
+      )
+    }
+    if (source.catalogPin.systemId != target.catalogPin.systemId) {
+      throw McpRequestException(
+        "`$sourceId` is built on catalog `${source.catalogPin.systemId}` and `$targetId` on " +
+          "`${target.catalogPin.systemId}`; a copy keeps the target's catalog, so its nodes would " +
+          "name components it does not have. Nothing was copied.",
+      )
+    }
+    val copied = copiedDesignDocument(source, target, keepTargetState)
+    val copiedFrom = buildJsonObject {
+      put("designId", sourceId)
+      put("revision", source.revision)
+      put("keepTargetStateVariables", keepTargetState)
+    }
+    if (dryRun) {
+      val diff = UiBuilderDocumentDiff.diff(target, copied)
+      val stale = baseRevision != target.revision
+      return buildJsonObject {
+        put("dryRun", true)
+        put("written", false)
+        put("targetDesignId", targetId)
+        put("currentRevision", target.revision)
+        put("stale", stale)
+        put("copiedFrom", copiedFrom)
+        put("diff", UI_BUILDER_JSON.encodeToJsonElement(DesignDiffV1.serializer(), diff))
+        put(
+          "summary",
+          "Dry run: copying $sourceId@r${source.revision} into $targetId would save a new " +
+            "revision over r${target.revision}, keeping $targetId's id, title, home and " +
+            "catalog. " +
+            (if (stale)
+              "baseRevision $baseRevision is stale (current is r${target.revision}); quote " +
+                "${target.revision}. "
+            else "") +
+            diff.summary,
+        )
+      }
+        .toString()
+    }
+    val response =
+      service.execute(
+        UiBuilderServiceCall(
+          actor,
+          UiBuilderServiceRequest.ReplaceDesignDocument(
+            designId = targetId,
+            document = copied,
+            baseRevision = baseRevision,
+            operationId = operationId,
+          ),
+        ),
+      )
+    val reply = UI_BUILDER_JSON.parseToJsonElement(envelope(callId, response)).jsonObject
+    return JsonObject(reply + ("copiedFrom" to copiedFrom)).toString()
   }
 
   /**
@@ -2360,7 +2465,7 @@ class ServeUiBuilderMcp(
   ): String {
     val dwf = watchFaces ?: return reply
     if (tool !in WATCH_FACE_COST_TOOLS) return reply
-    val designId = args.text("designId") ?: return reply
+    val designId = noticeDesignId(tool, args) ?: return reply
     val parsed =
       try {
         UI_BUILDER_JSON.parseToJsonElement(reply) as? JsonObject ?: return reply
@@ -2477,7 +2582,7 @@ class ServeUiBuilderMcp(
   ): String {
     val store = comments ?: return reply
     if (tool !in COMMENT_NOTICE_TOOLS) return reply
-    val designId = args.text("designId") ?: return reply
+    val designId = noticeDesignId(tool, args) ?: return reply
     // The notice is about a design this actor can read, whatever the tool answered. Most of these
     // tools answer a design they cannot read with an error envelope rather than an exception, so
     // without this check a guessed id would come back carrying the design's newest threads, their
@@ -4593,6 +4698,10 @@ class ServeUiBuilderMcp(
     return (if (includeCatalog) envelope else envelope.withoutCatalog()).toString()
   }
 
+  /** The design a reply's notices are about: the one the call wrote, for a copy its target. */
+  private fun noticeDesignId(tool: String, args: JsonObject): String? =
+    args.text(if (tool == COPY_DESIGN_INTO) "targetDesignId" else "designId")
+
   private fun JsonObject.includeCatalog(): Boolean =
     this[INCLUDE_CATALOG_ARGUMENT]?.jsonPrimitive?.booleanOrNull == true
 
@@ -4699,6 +4808,7 @@ class ServeUiBuilderMcp(
     private const val DRY_RUN_SCHEMA =
       """{"type":"boolean","description":"Validate and return the person's choices without changing anything."}"""
     const val REPLACE_DESIGN_DOCUMENT = "ui_builder_replace_design_document"
+    const val COPY_DESIGN_INTO = "ui_builder_copy_design_into"
     const val EXPORT = "ui_builder_export"
     const val EXPORT_DOCUMENT = "ui_builder_export_document"
     const val RENDER_NATIVE = "ui_builder_render_native"
@@ -4732,7 +4842,7 @@ class ServeUiBuilderMcp(
     const val WATCH_FACE_COST_KEY = "watchFaceCost"
 
     /** The edits whose replies carry [WATCH_FACE_COST_KEY]. */
-    val WATCH_FACE_COST_TOOLS = setOf(APPLY, REPLACE_DESIGN_DOCUMENT, PUT_ASSET)
+    val WATCH_FACE_COST_TOOLS = setOf(APPLY, REPLACE_DESIGN_DOCUMENT, COPY_DESIGN_INTO, PUT_ASSET)
     const val SHARE_DESIGN = "ui_builder_share_design"
     const val RENAME_DESIGN = "ui_builder_rename_design"
     const val DELETE_DESIGN = "ui_builder_delete_design"
@@ -4923,6 +5033,7 @@ class ServeUiBuilderMcp(
         APPLY,
         MOVE_DESIGN_HOME,
         REPLACE_DESIGN_DOCUMENT,
+        COPY_DESIGN_INTO,
         EXPORT,
         EXPORT_DOCUMENT.takeIf { RemoteDocumentExportSupport.formats.isNotEmpty() },
         VIEW,
@@ -4988,6 +5099,7 @@ class ServeUiBuilderMcp(
         APPLY,
         MOVE_DESIGN_HOME,
         REPLACE_DESIGN_DOCUMENT,
+        COPY_DESIGN_INTO,
         EXPORT,
         RENDER_NATIVE,
         PUT_ASSET,
@@ -5340,6 +5452,36 @@ class ServeUiBuilderMcp(
             "document":{"type":"object","description":"The complete replacement DesignDocumentV1, including the existing home."},
             "dryRun":$DRY_RUN_SCHEMA
           },"required":["designId","operationId","baseRevision","document"],"additionalProperties":false}
+          """,
+        ),
+        tool(
+          COPY_DESIGN_INTO,
+          "Copy one design's content into another design, keeping the target's identity — use " +
+            "it to bring work done in a scratch design into the design a person keeps (their " +
+            "own home, link and shares), instead of rebuilding it node by node. From the source " +
+            "(at `sourceRevision`, default current) it copies the roots, nodes, local " +
+            "components, token bindings, asset registry (uploaded pictures are content-" +
+            "addressed in the shared asset store, so nothing is re-uploaded) and canvas size; " +
+            "the source's state variables are added to the target's, and with " +
+            "`keepTargetStateVariables` (default true) a variable both declare keeps the " +
+            "target's seeded value. The target keeps its id, title, home, catalog pin, creation " +
+            "time, host logic and the rest of its environment. Both designs must use the same " +
+            "catalog. Needs read on the source and write on the target; `baseRevision` must " +
+            "be the target's current revision, and the old revision is retained, so " +
+            "${ServeUiBuilderHistoryTools.RESTORE_REVISION} undoes it. Retry with the same " +
+            "`operationId`. `dryRun: true` writes nothing and returns the diff the copy would " +
+            "make. The reply is the same envelope $REPLACE_DESIGN_DOCUMENT returns, plus " +
+            "`copiedFrom`.",
+          """
+          {"type":"object","properties":{
+            "sourceDesignId":{"type":"string","description":"The design whose content is copied; read as you."},
+            "sourceRevision":{"type":"integer","description":"A retained revision of the source; default its current one."},
+            "targetDesignId":{"type":"string","description":"The design that receives the content and keeps its identity."},
+            "baseRevision":{"type":"integer","description":"The target's exact current revision."},
+            "operationId":{"type":"string","description":"Your stable id; makes a retry idempotent."},
+            "keepTargetStateVariables":{"type":"boolean","default":true,"description":"Where both designs declare a state variable, keep the target's declaration and seeded value (default). False lets the source's win."},
+            "dryRun":{"type":"boolean","description":"Check access and return the diff without writing."}
+          },"required":["sourceDesignId","targetDesignId","baseRevision","operationId"],"additionalProperties":false}
           """,
         ),
         tool(

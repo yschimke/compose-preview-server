@@ -209,6 +209,7 @@ that protocol/SDK migration is deliberately not bundled into the compatibility t
 | `ui_builder_list_revisions`, `ui_builder_diff_designs` | `ui-builder-read` | A design's retained revisions (actor, time, operation, document digest, and the retention floor); a node-level diff of any two retained revisions of any two designs (below) |
 | `ui_builder_restore_revision` | `ui-builder-write` | Restore a retained revision **forward**, as a new revision; `dryRun: true` returns the diff it would apply. Needs the design's own write action |
 | `ui_builder_fork_design` | `ui-builder-write` | A new design from one revision of another, with its `forkedFrom` recorded and listed on both ends through `ui_builder_get_links` |
+| `ui_builder_copy_design_into` | `ui-builder-write` | Copy one design's content (roots, nodes, components, token bindings, assets, canvas size, state variables) into another design you may write, which keeps its id, title, home and catalog pin; `dryRun: true` returns the diff. Needs read on the source |
 | `ui_builder_branch_design`, `ui_builder_list_branches` | `ui-builder-write`, `ui-builder-read` | Fork a design at a revision into a **branch** (a design of its own, edited with `ui_builder_apply`), and list a design's branches by status; present where the host's service keeps branches (below) |
 | `ui_builder_merge_branch`, `ui_builder_archive_branch` | `ui-builder-write` | Replay a branch onto its parent, all or nothing, with a per-command report (`dryRun`, `skipOperationIds`); or close it unmerged |
 | `ui_builder_compare_branches`, `ui_builder_pick_branch` | `ui-builder-read` | Put a design's open branches side by side in one signed picture with a diff summary each; ask the person which to keep (thumbnail picker, plain form, or a numbered list for chat). Present with the branch tools |
@@ -618,6 +619,25 @@ its own small shape with a `summary` a person can read, declared as the tool's `
   runtime's branch model records branches, not forks — a fork is an independent design with no
   record there; a host without a links store forks without it and says so
   (`ancestryRecorded: false`). When a change should come back, a branch (below) is the better tool.
+- `ui_builder_copy_design_into {sourceDesignId, sourceRevision?, targetDesignId, baseRevision,
+  operationId, keepTargetStateVariables?, dryRun?}` — the other direction from a fork: work done in
+  a scratch design (an agent's draft, a fork, a design on another catalog page) saved **into** the
+  design a person keeps, so it keeps its own id, title, canonical home, catalog pin, creation time,
+  host logic, shares and the rest of its environment (theme, locale, density, …). From the source
+  it takes the roots, nodes, local components, token bindings, asset registry and canvas size
+  (`widthDp`, `heightDp`). Asset bindings are copied as they are: an uploaded picture names a
+  content-addressed `storageKey` in the host's shared asset store, so the target serves the same
+  bytes with no second upload. The source's state variables are added to the target's; with
+  `keepTargetStateVariables` (default `true`) a variable both declare keeps the target's
+  declaration and seeded value, and `false` lets the source's win. Both designs must be on the same
+  catalog. The source is read as the caller (a design they cannot open is "no design this actor can
+  read"), and the target is written through the runtime's `ReplaceDesignDocument` — the same
+  request `ui_builder_replace_design_document` sends — so the write check, `baseRevision`, quotas,
+  validation and idempotent `operationId` are that tool's, the old revision is retained
+  (`ui_builder_restore_revision` undoes a copy), and the reply is its envelope plus `copiedFrom:
+  {designId, revision, keepTargetStateVariables}`. Comment notices and watch-face cost ride on the
+  reply for the target. `dryRun: true` checks the same access and returns the diff from the
+  target's current document to the copy, and `stale` when `baseRevision` is not current.
 
 ### Branches: explore alternatives, then merge one
 
