@@ -6429,6 +6429,11 @@ ${captureControlsHtml().prependIndent("          ")}
     themeCss: String = "",
     /** Whether anyone with the link may open this design, read-only. */
     isPublic: Boolean = false,
+    /**
+     * An actor the link asked the owner to share with (only ever this server's operator), drawn as
+     * one Share button at the top; null for none.
+     */
+    proposedShareActorId: String? = null,
     /** Where the design's history lives, or null when this host shows none. */
     historyHref: String? = null,
     brand: PageBrand? = null,
@@ -6436,6 +6441,26 @@ ${captureControlsHtml().prependIndent("          ")}
     val esc = WebEscaping::htmlEscape
     val noticeBlock =
       if (notice.isBlank()) "" else "<p class=\"cp-grant-withheld\">${esc(notice)}</p>"
+    val proposedBlock =
+      proposedShareActorId?.let { proposed ->
+        """
+        <form class="cp-grant-form" method="post" action="${esc(formAction)}">
+          <fieldset class="cp-grant-fieldset">
+            <legend>Share with <code>${esc(proposed)}</code>?</legend>
+            <p class="cp-sub">The link you followed asks you to let <code>${esc(proposed)}</code> open
+            this design. That is the account this server's own services use, such as a card design
+            server that draws your design for you. As a viewer it may open and export this design,
+            never change or share it, and you can remove it below at any time.</p>
+          </fieldset>
+          <input type="hidden" name="actorId" value="${esc(proposed)}">
+          <input type="hidden" name="role" value="viewer">
+          <div class="cp-grant-actions">
+            <button class="cp-grant-approve" type="submit" name="action" value="share">Share as viewer</button>
+          </div>
+        </form>
+        """
+          .trimIndent()
+      } ?: ""
     // The public grant is shown as the visibility switch above, not as a row naming a pseudo-actor.
     val people = grants.filterNot { ServeUiBuilderVisibility.isReservedActor(it.actorId) }
     val visibilityBlock =
@@ -6496,6 +6521,7 @@ ${captureControlsHtml().prependIndent("          ")}
         holder, <code>agent:&lt;fingerprint&gt;</code> for an agent's approved grant — an agent can read
         its own from <code>/agent-access/whoami</code>. You are <code>${esc(viewerActorId)}</code>.</p>
         $noticeBlock
+        $proposedBlock
 
         <dl class="cp-grant-facts">
           <dt>Owner</dt><dd><code>${esc(ownerActorId)}</code></dd>
