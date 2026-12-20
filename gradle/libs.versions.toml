@@ -597,7 +597,11 @@ composeai-contracts = "3.52.0"
 # `graphicsLayer`, theme colour tokens and computed values at the preview state to Remote JSON
 # (compose-ui-builder#1599), so `ui_builder_view` draws the ha-cards designs; and names the
 # design's home server in the agent handoff prompt (compose-ui-builder#1598).
-composeai-ui-builder = "3.181.0"
+# 3.182.0 adds host deep links from Connect agent (compose-ui-builder#1600), removes browser-side
+# OpenRouter sign-in from design guidelines in favor of MCP agent handoff
+# (compose-ui-builder#1601), and adds an ACP stdio transport for the desktop Local agent tab
+# (compose-ui-builder#1602).
+composeai-ui-builder = "3.182.0"
 # First published version of the optional publication server library (Maven Central).
 livery = "0.33.0"
 # Packages a design revision's WFF source into the signed APK the real watch-face runtime loads

@@ -1054,9 +1054,9 @@ model most of the time, but at random, through dearer providers, and reads no im
 keeps the model that actually answered, its provider, cost and generation id, and a router's
 reason. Before a check, the box asks Jev (`typesafe/jev-1.13`, a fraction of a cent) which extra
 evidence would help — a dark render, a large-font render, the accessibility tree — and gathers
-only that; `SERVE_UI_BUILDER_GUIDELINES_TRIAGE=off` skips it. Everyone else gets the check reported as skipped, and can run the
-same rules in the editor's Issues panel with their own OpenRouter key; the editor page's
-`connect-src` admits `https://openrouter.ai` for that.
+only that; `SERVE_UI_BUILDER_GUIDELINES_TRIAGE=off` skips it. Everyone else gets the check reported
+as skipped, and can copy the agent prompt from the editor's Guidelines section to run the same rules
+through their own agent (`ui_builder_guidelines_prompt` and `ui_builder_record_guidelines`).
 
 A catalog that publishes `ui-builder.guidelines.json` beside its `ui-builder.json` (format
 `compose-ui-builder/catalog-guidelines/v1`) has its designs checked against **its own** rules and

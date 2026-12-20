@@ -26,9 +26,8 @@ import io.ktor.util.pipeline.PipelinePhase
  *   `google:` family (faces from `fonts.gstatic.com`).
  * * Images: this origin, `data:`, `blob:`, and `raw.githubusercontent.com` (published history
  *   renders).
- * * Fetches and sockets: this origin (same-host `ws:`/`wss:`), `data:`/`blob:`,
- *   `raw.githubusercontent.com` (history manifest), and `openrouter.ai` for the UI-builder editor
- *   shell only, never framed catalog runtimes.
+ * * Fetches and sockets: this origin (same-host `ws:`/`wss:`), `data:`/`blob:`, and
+ *   `raw.githubusercontent.com` (history manifest).
  * * Frames: only this origin's own apps (`/wasm/…`, `/rc-player-wasm/…`, `/ui-builder/runtime/…`).
  * * Forms: this origin plus GitHub's new-issue page; forms that redirect elsewhere (sign-in, OAuth
  *   approval) need [allowFormAction], since `form-action` applies across redirects.
@@ -37,14 +36,12 @@ import io.ktor.util.pipeline.PipelinePhase
  * * Sandbox: app shells running code this server didn't write (catalog Wasm apps, the RC Wasm
  *   player, renderer runtimes) get `sandbox allow-scripts` without `allow-same-origin` wherever
  *   they aren't deliberately framed, so a top-level link to `/wasm/<system>/` can't run catalog
- *   code with this origin beside the editor's `localStorage` (which holds a person's OpenRouter
- *   key). See [sandboxFor].
+ *   code with this origin beside the editor's `localStorage`. See [sandboxFor].
  */
 internal object ServePagePolicy {
   const val HEADER: String = "Content-Security-Policy"
 
   private const val RAW_GITHUB = "https://raw.githubusercontent.com"
-  private const val OPENROUTER = "https://openrouter.ai"
   private const val GITHUB = "https://github.com"
   private const val GOOGLE_FONTS_CSS = "https://fonts.googleapis.com"
   private const val GOOGLE_FONTS_FILES = "https://fonts.gstatic.com"
@@ -137,9 +134,9 @@ internal object ServePagePolicy {
    * Decide this response's policy as if it had been requested at [canonicalPath]. The rooted UI
    * builder host serves the editor's pages at `/` and `/<design>` (`ServeUiBuilderHostRoot.kt`),
    * where the path no longer starts with `/ui-builder/`; every path rule here —
-   * `'wasm-unsafe-eval'`, the editor's OpenRouter `connect-src`, framing and sandboxing — must
-   * still see the page it is. Without it the rooted editor ran under a plain page's `script-src`
-   * and could not compile its Wasm (ui.coo.ee, 3.120.0).
+   * `'wasm-unsafe-eval'`, framing and sandboxing — must still see the page it is. Without it the
+   * rooted editor ran under a plain page's `script-src` and could not compile its Wasm (ui.coo.ee,
+   * 3.120.0).
    */
   fun servesAs(call: ApplicationCall, canonicalPath: String) {
     call.attributes.put(POLICY_PATH, canonicalPath)
@@ -164,25 +161,17 @@ internal object ServePagePolicy {
       // The reference snapshot embeds the released editor in srcdoc, which inherits this CSP.
       Regex("/(?:[^/]+/)?reference/[^/]+\\.html").matches(path)
 
-  /**
-   * Where a page may fetch from. The UI-builder editor shell (never its framed runtimes) also
-   * reaches OpenRouter for the guidelines check and PKCE key exchange.
-   */
-  private fun connectSrc(path: String, analyticsOrigin: String?): List<String> = buildList {
+  /** Where a page may fetch from. */
+  private fun connectSrc(analyticsOrigin: String?): List<String> = buildList {
     add("'self'")
     add("data:")
     add("blob:")
     add(RAW_GITHUB)
-    if (isUiBuilderEditor(path)) add(OPENROUTER)
     analyticsOrigin?.let(::add)
   }
 
   /** [ServeAnalytics.origin], read once: the deployment's environment does not change. */
   private val ANALYTICS_ORIGIN: String? by lazy { ServeAnalytics.origin() }
-
-  private fun isUiBuilderEditor(path: String): Boolean =
-    (path == "/ui-builder" || path.startsWith("/ui-builder/")) &&
-      !path.startsWith("/ui-builder/runtime/")
 
   /**
    * The policy for an HTML response at [path], with [formActions] added, for a request whose
@@ -210,7 +199,7 @@ internal object ServePagePolicy {
       add("font-src 'self' data: $GOOGLE_FONTS_FILES")
       add("img-src 'self' data: blob: $RAW_GITHUB")
       add("media-src 'self' data: blob:")
-      add("connect-src ${connectSrc(path, analyticsOrigin).joinToString(" ")}")
+      add("connect-src ${connectSrc(analyticsOrigin).joinToString(" ")}")
       add("worker-src 'self'")
       add("frame-src 'self'")
       add("object-src 'none'")
