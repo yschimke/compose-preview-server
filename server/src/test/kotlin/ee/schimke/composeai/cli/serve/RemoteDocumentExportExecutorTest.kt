@@ -310,10 +310,13 @@ class RemoteDocumentExportExecutorTest {
     val format = formats().last()
     var compiled = false
     val executor =
-      RemoteDocumentExportExecutor(delegate) {
-        compiled = true
-        byteArrayOf()
-      }
+      RemoteDocumentExportExecutor(
+        delegate,
+        compiler = {
+          compiled = true
+          byteArrayOf()
+        },
+      )
     val document =
       document().let {
         it.copy(nodes = it.nodes + ("first" to DesignNodeV1("first", "unmapped/component")))
