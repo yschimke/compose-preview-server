@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.229.0](https://github.com/yschimke/compose-preview-server/compare/v3.228.0...v3.229.0) (2026-12-20)
+
+
+### Features
+
+* let a link ask a design's owner to share it with the operator ([#2294](https://github.com/yschimke/compose-preview-server/issues/2294)) ([30e6cdd](https://github.com/yschimke/compose-preview-server/commit/30e6cdda764349e2afc1f8a6540c90d967da6dc0))
+
+
+### Bug Fixes
+
+* **deps:** update dependency ee.schimke.composeai:rc-players-bom to v4.18.1 ([#2293](https://github.com/yschimke/compose-preview-server/issues/2293)) ([c3824ab](https://github.com/yschimke/compose-preview-server/commit/c3824aba73a24635ea73219a936dd5be5f411343))
+* **security:** enforce CSRF checks, symlink containment, and workflow credential isolation ([#2291](https://github.com/yschimke/compose-preview-server/issues/2291)) ([b45ad68](https://github.com/yschimke/compose-preview-server/commit/b45ad68a239af4a8e81bb8fc11d461569c2495cb))
+
 ## [3.228.0](https://github.com/yschimke/compose-preview-server/compare/v3.227.0...v3.228.0) (2026-12-19)
 
 
