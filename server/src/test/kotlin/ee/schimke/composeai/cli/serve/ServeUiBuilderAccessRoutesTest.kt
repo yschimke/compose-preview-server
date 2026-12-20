@@ -323,6 +323,48 @@ class ServeUiBuilderAccessRoutesTest {
   }
 
   @Test
+  fun `a link asks the owner to share with the operator, and only the owner's click shares it`() {
+    val (code, page) = get("/ui-builder/screen/access?share=operator", actor = "github:owner")
+    assertEquals(200, code)
+    assertTrue(page.contains("Share as viewer"), page)
+    assertTrue(page.contains("name=\"actorId\" value=\"operator\""), page)
+    assertTrue(page.contains("name=\"role\" value=\"viewer\""), page)
+    assertTrue(mutations.isEmpty(), "opening the link shares nothing")
+
+    // Anybody else's id in the link is ignored: the page proposes only the operator.
+    val (_, other) = get("/ui-builder/screen/access?share=github%3Amallory", actor = "github:owner")
+    assertFalse(other.contains("Share as viewer"), other)
+    assertFalse(other.contains("value=\"github:mallory\""), other)
+
+    // Nor does it show the proposal to somebody who doesn't own the design.
+    assertEquals(403, get("/ui-builder/screen/access?share=operator", actor = "github:other").first)
+
+    val (shared, location) =
+      post(
+        "/ui-builder/screen/access",
+        FormBody.Builder()
+          .add("actorId", "operator")
+          .add("role", "viewer")
+          .add("action", "share")
+          .build(),
+      )
+    assertEquals(303, shared)
+    val grant = mutations.single().mutations.single() as GrantActorAccessMutationV1
+    assertEquals("operator", grant.actorId)
+    assertEquals(DesignAccessRoleV1.VIEWER, grant.role)
+    assertEquals(
+      listOf(DesignAccessActionV1.READ, DesignAccessActionV1.EXPORT),
+      grant.allowedActions,
+    )
+    assertEquals("/ui-builder/screen/access?changed=shared&actor=operator&role=viewer", location)
+
+    // Following the same link again asks nothing: it says the operator already has it.
+    val (_, again) = get("/ui-builder/screen/access?share=operator", actor = "github:owner")
+    assertFalse(again.contains("Share as viewer"), again)
+    assertTrue(again.contains("operator can already open this design."), again)
+  }
+
+  @Test
   fun `a viewer is shared read and export and nothing else`() {
     post(
       "/ui-builder/screen/access",

@@ -17052,7 +17052,21 @@ class ServeHttpServer(
           "$target can now open this design as ${query["role"]}."
         else -> ""
       }
-    respondUiBuilderAccessPage(designId, actor, access, notice = notice)
+    // `?share=operator`: a link from one of this server's own services (a card design server that
+    // reads designs with the operator token) asking the owner to let it open this one. Only the
+    // operator can be proposed this way, only as a viewer, and only the owner's click on the page
+    // shares it, through the same same-origin form as every other share.
+    val proposed = query["share"]?.takeIf { it == ServeAgentGrants.OPERATOR_ACTOR_ID }
+    val alreadyShared = proposed != null && access.actorGrants.any { it.actorId == proposed }
+    respondUiBuilderAccessPage(
+      designId,
+      actor,
+      access,
+      notice =
+        if (alreadyShared && notice.isBlank()) "$proposed can already open this design."
+        else notice,
+      proposedShareActorId = proposed.takeUnless { alreadyShared },
+    )
   }
 
   /** `GET /ui-builder/designs` — owned and shared designs for the authenticated actor. */
@@ -17555,6 +17569,7 @@ class ServeHttpServer(
     actor: AuthenticatedUiBuilderActor,
     access: DesignAccessControlV1,
     notice: String,
+    proposedShareActorId: String? = null,
   ) {
     val skin = call.siteSkin()
     markGeneration("static-page", "no-store")
@@ -17579,6 +17594,7 @@ class ServeHttpServer(
         viewerActorId = actor.actorId,
         notice = notice,
         isPublic = ServeUiBuilderVisibility.isPublic(access),
+        proposedShareActorId = proposedShareActorId,
         historyHref =
           uiBuilderPermalink(designId, call.request.queryParameters).let { permalink ->
             val (path, query) = permalink.substringBefore("?") to permalink.substringAfter("?", "")
