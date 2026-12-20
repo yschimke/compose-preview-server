@@ -4207,6 +4207,8 @@ class ServeCatalogMcp(
       setOf(
         ServeUiBuilderMcp.DELETE_DESIGN,
         ServeUiBuilderMcp.REPLACE_DESIGN_DOCUMENT,
+        // Overwrites the target's content (the old revision is retained, as for a replace).
+        ServeUiBuilderMcp.COPY_DESIGN_INTO,
         ServeUiBuilderMcp.MOVE_DESIGN_HOME,
         ServeUiBuilderMcp.PUBLISH_WATCH_FACE,
         // Salvage drops edit history the damage lost, for good.
