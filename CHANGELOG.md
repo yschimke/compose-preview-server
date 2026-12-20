@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.230.0](https://github.com/yschimke/compose-preview-server/compare/v3.229.0...v3.230.0) (2026-12-20)
+
+
+### Features
+
+* add ui_builder_copy_design_into ([#2295](https://github.com/yschimke/compose-preview-server/issues/2295)) ([bb72942](https://github.com/yschimke/compose-preview-server/commit/bb72942018cd36111c10ec1f49039ea44d01e22e))
+
+
+### Bug Fixes
+
+* draw ha-cards pictures in ui_builder_view PNGs ([#2296](https://github.com/yschimke/compose-preview-server/issues/2296)) ([866405b](https://github.com/yschimke/compose-preview-server/commit/866405bed6411496d9ab0d807725956253d89513))
+
 ## [3.229.0](https://github.com/yschimke/compose-preview-server/compare/v3.228.0...v3.229.0) (2026-12-20)
 
 
