@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.232.0](https://github.com/yschimke/compose-preview-server/compare/v3.231.0...v3.232.0) (2026-12-21)
+
+
+### Features
+
+* **agent-grants:** keep access requests open for six hours ([#2302](https://github.com/yschimke/compose-preview-server/issues/2302)) ([d67f8c7](https://github.com/yschimke/compose-preview-server/commit/d67f8c74cb211b7ac8925f82fec76aea8d5ea5d4))
+* bump composeai-ui-builder to 3.183.0 ([#2305](https://github.com/yschimke/compose-preview-server/issues/2305)) ([6e2f7ce](https://github.com/yschimke/compose-preview-server/commit/6e2f7cebbd0bfbd8bde29edfa4ac767dc75518b3))
+
 ## [3.231.0](https://github.com/yschimke/compose-preview-server/compare/v3.230.0...v3.231.0) (2026-12-21)
 
 
