@@ -28,8 +28,10 @@ class ServeAgentGrantStoreTest {
     maxActiveGrants: Int = 16,
     maxPendingRequests: Int = 32,
     maxCapabilities: Set<AgentGrantCapability> = emptySet(),
+    requestTtlSeconds: Long = ServeAgentGrantStore.DEFAULT_REQUEST_TTL_SECONDS,
   ) =
     ServeAgentGrantStore(
+      requestTtlSeconds = requestTtlSeconds,
       maxGrantTtlSeconds = maxGrantTtlSeconds,
       maxScope = maxScope,
       maxActiveGrants = maxActiveGrants,
@@ -388,18 +390,41 @@ class ServeAgentGrantStoreTest {
     // cap one address could fill the pool and refuse every other agent until its rows expire.
     val store = store(maxPendingRequests = 32)
     val perClient = ServeAgentGrantStore.DEFAULT_MAX_PENDING_REQUESTS_PER_CLIENT
-    repeat(perClient) {
-      assertNotNull(store.openRequest("flood-$it", "203.0.113.7", AgentGrantScope.PREVIEW, 600))
-    }
-    assertNull(store.openRequest("flood-more", "203.0.113.7", AgentGrantScope.PREVIEW, 600))
+    val flood =
+      (0 until perClient).map {
+        now += 1000
+        assertNotNull(store.openRequest("flood-$it", "203.0.113.7", AgentGrantScope.PREVIEW, 600))
+      }
+    now += 1000
+    // Past its limit a client replaces its own oldest row instead of taking a new slot.
+    val more =
+      assertNotNull(store.openRequest("flood-more", "203.0.113.7", AgentGrantScope.PREVIEW, 600))
+    val mine = store.pendingRequests().filter { it.client == "203.0.113.7" }
+    assertEquals(perClient, mine.size, "the client still holds only its limit")
+    assertNull(store.request(flood.first().id), "its oldest request was replaced")
+    assertNotNull(store.request(more.id))
     assertNotNull(
       store.openRequest("someone else", "198.51.100.2", AgentGrantScope.PREVIEW, 600),
       "another client still gets a slot",
     )
-    // Denials are charged to the client too, so deny-and-resubmit doesn't escape the cap.
-    val first = store.pendingRequests().first { it.client == "203.0.113.7" }
-    store.deny(first.id, "@yuri")
-    assertNull(store.openRequest("after-deny", "203.0.113.7", AgentGrantScope.PREVIEW, 600))
+    // Denials are charged to the client too, so deny-and-resubmit doesn't escape the cap; the
+    // denied row is the one replaced first, since its agent has most likely been told.
+    val denied = store.pendingRequests().first { it.client == "203.0.113.7" && it.id != more.id }
+    store.deny(denied.id, "@yuri")
+    assertNotNull(store.openRequest("after-deny", "203.0.113.7", AgentGrantScope.PREVIEW, 600))
+    assertNull(store.request(denied.id), "the denial made room, not a pending request")
+    assertEquals(perClient, store.pendingRequests().count { it.client == "203.0.113.7" })
+  }
+
+  @Test
+  fun `a request stays approvable for six hours`() {
+    val store = store()
+    val request = store.ask()
+    assertEquals(6 * 60 * 60L, store.requestTtlSeconds)
+    now += (6 * 60 * 60L - 60) * 1000
+    assertNotNull(store.request(request.id), "still open a minute before six hours")
+    now += 61 * 1000
+    assertNull(store.request(request.id), "gone after six hours")
   }
 
   @Test
@@ -502,7 +527,8 @@ class ServeAgentGrantStoreTest {
   fun `an approval near the deadline is still collectable after it`() {
     // The request TTL bounds deciding time; deleting the record after a decision would strand its
     // grant.
-    val store = store()
+    // A request window shorter than the grant, so the grant outlives it.
+    val store = store(requestTtlSeconds = 30 * 60L)
     val request = store.ask(ttl = 3600)
     store.approve(request.id, "@yuri", AgentGrantScope.LIVE, 3600)
     now += (store.requestTtlSeconds + 5) * 1000
@@ -591,7 +617,8 @@ class ServeAgentGrantStoreTest {
   fun `a lost token response can be collected again`() {
     // Same: a response lost in flight must not leave the retry told `unknown` while the grant is
     // live.
-    val store = store()
+    // A request window shorter than the grant, so the grant outlives it.
+    val store = store(requestTtlSeconds = 30 * 60L)
     val request = store.ask(ttl = 3600)
     store.approve(request.id, "@yuri", AgentGrantScope.LIVE, 3600)
     assertTrue(store.poll(request.id, request.deviceSecret) is ServeAgentGrantStore.Poll.Approved)

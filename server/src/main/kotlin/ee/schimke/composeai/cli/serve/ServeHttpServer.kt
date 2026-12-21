@@ -18971,6 +18971,7 @@ class ServeHttpServer(
         codeChallenge = query["code_challenge"]!!,
         state = state,
         resource = query["resource"].orEmpty(),
+        requestIsLive = { store.request(it) != null },
       )
     if (authorization == null) {
       respondPreConsentOAuthError(

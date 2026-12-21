@@ -68,9 +68,9 @@ object ServeMcpOAuth {
    * One window covers both legs because the code is minted before the human decides, so a tighter
    * bound would expire on their deliberation. That is sound: RFC 6749 §4.1.2's short-lived code
    * guards disclosure, and this code isn't disclosed until the post-approval redirect. Matches the
-   * approval page ([ServeAgentGrantStore.DEFAULT_REQUEST_TTL_SECONDS]) since ten minutes expired
-   * sign-ins with a GitHub 2FA round trip; single use is enforced in [Store.redeem] and PKCE makes
-   * a stolen code inert.
+   * approval page ([ServeAgentGrantStore.DEFAULT_REQUEST_TTL_SECONDS], six hours) since ten minutes
+   * expired sign-ins with a GitHub 2FA round trip, and a request waits as long as its link does;
+   * single use is enforced in [Store.redeem] and PKCE makes a stolen code inert.
    */
   const val AUTHORIZATION_TTL_SECONDS = ServeAgentGrantStore.DEFAULT_REQUEST_TTL_SECONDS
 
@@ -250,8 +250,21 @@ object ServeMcpOAuth {
       codeChallenge: String,
       state: String,
       resource: String,
+      /**
+       * Whether a grant request still stands. Asked only when the map is full: an authorization
+       * whose request was denied, superseded or forgotten can never be redeemed, and with a
+       * six-hour window it would otherwise hold its slot until it times out.
+       */
+      requestIsLive: (String) -> Boolean = { true },
     ): PendingAuthorization? {
       purge()
+      if (pending.size >= MAX_PENDING_AUTHORIZATIONS) {
+        pending.entries.removeIf { (code, authorization) ->
+          (!requestIsLive(authorization.requestId)).also {
+            if (it) byRequest.remove(authorization.requestId, code)
+          }
+        }
+      }
       if (pending.size >= MAX_PENDING_AUTHORIZATIONS) return null
       val authorization =
         PendingAuthorization(

@@ -189,6 +189,26 @@ class ServeMcpOAuthTest {
   }
 
   @Test
+  fun `a full map reclaims authorizations whose request is gone`() {
+    // The window is six hours; an authorization for a denied or replaced request can never be
+    // redeemed and must not hold its slot that long.
+    val store = ServeMcpOAuth.Store()
+    repeat(ServeMcpOAuth.MAX_PENDING_AUTHORIZATIONS) {
+      assertNotNull(store.open("req-$it", "cid", "https://good.example/cb", "ch", "", ""))
+    }
+    val live = { id: String -> id != "req-3" }
+    assertNotNull(
+      store.open("req-new", "cid", "https://good.example/cb", "ch", "", "", requestIsLive = live),
+    )
+    assertNull(store.forRequest("req-3"), "the dead request's authorization was reclaimed")
+    assertNotNull(store.forRequest("req-4"), "a live one was kept")
+    assertNull(
+      store.open("req-full", "cid", "https://good.example/cb", "ch", "", "", requestIsLive = live),
+      "with every remaining request live, the map is full again",
+    )
+  }
+
+  @Test
   fun `registered clients are bounded`() {
     val store = ServeMcpOAuth.Store()
     repeat(ServeMcpOAuth.MAX_REGISTERED_CLIENTS) {

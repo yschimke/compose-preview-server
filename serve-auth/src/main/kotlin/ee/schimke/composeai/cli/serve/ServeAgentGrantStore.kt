@@ -38,7 +38,10 @@ import javax.crypto.spec.SecretKeySpec
  * approval, as before.
  */
 class ServeAgentGrantStore(
-  /** How long an unopened link stays approvable. Short — a request is a live conversation. */
+  /**
+   * How long an undecided link stays approvable. Long enough for the person to be away from their
+   * desk; [maxPendingRequestsPerClient] keeps the retries of one caller from piling up meanwhile.
+   */
   val requestTtlSeconds: Long = DEFAULT_REQUEST_TTL_SECONDS,
   /** The longest grant this box will mint, whatever the agent asked for or the approver chose. */
   val maxGrantTtlSeconds: Long = DEFAULT_MAX_GRANT_TTL_SECONDS,
@@ -61,7 +64,9 @@ class ServeAgentGrantStore(
   /**
    * Pending and denied requests one `client` may hold at once. The anonymous routes pass the
    * caller's address as `client`, so one address can't fill [maxPendingRequests] and refuse every
-   * other agent until its rows expire.
+   * other agent until its rows expire. A client at this limit replaces its own oldest row (a denied
+   * one first) rather than being refused: requests stay open for hours, and an agent that restarts
+   * and asks again must not be locked out until its forgotten links expire.
    */
   private val maxPendingRequestsPerClient: Int = DEFAULT_MAX_PENDING_REQUESTS_PER_CLIENT,
   private val clock: () -> Long = System::currentTimeMillis,
@@ -282,8 +287,9 @@ class ServeAgentGrantStore(
 
   /**
    * Open a request, or null when [maxPendingRequests] pending ones are tracked and none can be
-   * purged, or [client] already holds [maxPendingRequestsPerClient] of them, rather than growing a
-   * map an anonymous caller controls.
+   * purged, rather than growing a map an anonymous caller controls. A [client] already holding
+   * [maxPendingRequestsPerClient] of them has its oldest replaced ([supersedeOldestLocked]); null
+   * when that row could not be retired.
    */
   fun openRequest(
     label: String,
@@ -326,6 +332,7 @@ class ServeAgentGrantStore(
     }
     val now = clock()
     purge(now)
+    forgetChargedRowsMissingFromDiskLocked()
     // The cap counts what an anonymous caller can create: pending rows plus denied rows. Approvals
     // aren't counted; they live only while their grant does and are bounded by [maxActiveGrants].
     // Denials are kept (so the agent learns it was denied) and charged, or deny-and-resubmit cycles
@@ -336,14 +343,18 @@ class ServeAgentGrantStore(
       requests.values.count {
         it.state == Request.State.PENDING || it.state == Request.State.DENIED
       }
-    if (charged >= maxPendingRequests) return null
     val sanitizedClient = sanitizeLabel(client)
     val chargedToClient =
-      requests.values.count {
+      requests.values.filter {
         (it.state == Request.State.PENDING || it.state == Request.State.DENIED) &&
           it.client == sanitizedClient
       }
-    if (chargedToClient >= maxPendingRequestsPerClient) return null
+    if (chargedToClient.size >= maxPendingRequestsPerClient) {
+      // The client's own row makes room, so this does not grow [charged]: checked after.
+      if (!supersedeOldestLocked(chargedToClient, now)) return null
+    } else if (charged >= maxPendingRequests) {
+      return null
+    }
     val request =
       Request(
         id = mintId(),
@@ -368,6 +379,51 @@ class ServeAgentGrantStore(
       return null
     }
     return request
+  }
+
+  /**
+   * Retire the oldest of [rows] (one client's pending and denied requests), a denied one first —
+   * its agent has most likely already been told — so a new request from the same client fits. With
+   * a file the row is marked expired, with a deadline of [now] so the next write drops it rather
+   * than keeping a tombstone for the full request lifetime. False when the file could not be
+   * written, or the row is somehow still charged after a lost race; the caller then refuses.
+   */
+  private fun supersedeOldestLocked(rows: List<Request>, now: Long): Boolean {
+    val oldest =
+      rows.minWithOrNull(
+        compareBy<Request>({ it.state != Request.State.DENIED }, { it.createdAtMillis }),
+      ) ?: return false
+    val disk = disk
+    if (disk != null) {
+      val expected =
+        if (oldest.state == Request.State.DENIED) ServeAgentGrantRequestFile.DENIED
+        else ServeAgentGrantRequestFile.PENDING
+      val outcome =
+        disk.transition(oldest.id, setOf(expected)) {
+          it!!.copy(
+            state = ServeAgentGrantRequestFile.EXPIRED,
+            expiresAtMillis = now,
+            retainUntilMillis = null,
+          )
+        }
+      when (outcome) {
+        is ServeAgentGrantRequestFile.Outcome.Done -> Unit
+        is ServeAgentGrantRequestFile.Outcome.Conflict -> {
+          // Gone from the file, or decided elsewhere: room was made either way unless it is
+          // still charged to this client.
+          val current = adoptOrForget(oldest.id, outcome.current)
+          return current == null ||
+            (current.state != Request.State.PENDING && current.state != Request.State.DENIED)
+        }
+        ServeAgentGrantRequestFile.Outcome.Unavailable -> return false
+      }
+    }
+    requests.remove(oldest.id)
+    audit(
+      "agent-grant: superseded request label=\"${oldest.label}\" client=${oldest.client} " +
+        "(over $maxPendingRequestsPerClient per client)",
+    )
+    return true
   }
 
   /** The live request for [id], or null when unknown, expired, or malformed. */
@@ -1231,6 +1287,7 @@ class ServeAgentGrantStore(
     val now = clock()
     // With a file, decisions made by an overlapping process show here too.
     disk?.all()?.values?.forEach { synchronized(this) { adopt(it) } }
+    synchronized(this) { forgetChargedRowsMissingFromDiskLocked() }
     purge(now)
     return requests.values
       .filter { it.state == Request.State.PENDING }
@@ -1368,6 +1425,22 @@ class ServeAgentGrantStore(
     adoptOrForget(id, disk.all()[id])
   }
 
+  /**
+   * Drop cached pending and denied requests the file no longer holds: another process superseded
+   * them ([supersedeOldestLocked] gives the row an immediate deadline, so it leaves the file on the
+   * next write) or they are otherwise gone. Without this a superseded row stays here, shown and
+   * charged against the request caps, until its own six-hour deadline. Only while this process's
+   * view of the file is current: an unreadable file says nothing about what is missing.
+   */
+  private fun forgetChargedRowsMissingFromDiskLocked() {
+    val disk = disk ?: return
+    val rows = disk.all()
+    if (!disk.isCurrent()) return
+    requests.entries.removeIf { (id, r) ->
+      (r.state == Request.State.PENDING || r.state == Request.State.DENIED) && id !in rows
+    }
+  }
+
   /** Test seam: called at named points just before a compare-and-set on the requests file. */
   private fun interleave(point: String) = interleaveHook(point)
 
@@ -1501,10 +1574,11 @@ class ServeAgentGrantStore(
 
   companion object {
     /**
-     * Thirty minutes: long enough to sign in (possibly with 2FA) and read what is being approved,
-     * short enough that unopened links don't linger.
+     * Six hours: a person asked for access may be in a meeting or away from their desk, and an
+     * agent waiting on them should not have to ask again. Still gone by the next working day. The
+     * grant's own lifetime is separate ([DEFAULT_MAX_GRANT_TTL_SECONDS]).
      */
-    const val DEFAULT_REQUEST_TTL_SECONDS = 30 * 60L
+    const val DEFAULT_REQUEST_TTL_SECONDS = 6 * 60 * 60L
 
     /** Eight hours — a working day's debugging, and gone by morning. */
     const val DEFAULT_MAX_GRANT_TTL_SECONDS = 8 * 60 * 60L
@@ -1521,7 +1595,12 @@ class ServeAgentGrantStore(
     /** Per approver — see [maxActiveGrantsPerApprover]. */
     const val DEFAULT_MAX_ACTIVE_GRANTS_PER_APPROVER = 8
 
-    const val DEFAULT_MAX_PENDING_REQUESTS = 32
+    /**
+     * Whole-box limit on pending and denied requests. Sized for the six-hour request lifetime: each
+     * client holds at most [DEFAULT_MAX_PENDING_REQUESTS_PER_CLIENT] and replaces its own oldest
+     * past that, so filling the box takes this many over that many distinct addresses.
+     */
+    const val DEFAULT_MAX_PENDING_REQUESTS = 128
 
     /** Per client — see [maxPendingRequestsPerClient]. */
     const val DEFAULT_MAX_PENDING_REQUESTS_PER_CLIENT = 4

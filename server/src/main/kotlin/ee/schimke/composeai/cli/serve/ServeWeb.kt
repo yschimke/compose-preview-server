@@ -8310,7 +8310,7 @@ ${captureControlsHtml().prependIndent("          ")}
       } ?: ""
     val body =
       if (requested != null) {
-        val minutes = (requested.expiresInSeconds / 60).coerceAtLeast(1)
+        val window = AgentGrantProtocol.formatDuration(requested.expiresInSeconds.coerceAtLeast(60))
         """
         ${if (requested.designIds.isEmpty()) "" else
           "<p class=\"cp-sub\">This request is for ${designList(requested.designIds)} only.</p>"}
@@ -8320,7 +8320,7 @@ ${captureControlsHtml().prependIndent("          ")}
         <p class="cp-grant-detail"><input type="text" readonly value="${esc(requested.approveUrl)}"
           onclick="this.select()" style="width:100%"></p>
         <p class="cp-sub">They will be asked to confirm the code <strong>${esc(requested.userCode)}</strong>.
-        The link can be approved for the next $minutes minutes. Once it is, reload the UI builder:
+        The link can be approved for the next ${esc(window)}. Once it is, reload the UI builder:
         you can edit what they can, as <code>github:${esc(login)}</code>, until the access they chose
         runs out.</p>
         """

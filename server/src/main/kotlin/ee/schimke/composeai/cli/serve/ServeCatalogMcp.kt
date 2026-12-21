@@ -693,7 +693,10 @@ class ServeCatalogMcp(
             "the code on the page matches, then call poll_access. When the client supports URL " +
             "elicitation, call poll_access with urlMode=true instead of pasting the link into " +
             "chat; clients without it keep this complete text fallback. The link grants nothing by " +
-            "itself — keep the deviceSecret this returns, it is what collects the token. Use " +
+            "itself — keep the deviceSecret this returns, it is what collects the token. The " +
+            "link stays open for expiresInSeconds (six hours by default), so keep polling the " +
+            "one you have rather than asking again: past four open requests from one address, " +
+            "each new one replaces the oldest. Use " +
             "this when a call answered 'authorization_required', or when your token stopped " +
             "working (a server restart drops every grant).",
           """{"type":"object","properties":{"label":{"type":"string"},"scope":{"type":"string","enum":["preview","live","playground"]},"ttlSeconds":{"type":"integer"},"capabilities":{"type":"array","items":{"type":"string"}}}}""",
