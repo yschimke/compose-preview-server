@@ -381,6 +381,69 @@ class RemoteDocumentExportExecutorTest {
   }
 
   @Test
+  fun `an uploaded JPEG compiles to a binary document`() {
+    // AndroidX's alpha26 parser stores only PNG; remotecompose-json re-encodes the JPEG the
+    // lowering inlines, so a design with an uploaded photo is not REMOTE_COMPILE_FAILED.
+    val binaryFormat = formats().last()
+    assertEquals(RemoteDocumentExportSupport.documentFormat, binaryFormat)
+    val jpeg =
+      java.io
+        .ByteArrayOutputStream()
+        .also {
+          val image = java.awt.image.BufferedImage(8, 4, java.awt.image.BufferedImage.TYPE_INT_RGB)
+          for (x in 0 until 8) for (y in 0 until 4) image.setRGB(x, y, 0x3366CC)
+          assertTrue(javax.imageio.ImageIO.write(image, "jpg", it))
+        }
+        .toByteArray()
+    val store =
+      object : UiBuilderAssetStore {
+        override fun read(storageKey: String): ByteArray? = jpeg.takeIf {
+          storageKey == "sha256-photo"
+        }
+
+        override fun write(storageKey: String, bytes: ByteArray) = error("never written here")
+      }
+    val document =
+      document().let {
+        it.copy(
+          nodes =
+            it.nodes +
+              ("first" to
+                DesignNodeV1(
+                  "first",
+                  "asset/image",
+                  properties = mapOf("assetKey" to StringValueV1("photo")),
+                )),
+          assets =
+            mapOf(
+              "photo" to
+                AssetBindingV1(
+                  mediaType = "image/jpeg",
+                  contentDigest = "sha256-photo",
+                  source = UploadedAssetSourceV1("sha256-photo"),
+                ),
+            ),
+        )
+      }
+
+    val binary =
+      RemoteDocumentExportExecutor(delegate, assetStore = store)
+        .export(request(binaryFormat, document))
+    assertTrue(
+      binary.diagnostics.none { it.severity == DiagnosticSeverityV1.ERROR },
+      binary.toString(),
+    )
+    val bytes = Base64.getDecoder().decode(binary.content)
+    val pngSignature = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+    assertTrue(
+      (0..bytes.size - pngSignature.size).any { start ->
+        pngSignature.indices.all { bytes[start + it] == pngSignature[it] }
+      },
+      "the compiled document inlines the photo as a PNG",
+    )
+  }
+
+  @Test
   fun `host capabilities are only advertised for declared Remote catalogs`() {
     val formats = formats()
     val catalogs =

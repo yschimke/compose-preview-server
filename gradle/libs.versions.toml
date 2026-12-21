@@ -175,7 +175,10 @@ graphics-shapes = "1.1.0"
 # 2.114.0 maps every graphicsLayer attribute (rotationX/Y, transformOrigin, cameraDistance, …) and
 # draws an `image` from `resources.bitmaps` in the state profile (compose-ai-tools#6933), which the
 # UI builder's JSON export of an ha-cards picture card emits from compose-ui-builder 3.181.0.
-composeai-tools = "2.114.0"
+# 2.115.2 re-encodes a JPEG (or other decodable raster) in `resources.bitmaps` as PNG before
+# AndroidX's alpha26 parser, which stores only PNG, reads it (compose-ai-tools#6942), so a design with
+# an uploaded JPEG photo compiles on the Remote export lane instead of REMOTE_COMPILE_FAILED.
+composeai-tools = "2.115.2"
 # The yschimke/android-simulator release whose `lib-simulator/` (`LaunchMain`) and `lib-dex2jar/` the
 # preview-host image ships for the `dwf-apk` watch-face renderer (`render-host`'s
 # `DwfApkDaemonBridge`). compose-ai-tools stopped bundling both when the simulator moved there
