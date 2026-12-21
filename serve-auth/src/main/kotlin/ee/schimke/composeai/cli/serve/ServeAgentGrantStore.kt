@@ -332,6 +332,7 @@ class ServeAgentGrantStore(
     }
     val now = clock()
     purge(now)
+    forgetChargedRowsMissingFromDiskLocked()
     // The cap counts what an anonymous caller can create: pending rows plus denied rows. Approvals
     // aren't counted; they live only while their grant does and are bounded by [maxActiveGrants].
     // Denials are kept (so the agent learns it was denied) and charged, or deny-and-resubmit cycles
@@ -1286,6 +1287,7 @@ class ServeAgentGrantStore(
     val now = clock()
     // With a file, decisions made by an overlapping process show here too.
     disk?.all()?.values?.forEach { synchronized(this) { adopt(it) } }
+    synchronized(this) { forgetChargedRowsMissingFromDiskLocked() }
     purge(now)
     return requests.values
       .filter { it.state == Request.State.PENDING }
@@ -1421,6 +1423,22 @@ class ServeAgentGrantStore(
   private fun syncFromDisk(id: String) {
     val disk = disk ?: return
     adoptOrForget(id, disk.all()[id])
+  }
+
+  /**
+   * Drop cached pending and denied requests the file no longer holds: another process superseded
+   * them ([supersedeOldestLocked] gives the row an immediate deadline, so it leaves the file on the
+   * next write) or they are otherwise gone. Without this a superseded row stays here, shown and
+   * charged against the request caps, until its own six-hour deadline. Only while this process's
+   * view of the file is current: an unreadable file says nothing about what is missing.
+   */
+  private fun forgetChargedRowsMissingFromDiskLocked() {
+    val disk = disk ?: return
+    val rows = disk.all()
+    if (!disk.isCurrent()) return
+    requests.entries.removeIf { (id, r) ->
+      (r.state == Request.State.PENDING || r.state == Request.State.DENIED) && id !in rows
+    }
   }
 
   /** Test seam: called at named points just before a compare-and-set on the requests file. */

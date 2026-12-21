@@ -377,6 +377,26 @@ class ServeAgentGrantRequestPersistenceTest {
   }
 
   @Test
+  fun `a request superseded in one process stops counting in the others`() {
+    // Rolling deploy: both processes cached the same pending rows. One supersedes the oldest; the
+    // other must not keep showing it, or charging it against the caps, for six hours.
+    val first = store()
+    val perClient = ServeAgentGrantStore.DEFAULT_MAX_PENDING_REQUESTS_PER_CLIENT
+    val asked =
+      (0 until perClient).map {
+        now += 1000
+        first.ask()
+      }
+    val second = store()
+    assertEquals(perClient, second.pendingRequests().size, "the second process sees them all")
+    now += 1000
+    first.ask() // supersedes asked[0]
+    val shown = second.pendingRequests().map { it.id }
+    assertFalse(asked.first().id in shown, "the superseded row is forgotten: $shown")
+    assertEquals(perClient, shown.size)
+  }
+
+  @Test
   fun `the file never holds a device secret or a token`() {
     val first = store()
     val pending = first.ask()
