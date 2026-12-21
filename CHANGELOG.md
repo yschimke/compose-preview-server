@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.231.0](https://github.com/yschimke/compose-preview-server/compare/v3.230.0...v3.231.0) (2026-12-21)
+
+
+### Features
+
+* bump composeai-ui-builder to 3.182.0 and drop editor OpenRouter CSP ([#2298](https://github.com/yschimke/compose-preview-server/issues/2298)) ([c4964aa](https://github.com/yschimke/compose-preview-server/commit/c4964aaec7a8932192dd6ac7dee711f0f2dd03b8))
+
+
+### Bug Fixes
+
+* compile UI Builder designs with uploaded JPEG photos ([#2301](https://github.com/yschimke/compose-preview-server/issues/2301)) ([74c5351](https://github.com/yschimke/compose-preview-server/commit/74c53517ba0660587b4dca9035ce9cd3c18c73ed))
+
 ## [3.230.0](https://github.com/yschimke/compose-preview-server/compare/v3.229.0...v3.230.0) (2026-12-20)
 
 
