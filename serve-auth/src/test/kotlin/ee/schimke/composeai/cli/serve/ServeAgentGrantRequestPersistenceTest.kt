@@ -90,7 +90,7 @@ class ServeAgentGrantRequestPersistenceTest {
     val reloaded = store()
     val pending =
       assertIs<ServeAgentGrantStore.Poll.Pending>(reloaded.poll(request.id, request.deviceSecret))
-    assertEquals(29 * 60L, pending.secondsUntilExpiry)
+    assertEquals(ServeAgentGrantStore.DEFAULT_REQUEST_TTL_SECONDS - 60, pending.secondsUntilExpiry)
     val shown = assertNotNull(reloaded.request(request.id))
     assertEquals(request.userCode, shown.userCode)
     assertEquals("fix #1", shown.label)
@@ -341,8 +341,8 @@ class ServeAgentGrantRequestPersistenceTest {
     val approved = first.ask()
     assertNotNull(first.approveOk(approved.id, "@yuri", AgentGrantScope.LIVE, 60, emptySet(), "u"))
 
-    // Past both the request deadline (30 minutes) and the grant's (one minute).
-    now += 31 * 60_000
+    // Past both the request deadline (six hours) and the grant's (one minute).
+    now += (ServeAgentGrantStore.DEFAULT_REQUEST_TTL_SECONDS + 60) * 1000
     val reloaded = store()
     for (request in listOf(pending, denied, approved)) {
       assertNull(reloaded.request(request.id))
@@ -354,6 +354,26 @@ class ServeAgentGrantRequestPersistenceTest {
     for (request in listOf(pending, denied, approved)) {
       assertFalse(text.contains(request.id), text)
     }
+  }
+
+  @Test
+  fun `a client past its limit replaces its oldest request in the file, leaving no tombstone`() {
+    val first = store()
+    val second = store()
+    val perClient = ServeAgentGrantStore.DEFAULT_MAX_PENDING_REQUESTS_PER_CLIENT
+    val asked =
+      (0 until perClient).map {
+        now += 1000
+        first.ask()
+      }
+    now += 1000
+    val newest = first.ask()
+    assertNull(first.request(asked.first().id), "the oldest was replaced here")
+    assertNull(second.request(asked.first().id), "and in every process sharing the file")
+    assertNotNull(second.request(newest.id))
+    // The replaced row is dropped on the next write rather than kept for six hours.
+    second.ask()
+    assertFalse(file.readText().contains(asked.first().id))
   }
 
   @Test

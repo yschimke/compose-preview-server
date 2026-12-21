@@ -283,8 +283,11 @@ internet mint itself credentials.
 
 ## Lifetime, revocation, blast radius
 
-- **Request TTL** 30 minutes — room to sign in to GitHub (2FA included) and read the request, and a
-  link nobody opens still dies the same afternoon. The MCP OAuth authorization window matches it.
+- **Request TTL** 6 hours — the person asked may be in a meeting or away from their desk, and the
+  agent waiting on them should not have to ask again; a link nobody opens is still gone by the next
+  working day. This is the approval window only: the grant's own lifetime is the next item. The MCP
+  OAuth authorization window matches it, and an authorization whose request is gone is reclaimed
+  when that map fills rather than holding its slot for the full window.
 - **Grant TTL** requested by the agent, capped by `--agent-grant-max-ttl` (default 8h, hard ceiling
   24h). Chosen by the approver on the page, so "give it 20 minutes" is available without the agent
   re-asking.
@@ -295,7 +298,10 @@ internet mint itself credentials.
 - **Bounded** — `--agent-grant-max-active` (default 64) live grants on the box, and on a `--public`
   box at most 8 per signed-in approver. An approval over either limit is **refused**, with the
   request left waiting so it can be approved once a grant is revoked or expires; nothing live is
-  ended to make room for it. Requests are bounded too, and
+  ended to make room for it. Requests are bounded too — 128 pending or denied on the box, 4 per
+  caller address — and a caller past its 4 replaces its own oldest (a denied one first) rather than
+  being refused, so an agent that restarted and asked again is not locked out for the six hours its
+  forgotten links stay open. Otherwise requests are
   shed only once denied or collected — an approval nobody has polled for yet still owes its owner a
   credential. Grants used to be in memory only, so every redeploy dropped every grant and stopped
   agents mid-task (yschimke/watchface-tools#45); with a requests file they now last the lifetime
