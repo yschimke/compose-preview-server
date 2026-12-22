@@ -92,7 +92,11 @@ const limits = {
     // `viewer-components.js` so its stage can show them: measured at 188_554 gzip bytes, +1_021
     // over the previous build (all of it that module) against 467 bytes of headroom. The panes are
     // CSS around the existing PNG and add no dependency. Raised by the usual 2 kB step.
-    "spatial viewer": 190_000,
+    //
+    // 190_000 until `three` v0.188.0 (#2304), which is upstream weight rather than anything this
+    // repository authored: measured at 191_893 gzip bytes on CI (191_191 locally), 1_893 over.
+    // Raised by the usual 2 kB step over the measurement, for the same reason.
+    "spatial viewer": 194_000,
     "phone QR (lazy)": 4_000,
 };
 
