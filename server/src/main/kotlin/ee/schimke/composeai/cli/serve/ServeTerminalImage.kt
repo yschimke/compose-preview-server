@@ -23,12 +23,16 @@ object ServeTerminalImage {
   /** Width in character cells; `?cols=$(tput cols)` fills the terminal. */
   const val COLUMNS_PARAM: String = "cols"
 
+  /** The window's height; the picture shrinks to fit it: `?rows=$(tput lines)`. */
+  const val ROWS_PARAM: String = "rows"
+
   /** `256` for a terminal without 24-bit colour; `truecolor` is the default. */
   const val COLORS_PARAM: String = "colors"
 
   const val DEFAULT_COLUMNS: Int = 80
   private val COLUMNS_RANGE = 1..400
   private const val MAX_ROWS = 1000
+  private val ROWS_RANGE = 2..MAX_ROWS
 
   /** Bounds the decode: a full-page capture can be far taller than any terminal. */
   private const val MAX_PIXELS = 40_000_000L
@@ -36,13 +40,16 @@ object ServeTerminalImage {
   /** Without `cols`, never fewer source pixels per cell than this, so an icon isn't blown up. */
   private const val MIN_PIXELS_PER_CELL = 4
 
-  private const val ESC = '\u001b'
-
   /** Indexed by mask: 1 top left, 2 top right, 4 bottom left, 8 bottom right. */
   private const val QUADRANTS = " ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█"
 
   /** [columns] null means [DEFAULT_COLUMNS], or fewer for a small image. */
-  data class Options(val columns: Int? = null, val indexedColors: Boolean = false)
+  data class Options(
+    val columns: Int? = null,
+    val indexedColors: Boolean = false,
+    /** The window's height in lines, or null for a picture as tall as it needs. */
+    val rows: Int? = null,
+  )
 
   sealed interface Parsed {
     data class Ok(val options: Options) : Parsed
@@ -50,7 +57,7 @@ object ServeTerminalImage {
     data class Invalid(val message: String) : Parsed
   }
 
-  fun parse(columns: String?, colors: String?): Parsed {
+  fun parse(columns: String?, colors: String?, rows: String? = null): Parsed {
     val cols =
       if (columns.isNullOrBlank()) null
       else
@@ -58,6 +65,14 @@ object ServeTerminalImage {
           ?: return Parsed.Invalid(
             "'$COLUMNS_PARAM' must be a whole number from ${COLUMNS_RANGE.first} to " +
               "${COLUMNS_RANGE.last}\n",
+          )
+    val lines =
+      if (rows.isNullOrBlank()) null
+      else
+        rows.toIntOrNull()?.takeIf { it in ROWS_RANGE }
+          ?: return Parsed.Invalid(
+            "'$ROWS_PARAM' must be a whole number from ${ROWS_RANGE.first} to " +
+              "${ROWS_RANGE.last}\n",
           )
     val indexed =
       when (colors?.lowercase()) {
@@ -67,78 +82,54 @@ object ServeTerminalImage {
         "256" -> true
         else -> return Parsed.Invalid("'$COLORS_PARAM' must be truecolor or 256\n")
       }
-    return Parsed.Ok(Options(cols, indexed))
+    return Parsed.Ok(Options(cols, indexed, lines))
   }
 
   /** [png] as terminal text, or null when it can't be decoded or is too large. */
-  fun render(png: ByteArray, options: Options): String? {
+  fun render(png: ByteArray, options: Options): String? = grid(png, options)?.full()
+
+  /** [png] as terminal cells, or null when it can't be decoded or is too large. */
+  internal fun grid(png: ByteArray, options: Options): ServeTerminalGrid? {
     val image = decode(png) ?: return null
     val wanted = options.columns ?: (image.width / MIN_PIXELS_PER_CELL).coerceIn(1, DEFAULT_COLUMNS)
+    // The prompt, or an animation's cursor, takes the line below the picture.
+    val maxRows = options.rows?.let { it - 1 } ?: MAX_ROWS
     // A cell is about twice as tall as it is wide.
     val rowsPerColumn = image.height / (2.0 * image.width)
-    val columns = wanted.coerceAtMost((MAX_ROWS / rowsPerColumn).toInt()).coerceAtLeast(1)
-    val rows = (columns * rowsPerColumn).roundToInt().coerceIn(1, MAX_ROWS)
+    val columns = wanted.coerceAtMost((maxRows / rowsPerColumn).toInt()).coerceAtLeast(1)
+    val rows = (columns * rowsPerColumn).roundToInt().coerceIn(1, maxRows)
     val pixels = scale(image, columns * 2, rows * 2)
-    val out = StringBuilder(columns * rows * 8)
+    val grid = ServeTerminalGrid(columns, rows, options.indexedColors)
     for (row in 0 until rows) {
-      val pen = Pen(out, options.indexedColors)
       for (column in 0 until columns) {
         val top = row * 2 * columns * 2 + column * 2
         val bottom = top + columns * 2
-        pen.cell(intArrayOf(pixels[top], pixels[top + 1], pixels[bottom], pixels[bottom + 1]))
+        val argb = intArrayOf(pixels[top], pixels[top + 1], pixels[bottom], pixels[bottom + 1])
+        grid.draw(column, row, argb, options.indexedColors)
       }
-      pen.endLine()
     }
-    return out.toString()
+    return grid
   }
 
-  /** Writes cells, repeating a colour escape only when the colour changes. */
-  private class Pen(private val out: StringBuilder, private val indexed: Boolean) {
-    private var foreground: String? = null
-    private var background: String? = null
-
-    fun cell(argb: IntArray) {
-      val opaque = argb.indices.filter { argb[it] ushr 24 >= 128 }
-      if (opaque.isEmpty()) {
-        background(null)
-        out.append(' ')
-        return
+  private fun ServeTerminalGrid.draw(column: Int, row: Int, argb: IntArray, indexed: Boolean) {
+    fun color(indices: List<Int>): Int =
+      average(argb, indices).let {
+        if (indexed) xterm256(it) else it
       }
-      if (opaque.size < argb.size) {
-        background(null)
-        foreground(average(argb, opaque))
-        out.append(QUADRANTS[opaque.sumOf { 1 shl it }])
-        return
-      }
-      // Bit 3 stays clear: a mask and its complement are the same cell with the colours swapped.
-      val mask = (0 until 8).minBy { error(argb, it) }
-      background(average(argb, argb.indices.filter { mask and (1 shl it) == 0 }))
-      if (mask != 0) foreground(average(argb, argb.indices.filter { mask and (1 shl it) != 0 }))
-      out.append(QUADRANTS[mask])
+    val none = ServeTerminalGrid.NO_COLOR
+    val opaque = argb.indices.filter { argb[it] ushr 24 >= 128 }
+    if (opaque.isEmpty()) {
+      set(column, row, ' ', none, none)
+      return
     }
-
-    fun endLine() {
-      if (foreground != null || background != null) out.append(ESC).append("[0m")
-      out.append('\n')
+    if (opaque.size < argb.size) {
+      set(column, row, QUADRANTS[opaque.sumOf { 1 shl it }], color(opaque), none)
+      return
     }
-
-    private fun foreground(rgb: Int) {
-      val code = color(rgb)
-      if (code != foreground) out.append(ESC).append("[38;").append(code).append('m')
-      foreground = code
-    }
-
-    private fun background(rgb: Int?) {
-      val code = rgb?.let { color(it) }
-      if (code == background) return
-      if (code == null) out.append(ESC).append("[49m")
-      else out.append(ESC).append("[48;").append(code).append('m')
-      background = code
-    }
-
-    private fun color(rgb: Int): String =
-      if (indexed) "5;${xterm256(rgb)}"
-      else "2;${channel(rgb, 16)};${channel(rgb, 8)};${channel(rgb, 0)}"
+    // Bit 3 stays clear: a mask and its complement are the same cell with the colours swapped.
+    val mask = (0 until 8).minBy { error(argb, it) }
+    val (front, back) = argb.indices.partition { mask and (1 shl it) != 0 }
+    set(column, row, QUADRANTS[mask], if (front.isEmpty()) none else color(front), color(back))
   }
 
   private fun channel(rgb: Int, shift: Int): Int = (rgb ushr shift) and 0xff

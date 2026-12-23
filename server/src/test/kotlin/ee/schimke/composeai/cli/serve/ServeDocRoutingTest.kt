@@ -237,6 +237,10 @@ class ServeDocRoutingTest {
       assertTrue(it.body.string().contains("cols"))
     }
     // 503 where this test JVM has no desktop-player sidecar, as for `render.png`.
+    // Neither player daemon runs here, and a one-shot render has no clock.
+    post("/docs/render.ansi$gated&animate=5", gatedServer.port, document).use {
+      assertEquals(501, it.code)
+    }
     post("/docs/render.ansi$gated", gatedServer.port, document).use { response ->
       assertTrue(response.code == 200 || response.code == 503, "got ${response.code}")
       assertEquals("text/plain", response.body.contentType()!!.let { "${it.type}/${it.subtype}" })

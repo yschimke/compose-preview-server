@@ -372,8 +372,28 @@ curl -H "X-Compose-Preview-Token: $COMPOSE_PREVIEW_TOKEN" https://preview.coo.ee
 | Parameter | What it does |
 | --- | --- |
 | `cols=` | Width in characters, 1 to 400. The default is 80, or less for a small image; `cols=$(tput cols)` fills the window. |
+| `rows=` | The window's height in lines, 2 to 1000: the picture shrinks to fit. `rows=$(tput lines)`. |
+| `animate=` | Play it for this many seconds, 1 to 300 (blank is 30). See below. |
+| `maxFps=` | With `animate=`: at most this many frames a second, up to 30. The default is 10; the player may be slower. |
 | `colors=256` | For a terminal without 24-bit colour. |
 | `bg=off` | Catalog renders only: leave the terminal's background showing instead of the catalog's. |
+
+`animate=` keeps the connection open and redraws in place. Pass `-N` so `curl` prints each frame as
+it arrives:
+
+```shell
+curl -N -H "X-Compose-Preview-Token: $COMPOSE_PREVIEW_TOKEN" --data-binary @card.rc \
+  "https://preview.coo.ee/docs/render.ansi?animate=10&cols=$(tput cols)&rows=$(tput lines)"
+```
+
+The first frame is drawn whole. After that only the cells that changed are sent, and nothing but a
+four-byte check every few seconds while the picture is still. The cursor is never hidden and
+every frame resets its colours, so Ctrl-C needs no clean-up. The picture has to fit in the window to be redrawn, so without `rows=` it is
+kept to 24 lines.
+
+It plays on the live lane the viewer uses, so it needs the same access and takes a live seat. A
+Remote Compose document also needs a player daemon on the host (`--allow-render-trusted`), or it is
+refused with a 501. A preview with nothing to play is drawn once.
 
 ## Releasing
 
