@@ -60,6 +60,7 @@ import io.ktor.http.Parameters
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.content.TextContent
 import io.ktor.http.decodeURLQueryComponent
+import io.ktor.http.withCharset
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.application.call
@@ -184,6 +185,8 @@ private val UI_BUILDER_ASSET_EXTENSIONS =
  * - `GET /{system}/feed.xml` demand-activated catalog change feed,
  * - `GET /render/{id}.png` PNG bytes (`POST` with the parameters in the body for oversized knob
  *   values), `GET /{system}/a2ui` the A2UI document playground,
+ * - `GET /render/{id}.ansi` the same render as text for a terminal ([ServeTerminalImage]), also at
+ *   `/d/{id}/render.ansi`, and `POST /docs/render.ansi` for a document in the body,
  * - `GET /api/previews` JSON (with a weak `ETag` and `304`), `GET /healthz` liveness,
  * - `GET /{system}/api/capabilities`, `/api/history`, `/api/history/{id}` and
  *   `/api/guidelines/{id}`: the catalog reads the hosted MCP makes ([ServeCatalogRead]),
@@ -1429,6 +1432,27 @@ class ServeHttpServer(
           proceedWith(NotModifiedResponse)
         }
       }
+      // `.ansi`: whichever lane answered with a PNG, send it as terminal text instead. Here rather
+      // than in each lane so every player, pin and override works; anything that isn't a PNG (a
+      // refusal, already text) passes through. Before compression, which then sees text.
+      sendPipeline.intercept(HTML_ENTITY_TAG_PHASE) { message ->
+        val options = call.attributes.getOrNull(TERMINAL_OPTIONS) ?: return@intercept
+        val png = message as? OutgoingContent.ByteArrayContent ?: return@intercept
+        if (png.contentType?.withoutParameters() != ContentType.Image.PNG) return@intercept
+        val text =
+          withContext(Dispatchers.Default) { ServeTerminalImage.render(png.bytes(), options) }
+        proceedWith(
+          if (text == null) {
+            TextContent(
+              "that render is too large to draw in a terminal\n",
+              ContentType.Text.Plain,
+              HttpStatusCode.UnprocessableEntity,
+            )
+          } else {
+            TextContent(text, ContentType.Text.Plain.withCharset(Charsets.UTF_8), png.status)
+          },
+        )
+      }
       // Compress text-ish lanes only (pages, `/status.json`, figma-svg exports, baked CSS/JS). An
       // allowlist because the heavy lanes are already compressed (PNGs, `.bundle` images, multi-MB
       // Wasm) and re-encoding them would burn CPU on a box running render daemons. `minimumSize`
@@ -1942,6 +1966,8 @@ class ServeHttpServer(
           get("/d/{id}") { handleDocPage(store) }
           get("/d/{id}/raw") { handleDocRaw(store) }
           get("/d/{id}/render.png") { handleDocRender(store) }
+          get("/d/{id}/render.ansi") { if (acceptTerminal()) handleDocRender(store) }
+          post("/docs/render.ansi") { if (acceptTerminal()) handleDocRenderUpload() }
           // Each format's vendored browser player, looked up in the registry. Ungated + CORS-open
           // like `/rc-player/bundle.js`.
           get("/doc-player/{format}/bundle.js") { handleDocPlayer() }
@@ -12148,10 +12174,11 @@ class ServeHttpServer(
 
   /**
    * `GET /render/{name}` and `GET /{system}/render/{name}`: a preview's rendered bytes — PNG for
-   * `<id>.png` (or no suffix), figma-svg for `<id>.svg`, slots JSON for `<id>.slots`, merged
-   * accessibility JSON for `<id>.a11y`, inspection layers for `<id>.annotations`, or the captured
-   * Remote Compose document for `<id>.rc`. All but `.rc` take the override params; SVG and slots
-   * need a daemon, `.rc` a bundle host with `ir/` sidecars (each 404s otherwise).
+   * `<id>.png` (or no suffix), that PNG as terminal text for `<id>.ansi`, figma-svg for `<id>.svg`,
+   * slots JSON for `<id>.slots`, merged accessibility JSON for `<id>.a11y`, inspection layers for
+   * `<id>.annotations`, or the captured Remote Compose document for `<id>.rc`. All but `.rc` take
+   * the override params; SVG and slots need a daemon, `.rc` a bundle host with `ir/` sidecars (each
+   * 404s otherwise).
    */
   private suspend fun RoutingContext.handleRender(sessionInPath: Boolean) {
     if (rejectBadToken() || rejectMalformedPin() || rejectMalformedGeneration()) return
@@ -12189,11 +12216,17 @@ class ServeHttpServer(
       return
     val sessionId = selectedSessionId(sessionInPath)
     withLeasedSession(sessionId) { renderHost ->
-      val rawName = call.parameters["name"]
-      if (rawName.isNullOrBlank()) {
+      val requestedName = call.parameters["name"]
+      if (requestedName.isNullOrBlank()) {
         call.respondText("missing preview id", status = HttpStatusCode.BadRequest)
         return@withLeasedSession
       }
+      // `<id>.ansi` is `<id>.png` drawn for a terminal; only the bytes sent differ.
+      val wantTerminal = requestedName.endsWith(ServeTerminalImage.SUFFIX)
+      if (wantTerminal && !acceptTerminal()) return@withLeasedSession
+      val rawName =
+        if (wantTerminal) requestedName.removeSuffix(ServeTerminalImage.SUFFIX) + ".png"
+        else requestedName
       val wantSvg = rawName.endsWith(".svg")
       val wantSlots = rawName.endsWith(".slots")
       val wantA11y = rawName.endsWith(".a11y")
@@ -12219,7 +12252,11 @@ class ServeHttpServer(
       // live render, escalate grant scope, or change what a pin or generation means, and each lane
       // keeps its cache lifetime. A blank value is treated as absent.
       val requestedStage = renderParams()[ServeRenderMatte.PARAM]?.takeIf { it.isNotBlank() }
-      val stageMode = ServeRenderMatte.Mode.parse(requestedStage)
+      // A terminal's own background is unknown, so its default is the whole stage: a dark-first
+      // catalog's light text would vanish on a light terminal. `bg=off` lets the terminal through.
+      val stageMode =
+        ServeRenderMatte.Mode.parse(requestedStage)
+          ?: ServeRenderMatte.Mode.SQUARE.takeIf { wantTerminal && requestedStage == null }
       if (requestedStage != null && stageMode == null) {
         call.respondText(
           "unknown '${ServeRenderMatte.PARAM}' value '$requestedStage'; expected one of " +
@@ -13383,18 +13420,68 @@ class ServeHttpServer(
       call.respondText("no such Remote Compose document", status = HttpStatusCode.NotFound)
       return
     }
+    respondDocRender(doc.bytes)
+  }
+
+  /**
+   * `POST /docs/render.ansi` (body = a `.rc`): draw a document for the terminal without storing it.
+   * Gated as [handleDocRender] is, since it spends the same render worker on caller-supplied bytes.
+   */
+  private suspend fun RoutingContext.handleDocRenderUpload() {
+    if (rejectBadToken()) return
+    if (rejectMissingGithubAuth(api = true)) return
+    if (!mayRenderDocServerSide(call)) {
+      call.respondText(
+        "server-side rendering of documents needs a credential on this host\n",
+        status = HttpStatusCode.Forbidden,
+      )
+      return
+    }
+    if (rejectForeignSessionRequest()) return
+    val document =
+      withContext(Dispatchers.IO) { call.receiveStream().use { readCapped(it, MAX_DOC_BYTES) } }
+    if (document == null) {
+      call.respondText(
+        "document exceeds ${MAX_DOC_BYTES / (1024 * 1024)}MB\n",
+        status = HttpStatusCode.PayloadTooLarge,
+      )
+      return
+    }
+    if (ServeDocFormats.detect(document)?.id != ServeDocFormats.REMOTE_COMPOSE.id) {
+      call.respondText(
+        "that is not a Remote Compose document (send it with --data-binary)\n",
+        status = HttpStatusCode.BadRequest,
+      )
+      return
+    }
+    respondDocRender(document)
+  }
+
+  /** Draws [document] with the requested player; the caller has cleared the credential gates. */
+  private suspend fun RoutingContext.respondDocRender(document: ByteArray) {
     val params = call.request.queryParameters
-    val size = doc.format.size(doc.bytes)
-    val density = params["density"]?.toFloatOrNull()?.takeIf { it in 0.5f..4f } ?: 1f
-    val daemonPlayer =
+    val size = ServeDocFormats.REMOTE_COMPOSE.size(document)
+    // For a terminal, the density the document was captured at draws it as its author saw it. The
+    // document page scales its own canvas, so `render.png` keeps its default of 1.
+    val density =
+      (params["density"]?.toFloatOrNull()
+          ?: ServeDocFormats.remoteComposeDensityAtGeneration(document).takeIf {
+            call.attributes.contains(TERMINAL_OPTIONS)
+          })
+        ?.takeIf { it in 0.5f..4f } ?: 1f
+    // A player is optional in a terminal, where nobody wants to type one.
+    val requestedPlayer =
       params["rcPlayer"]
+        ?: ServeRcPlayerIds.CMP_JVM.takeIf { call.attributes.contains(TERMINAL_OPTIONS) }
+    val daemonPlayer =
+      requestedPlayer
         ?.let { RcPlayerBackend.fromWire(ServeRcPlayerIds.normalizeRequest(it)) }
         ?.takeIf { it in DOC_DAEMON_PLAYERS }
     if (daemonPlayer != null) {
-      respondDocDaemonRender(doc, daemonPlayer, size, density, params)
+      respondDocDaemonRender(document, daemonPlayer, size, density, params)
       return
     }
-    val subprocessLane = ServeRcPlayerIds.subprocessLaneOf(params["rcPlayer"])
+    val subprocessLane = ServeRcPlayerIds.subprocessLaneOf(requestedPlayer)
     if (subprocessLane == null) {
       call.respondText(
         "a shared document renders server-side with rcPlayer=" +
@@ -13423,7 +13510,7 @@ class ServeHttpServer(
     // An expiring capability URL must never be stored by a shared cache — no-store, as the page.
     markGeneration("document", "private, no-store")
     respondCmpJvmRender(
-      doc.bytes,
+      document,
       spec,
       seeds,
       RcJvmServerRenderer.Format.PNG,
@@ -13436,12 +13523,12 @@ class ServeHttpServer(
   }
 
   /**
-   * The Android half of [handleDocRender]: [doc] drawn by [player] on a daemon that replays it
+   * The Android half of [handleDocRender]: [document] drawn by [player] on a daemon that replays it
    * ([respondDonorRcRender]) via `overrides.remoteCompose.documentBase64`. Only a fresh render
    * answers; baked or published images are the donor's pixels, so they are refused.
    */
   private suspend fun RoutingContext.respondDocDaemonRender(
-    doc: ServeDocStore.Doc,
+    document: ByteArray,
     player: RcPlayerBackend,
     size: ServeDocSize?,
     density: Float,
@@ -13449,7 +13536,7 @@ class ServeHttpServer(
   ) {
     respondDonorRcRender(
       player = player,
-      document = doc.bytes,
+      document = document,
       widthPx = ((size?.width ?: DOC_RENDER_DEFAULT_PX) * density).toInt(),
       heightPx = ((size?.height ?: DOC_RENDER_DEFAULT_PX) * density).toInt(),
       density = density,
@@ -14120,6 +14207,27 @@ class ServeHttpServer(
       }
     }
     return host.bakedRenderSize(name) != null
+  }
+
+  /** Marks this call for terminal output, or answers 400 and returns false for bad options. */
+  private suspend fun RoutingContext.acceptTerminal(): Boolean {
+    val query = call.request.queryParameters
+    return when (
+      val parsed =
+        ServeTerminalImage.parse(
+          query[ServeTerminalImage.COLUMNS_PARAM],
+          query[ServeTerminalImage.COLORS_PARAM],
+        )
+    ) {
+      is ServeTerminalImage.Parsed.Ok -> {
+        call.attributes.put(TERMINAL_OPTIONS, parsed.options)
+        true
+      }
+      is ServeTerminalImage.Parsed.Invalid -> {
+        call.respondText(parsed.message, status = HttpStatusCode.BadRequest)
+        false
+      }
+    }
   }
 
   /**
@@ -19720,6 +19828,10 @@ class ServeHttpServer(
      * it hashes the page rather than gzip.
      */
     private val HTML_ENTITY_TAG_PHASE = PipelinePhase("HtmlEntityTag")
+
+    /** Set by [acceptTerminal]: this call's PNG goes out as terminal text. */
+    private val TERMINAL_OPTIONS =
+      AttributeKey<ServeTerminalImage.Options>("ServeTerminalImageOptions")
 
     /**
      * The body of a `304`: no bytes, with the staged `Cache-Control`, `Vary` and `ETag` headers
