@@ -348,6 +348,33 @@ optional HTTPS, and grow into the full-featured stack in [`deploy/image`](deploy
 when you need rollouts, auto-updates or a large host. [Deploying your own](docs/deployment/OWNERSHIP.md)
 covers what this repository ships and what belongs in your own deployment configuration.
 
+## Previews in a terminal
+
+Swap a render URL's `.png` for `.ansi` and `curl` draws it in the terminal, with nothing to install:
+
+```shell
+curl https://preview.coo.ee/remote-m3/render/button-filled__ideal__default__compact.ansi
+```
+
+It is the same render, so overrides and `rcPlayer=` work as they do on `.png`. Two more routes draw a
+Remote Compose document that isn't in a catalog. They need `--accept-docs` and, because they run a
+player on the server, a credential (the host token, or an agent grant with `live` scope):
+
+```shell
+# Your own document. It is drawn and not stored.
+curl -H "X-Compose-Preview-Token: $COMPOSE_PREVIEW_TOKEN" \
+  --data-binary @card.rc https://preview.coo.ee/docs/render.ansi
+
+# One already shared at /d/<id>.
+curl -H "X-Compose-Preview-Token: $COMPOSE_PREVIEW_TOKEN" https://preview.coo.ee/d/<id>/render.ansi
+```
+
+| Parameter | What it does |
+| --- | --- |
+| `cols=` | Width in characters, 1 to 400. The default is 80, or less for a small image; `cols=$(tput cols)` fills the window. |
+| `colors=256` | For a terminal without 24-bit colour. |
+| `bg=off` | Catalog renders only: leave the terminal's background showing instead of the catalog's. |
+
 ## Releasing
 
 One lane in [`release.yml`](.github/workflows/release.yml): build
