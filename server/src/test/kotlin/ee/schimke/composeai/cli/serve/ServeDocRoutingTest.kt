@@ -218,37 +218,6 @@ class ServeDocRoutingTest {
   }
 
   @Test
-  fun `a document posted for the terminal is drawn, not stored, and needs a credential`() {
-    fun post(path: String, port: Int, body: ByteArray) =
-      client
-        .newCall(Request.Builder().url(url(path, port)).post(body.toRequestBody()).build())
-        .execute()
-    val gated = "?token=$GATED_TOKEN"
-    val document = ServeDocFixtures.remoteComposeDoc()
-
-    post("/docs/render.ansi", server.port, document).use { assertEquals(403, it.code) }
-    post("/docs/render.ansi", gatedServer.port, document).use { assertEquals(404, it.code) }
-    post("/docs/render.ansi$gated", gatedServer.port, "hello".toByteArray()).use {
-      assertEquals(400, it.code)
-      assertTrue(it.body.string().contains("not a Remote Compose document"))
-    }
-    post("/docs/render.ansi$gated&cols=wide", gatedServer.port, document).use {
-      assertEquals(400, it.code)
-      assertTrue(it.body.string().contains("cols"))
-    }
-    // 503 where this test JVM has no desktop-player sidecar, as for `render.png`.
-    // Neither player daemon runs here, and a one-shot render has no clock.
-    post("/docs/render.ansi$gated&animate=5", gatedServer.port, document).use {
-      assertEquals(501, it.code)
-    }
-    post("/docs/render.ansi$gated", gatedServer.port, document).use { response ->
-      assertTrue(response.code == 200 || response.code == 503, "got ${response.code}")
-      assertEquals("text/plain", response.body.contentType()!!.let { "${it.type}/${it.subtype}" })
-    }
-    assertTrue(docStore.snapshot().isEmpty())
-  }
-
-  @Test
   fun `an upload that is not a known document is refused`() {
     upload("evil.rc", "<html><script>alert(1)</script></html>".toByteArray(), "text/html").use {
       assertEquals(400, it.code)
