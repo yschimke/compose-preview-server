@@ -60,7 +60,6 @@ import io.ktor.http.Parameters
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.content.TextContent
 import io.ktor.http.decodeURLQueryComponent
-import io.ktor.http.withCharset
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.application.call
@@ -73,7 +72,6 @@ import io.ktor.server.engine.embeddedServer
 import io.ktor.server.http.content.LocalFileContent
 import io.ktor.server.plugins.autohead.AutoHeadResponse
 import io.ktor.server.plugins.compression.Compression
-import io.ktor.server.plugins.compression.condition
 import io.ktor.server.plugins.compression.gzip
 import io.ktor.server.plugins.compression.matchContentType
 import io.ktor.server.plugins.compression.minimumSize
@@ -186,9 +184,6 @@ private val UI_BUILDER_ASSET_EXTENSIONS =
  * - `GET /{system}/feed.xml` demand-activated catalog change feed,
  * - `GET /render/{id}.png` PNG bytes (`POST` with the parameters in the body for oversized knob
  *   values), `GET /{system}/a2ui` the A2UI document playground,
- * - `GET /render/{id}.ansi` the same render as text for a terminal ([ServeTerminalImage]), also at
- *   `/d/{id}/render.ansi`, and `POST /docs/render.ansi` for a document in the body; `?animate=`
- *   plays it on the live lane ([ServeTerminalStream]),
  * - `GET /api/previews` JSON (with a weak `ETag` and `304`), `GET /healthz` liveness,
  * - `GET /{system}/api/capabilities`, `/api/history`, `/api/history/{id}` and
  *   `/api/guidelines/{id}`: the catalog reads the hosted MCP makes ([ServeCatalogRead]),
@@ -1202,11 +1197,8 @@ class ServeHttpServer(
           proceed()
         } finally {
           val millis = (System.nanoTime() - started) / 1_000_000
-          // An animation is as long as its viewer asked for, like a socket.
           if (
-            millis >= SLOW_REQUEST_MILLIS &&
-              !ServeSameOriginRequests.isWebSocketUpgrade(context) &&
-              !context.attributes.contains(TERMINAL_ANIMATION)
+            millis >= SLOW_REQUEST_MILLIS && !ServeSameOriginRequests.isWebSocketUpgrade(context)
           ) {
             System.err.println(
               "serve: slow request ${context.request.httpMethod.value} " +
@@ -1437,27 +1429,6 @@ class ServeHttpServer(
           proceedWith(NotModifiedResponse)
         }
       }
-      // `.ansi`: whichever lane answered with a PNG, send it as terminal text instead. Here rather
-      // than in each lane so every player, pin and override works; anything that isn't a PNG (a
-      // refusal, already text) passes through. Before compression, which then sees text.
-      sendPipeline.intercept(HTML_ENTITY_TAG_PHASE) { message ->
-        val options = call.attributes.getOrNull(TERMINAL_OPTIONS) ?: return@intercept
-        val png = message as? OutgoingContent.ByteArrayContent ?: return@intercept
-        if (png.contentType?.withoutParameters() != ContentType.Image.PNG) return@intercept
-        val text =
-          withContext(Dispatchers.Default) { ServeTerminalImage.render(png.bytes(), options) }
-        proceedWith(
-          if (text == null) {
-            TextContent(
-              "that render is too large to draw in a terminal\n",
-              ContentType.Text.Plain,
-              HttpStatusCode.UnprocessableEntity,
-            )
-          } else {
-            TextContent(text, ContentType.Text.Plain.withCharset(Charsets.UTF_8), png.status)
-          },
-        )
-      }
       // Compress text-ish lanes only (pages, `/status.json`, figma-svg exports, baked CSS/JS). An
       // allowlist because the heavy lanes are already compressed (PNGs, `.bundle` images, multi-MB
       // Wasm) and re-encoding them would burn CPU on a box running render daemons. `minimumSize`
@@ -1474,8 +1445,6 @@ class ServeHttpServer(
             ContentType.Image.SVG,
           )
           minimumSize(1024)
-          // Held back in a gzip block, a frame would not reach the terminal when it is drawn.
-          condition { !attributes.contains(TERMINAL_ANIMATION) }
         }
       }
       routing {
@@ -1973,8 +1942,6 @@ class ServeHttpServer(
           get("/d/{id}") { handleDocPage(store) }
           get("/d/{id}/raw") { handleDocRaw(store) }
           get("/d/{id}/render.png") { handleDocRender(store) }
-          get("/d/{id}/render.ansi") { if (acceptTerminal()) handleDocRender(store) }
-          post("/docs/render.ansi") { if (acceptTerminal()) handleDocRenderUpload() }
           // Each format's vendored browser player, looked up in the registry. Ungated + CORS-open
           // like `/rc-player/bundle.js`.
           get("/doc-player/{format}/bundle.js") { handleDocPlayer() }
@@ -12181,21 +12148,13 @@ class ServeHttpServer(
 
   /**
    * `GET /render/{name}` and `GET /{system}/render/{name}`: a preview's rendered bytes — PNG for
-   * `<id>.png` (or no suffix), that PNG as terminal text for `<id>.ansi`, figma-svg for `<id>.svg`,
-   * slots JSON for `<id>.slots`, merged accessibility JSON for `<id>.a11y`, inspection layers for
-   * `<id>.annotations`, or the captured Remote Compose document for `<id>.rc`. All but `.rc` take
-   * the override params; SVG and slots need a daemon, `.rc` a bundle host with `ir/` sidecars (each
-   * 404s otherwise).
+   * `<id>.png` (or no suffix), figma-svg for `<id>.svg`, slots JSON for `<id>.slots`, merged
+   * accessibility JSON for `<id>.a11y`, inspection layers for `<id>.annotations`, or the captured
+   * Remote Compose document for `<id>.rc`. All but `.rc` take the override params; SVG and slots
+   * need a daemon, `.rc` a bundle host with `ir/` sidecars (each 404s otherwise).
    */
   private suspend fun RoutingContext.handleRender(sessionInPath: Boolean) {
     if (rejectBadToken() || rejectMalformedPin() || rejectMalformedGeneration()) return
-    if (
-      call.parameters["name"].orEmpty().endsWith(ServeTerminalImage.SUFFIX) &&
-        call.request.queryParameters.contains(ServeTerminalStream.ANIMATE_PARAM)
-    ) {
-      handleRenderAnimation(sessionInPath)
-      return
-    }
     // An override or daemon-only product makes this a live render, which a `preview` grant doesn't
     // cover. Keyed on the request (override param or non-PNG suffix), not on whether bytes happen
     // to be baked, so ordinary browsing of a non-resident session still works.
@@ -12230,17 +12189,11 @@ class ServeHttpServer(
       return
     val sessionId = selectedSessionId(sessionInPath)
     withLeasedSession(sessionId) { renderHost ->
-      val requestedName = call.parameters["name"]
-      if (requestedName.isNullOrBlank()) {
+      val rawName = call.parameters["name"]
+      if (rawName.isNullOrBlank()) {
         call.respondText("missing preview id", status = HttpStatusCode.BadRequest)
         return@withLeasedSession
       }
-      // `<id>.ansi` is `<id>.png` drawn for a terminal; only the bytes sent differ.
-      val wantTerminal = requestedName.endsWith(ServeTerminalImage.SUFFIX)
-      if (wantTerminal && !acceptTerminal()) return@withLeasedSession
-      val rawName =
-        if (wantTerminal) requestedName.removeSuffix(ServeTerminalImage.SUFFIX) + ".png"
-        else requestedName
       val wantSvg = rawName.endsWith(".svg")
       val wantSlots = rawName.endsWith(".slots")
       val wantA11y = rawName.endsWith(".a11y")
@@ -12266,11 +12219,7 @@ class ServeHttpServer(
       // live render, escalate grant scope, or change what a pin or generation means, and each lane
       // keeps its cache lifetime. A blank value is treated as absent.
       val requestedStage = renderParams()[ServeRenderMatte.PARAM]?.takeIf { it.isNotBlank() }
-      // A terminal's own background is unknown, so its default is the whole stage: a dark-first
-      // catalog's light text would vanish on a light terminal. `bg=off` lets the terminal through.
-      val stageMode =
-        ServeRenderMatte.Mode.parse(requestedStage)
-          ?: ServeRenderMatte.Mode.SQUARE.takeIf { wantTerminal && requestedStage == null }
+      val stageMode = ServeRenderMatte.Mode.parse(requestedStage)
       if (requestedStage != null && stageMode == null) {
         call.respondText(
           "unknown '${ServeRenderMatte.PARAM}' value '$requestedStage'; expected one of " +
@@ -13434,68 +13383,18 @@ class ServeHttpServer(
       call.respondText("no such Remote Compose document", status = HttpStatusCode.NotFound)
       return
     }
-    respondDocRender(doc.bytes)
-  }
-
-  /**
-   * `POST /docs/render.ansi` (body = a `.rc`): draw a document for the terminal without storing it.
-   * Gated as [handleDocRender] is, since it spends the same render worker on caller-supplied bytes.
-   */
-  private suspend fun RoutingContext.handleDocRenderUpload() {
-    if (rejectBadToken()) return
-    if (rejectMissingGithubAuth(api = true)) return
-    if (!mayRenderDocServerSide(call)) {
-      call.respondText(
-        "server-side rendering of documents needs a credential on this host\n",
-        status = HttpStatusCode.Forbidden,
-      )
-      return
-    }
-    if (rejectForeignSessionRequest()) return
-    val document =
-      withContext(Dispatchers.IO) { call.receiveStream().use { readCapped(it, MAX_DOC_BYTES) } }
-    if (document == null) {
-      call.respondText(
-        "document exceeds ${MAX_DOC_BYTES / (1024 * 1024)}MB\n",
-        status = HttpStatusCode.PayloadTooLarge,
-      )
-      return
-    }
-    if (ServeDocFormats.detect(document)?.id != ServeDocFormats.REMOTE_COMPOSE.id) {
-      call.respondText(
-        "that is not a Remote Compose document (send it with --data-binary)\n",
-        status = HttpStatusCode.BadRequest,
-      )
-      return
-    }
-    respondDocRender(document)
-  }
-
-  /** Draws [document] with the requested player; the caller has cleared the credential gates. */
-  private suspend fun RoutingContext.respondDocRender(document: ByteArray) {
     val params = call.request.queryParameters
-    if (
-      call.attributes.contains(TERMINAL_OPTIONS) &&
-        params.contains(ServeTerminalStream.ANIMATE_PARAM)
-    ) {
-      respondDocAnimation(document)
-      return
-    }
-    val size = ServeDocFormats.REMOTE_COMPOSE.size(document)
-    val density = docRenderDensity(document)
-    // A player is optional in a terminal, where nobody wants to type one.
-    val requestedPlayer =
-      params["rcPlayer"]
-        ?: ServeRcPlayerIds.CMP_JVM.takeIf { call.attributes.contains(TERMINAL_OPTIONS) }
+    val size = doc.format.size(doc.bytes)
+    val density = params["density"]?.toFloatOrNull()?.takeIf { it in 0.5f..4f } ?: 1f
     val daemonPlayer =
-      requestedPlayer
+      params["rcPlayer"]
         ?.let { RcPlayerBackend.fromWire(ServeRcPlayerIds.normalizeRequest(it)) }
         ?.takeIf { it in DOC_DAEMON_PLAYERS }
     if (daemonPlayer != null) {
-      respondDocDaemonRender(document, daemonPlayer, size, density, params)
+      respondDocDaemonRender(doc, daemonPlayer, size, density, params)
       return
     }
-    val subprocessLane = ServeRcPlayerIds.subprocessLaneOf(requestedPlayer)
+    val subprocessLane = ServeRcPlayerIds.subprocessLaneOf(params["rcPlayer"])
     if (subprocessLane == null) {
       call.respondText(
         "a shared document renders server-side with rcPlayer=" +
@@ -13524,7 +13423,7 @@ class ServeHttpServer(
     // An expiring capability URL must never be stored by a shared cache — no-store, as the page.
     markGeneration("document", "private, no-store")
     respondCmpJvmRender(
-      document,
+      doc.bytes,
       spec,
       seeds,
       RcJvmServerRenderer.Format.PNG,
@@ -13537,60 +13436,12 @@ class ServeHttpServer(
   }
 
   /**
-   * For a terminal, the density the document was captured at draws it as its author saw it. The
-   * document page scales its own canvas, so `render.png` keeps its default of 1.
-   */
-  private fun RoutingContext.docRenderDensity(document: ByteArray): Float =
-    (call.request.queryParameters["density"]?.toFloatOrNull()
-        ?: ServeDocFormats.remoteComposeDensityAtGeneration(document).takeIf {
-          call.attributes.contains(TERMINAL_OPTIONS)
-        })
-      ?.takeIf { it in 0.5f..4f } ?: 1f
-
-  /**
-   * [respondDocRender] with `?animate=`: the document played by the live lane a document-only
-   * catalog preview uses ([serveLivePreview]), through a host that holds nothing else.
-   */
-  private suspend fun RoutingContext.respondDocAnimation(document: ByteArray) {
-    val size = ServeDocFormats.REMOTE_COMPOSE.size(document)
-    val density = docRenderDensity(document)
-    fun pixels(side: Int?): Int = (side ?: DOC_RENDER_DEFAULT_PX).coerceIn(1, DOC_RENDER_MAX_PX)
-    val host =
-      ServeDocumentHost(
-        document,
-        RcJvmRenderSpec(pixels(size?.width), pixels(size?.height), density, 1f),
-      )
-    val players = carriedLivePlayers(host, ServeDocumentHost.PREVIEW_ID)
-    if (players.isEmpty()) {
-      call.respondText(
-        "no player here can animate a document; leave out '${ServeTerminalStream.ANIMATE_PARAM}'\n",
-        status = HttpStatusCode.NotImplemented,
-      )
-      return
-    }
-    // The player a still is drawn with, when it can be held; it also starts fastest.
-    val defaults =
-      if (RcPlayerBackend.CMP_JVM in players) mapOf("rcPlayer" to ServeRcPlayerIds.CMP_JVM)
-      else emptyMap()
-    respondTerminalStream { client ->
-      serveLivePreview(
-        call,
-        client,
-        host,
-        sessionId = "",
-        ServeDocumentHost.PREVIEW_ID,
-        defaults = defaults,
-      )
-    }
-  }
-
-  /**
-   * The Android half of [handleDocRender]: [document] drawn by [player] on a daemon that replays it
+   * The Android half of [handleDocRender]: [doc] drawn by [player] on a daemon that replays it
    * ([respondDonorRcRender]) via `overrides.remoteCompose.documentBase64`. Only a fresh render
    * answers; baked or published images are the donor's pixels, so they are refused.
    */
   private suspend fun RoutingContext.respondDocDaemonRender(
-    document: ByteArray,
+    doc: ServeDocStore.Doc,
     player: RcPlayerBackend,
     size: ServeDocSize?,
     density: Float,
@@ -13598,7 +13449,7 @@ class ServeHttpServer(
   ) {
     respondDonorRcRender(
       player = player,
-      document = document,
+      document = doc.bytes,
       widthPx = ((size?.width ?: DOC_RENDER_DEFAULT_PX) * density).toInt(),
       heightPx = ((size?.height ?: DOC_RENDER_DEFAULT_PX) * density).toInt(),
       density = density,
@@ -14271,121 +14122,6 @@ class ServeHttpServer(
     return host.bakedRenderSize(name) != null
   }
 
-  /** Marks this call for terminal output, or answers 400 and returns false for bad options. */
-  private suspend fun RoutingContext.acceptTerminal(): Boolean {
-    val query = call.request.queryParameters
-    return when (
-      val parsed =
-        ServeTerminalImage.parse(
-          query[ServeTerminalImage.COLUMNS_PARAM],
-          query[ServeTerminalImage.COLORS_PARAM],
-          query[ServeTerminalImage.ROWS_PARAM],
-        )
-    ) {
-      is ServeTerminalImage.Parsed.Ok -> {
-        call.attributes.put(TERMINAL_OPTIONS, parsed.options)
-        true
-      }
-      is ServeTerminalImage.Parsed.Invalid -> {
-        call.respondText(parsed.message, status = HttpStatusCode.BadRequest)
-        false
-      }
-    }
-  }
-
-  /**
-   * `GET /render/{id}.ansi?animate=<seconds>`: the live lane of `/ws/{id}`, drawn in a terminal.
-   * Costs what a viewer's socket does, so it passes the same gates and takes the same live seat.
-   */
-  private suspend fun RoutingContext.handleRenderAnimation(sessionInPath: Boolean) {
-    if (rejectHeadProbe() || rejectMissingGithubAuth(api = true) || !acceptTerminal()) return
-    val query = call.request.queryParameters
-    // The live lane plays what is served now; answering for another commit with it would mislead.
-    if (query.contains(ServeCatalogRevision.PARAM) || query.contains(ServeCacheGeneration.PARAM)) {
-      call.respondText(
-        "'${ServeTerminalStream.ANIMATE_PARAM}' cannot be combined with a pinned revision\n",
-        status = HttpStatusCode.BadRequest,
-      )
-      return
-    }
-    val requestedStage = query[ServeRenderMatte.PARAM]?.takeIf { it.isNotBlank() }
-    val stageMode =
-      if (requestedStage == null) ServeRenderMatte.Mode.SQUARE
-      else ServeRenderMatte.Mode.parse(requestedStage)
-    if (stageMode == null) {
-      call.respondText(
-        "unknown '${ServeRenderMatte.PARAM}' value '$requestedStage'; expected one of " +
-          ServeRenderMatte.Mode.wires(),
-        status = HttpStatusCode.BadRequest,
-      )
-      return
-    }
-    val sessionId = selectedSessionId(sessionInPath)
-    val previewId = call.parameters["name"].orEmpty().removeSuffix(ServeTerminalImage.SUFFIX)
-    // Set once the lane has its host, which is before any frame.
-    var stage: ServeRenderMatte.Stage? = null
-    respondTerminalStream({ png ->
-      stage?.let { ServeRenderMatte.apply(png, stageMode, it) } ?: png
-    }) { client ->
-      serveLeasedLane(call, client, sessionId, previewId) { host ->
-        stage = renderStage(host, sessionId, previewId, liveOverrides(call, sessionId))
-      }
-    }
-  }
-
-  /**
-   * Run [lane] with this call as its viewer: a terminal, for `?animate=` seconds. The reply starts
-   * with the first frame, so a lane that never draws one is answered with a status and the reason.
-   */
-  private suspend fun RoutingContext.respondTerminalStream(
-    stage: suspend (ByteArray) -> ByteArray = { it },
-    lane: suspend (ServeLiveClient) -> Unit,
-  ) {
-    val query = call.request.queryParameters
-    val duration =
-      ServeTerminalStream.parseDuration(query[ServeTerminalStream.ANIMATE_PARAM].orEmpty())
-    if (duration == null) {
-      call.respondText(
-        "'${ServeTerminalStream.ANIMATE_PARAM}' must be a whole number of seconds from 1 to " +
-          "${ServeTerminalStream.MAX_SECONDS}\n",
-        status = HttpStatusCode.BadRequest,
-      )
-      return
-    }
-    val options = call.attributes[TERMINAL_OPTIONS]
-    val client =
-      ServeTerminalStream(
-        // The cursor can't reach a picture taller than the window to redraw it.
-        options.copy(rows = options.rows ?: ServeTerminalStream.DEFAULT_ROWS),
-        duration,
-        query["maxFps"]?.toIntOrNull() ?: ServeTerminalStream.DEFAULT_FPS,
-        stage = { png -> withContext(Dispatchers.Default) { stage(png) } },
-      ) { body ->
-        call.attributes.put(TERMINAL_ANIMATION, Unit)
-        call.response.headers.append(HttpHeaders.CacheControl, "private, no-store")
-        // nginx collects a response into its own buffers unless told not to.
-        call.response.headers.append("X-Accel-Buffering", "no")
-        call.respondBytesWriter(ContentType.Text.Plain.withCharset(Charsets.UTF_8)) {
-          body { text ->
-            writeStringUtf8(text)
-            flush()
-          }
-        }
-      }
-    lane(client)
-    if (call.response.isCommitted) return
-    val refusal = client.refusal
-    call.respondText(
-      (refusal?.reason ?: "nothing was drawn") + "\n",
-      status =
-        when (refusal?.code) {
-          CloseReason.Codes.TRY_AGAIN_LATER.code -> HttpStatusCode.ServiceUnavailable
-          CloseReason.Codes.CANNOT_ACCEPT.code -> HttpStatusCode.NotFound
-          else -> HttpStatusCode.UnprocessableEntity
-        },
-    )
-  }
-
   /**
    * Serve one published animated capture.
    *
@@ -15005,33 +14741,6 @@ class ServeHttpServer(
         ?: call.siteSystem()
         ?: call.request.queryParameters["session"]
         ?: defaultSessionId
-    val socket = this
-    val client =
-      object : ServeLiveClient {
-        // Non-suspending hand-off to the socket; drop frames a slow client can't keep up with.
-        override fun send(text: String) {
-          outgoing.trySend(Frame.Text(text))
-        }
-
-        override fun end(code: Short, reason: String) {
-          launch { socket.close(CloseReason(code, reason)) }
-        }
-
-        override suspend fun attend(animates: Boolean, onMessage: suspend (String) -> Unit) {
-          for (frame in incoming) if (frame is Frame.Text) onMessage(frame.readText())
-        }
-      }
-    serveLeasedLane(call, client, sessionId, call.parameters["name"])
-  }
-
-  /** The live lane of [previewId] for [client], who has passed the credential gates. */
-  private suspend fun serveLeasedLane(
-    call: ApplicationCall,
-    client: ServeLiveClient,
-    sessionId: String,
-    previewId: String?,
-    onHost: (ServeHost) -> Unit = {},
-  ) {
     // Reserve live-seat permits before leasing, since leasing resumes the host and spawns the
     // daemon the budget bounds. Static sessions take weight 0; daemon-backed ones their backend
     // weight from session state; lazily-forked unregistered sessions (e.g. --revisions) default to
@@ -15041,7 +14750,7 @@ class ServeHttpServer(
     // `--revisions` sessions are legitimately unknown until built.
     val seatTicket = liveSeats.acquire(weight, verified = sessions.isKnownSession(sessionId))
     if (seatTicket == null) {
-      client.end(CloseReason.Codes.TRY_AGAIN_LATER.code, LIVE_AT_CAPACITY)
+      close(CloseReason(1013.toShort(), "live preview at capacity — try again shortly"))
       return
     }
     try {
@@ -15055,158 +14764,144 @@ class ServeHttpServer(
           }
         }
       if (lease == null) {
-        client.end(CloseReason.Codes.CANNOT_ACCEPT.code, "no such session")
+        close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, "no such session"))
         return
       }
+      // The extra seat a carried-document stream takes ([carriedRcLiveHost]); released with the
+      // lease.
+      val carriedSeat = ServeCarriedRcStreamSeat(liveSeats, CARRIED_RC_STREAM_SEAT_WEIGHT)
       try {
         val renderHost = lease.host
+        val previewId = call.parameters["name"]
         if (previewId == null || renderHost.previews.none { it.id == previewId }) {
-          client.end(CloseReason.Codes.CANNOT_ACCEPT.code, "no such preview")
+          close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, "no such preview"))
           return
         }
-        onHost(renderHost)
-        // The lease keeps the session resident; a message marks it as in use, so an untouched tab
-        // doesn't hold the optimizer's quiet gate shut forever.
-        serveLivePreview(call, client, renderHost, sessionId, previewId) { lease.touch() }
-      } finally {
-        lease.close()
-      }
-    } finally {
-      seatTicket.close()
-    }
-  }
-
-  /** The request's render overrides, as the live lane applies them. */
-  private fun liveOverrides(call: ApplicationCall, sessionId: String): Map<String, String> =
-    call.request.queryParameters
-      .entries()
-      .mapNotNull { (key, values) ->
-        val value = values.firstOrNull() ?: return@mapNotNull null
-        if (ServeOverrides.isOverrideParam(key)) key to value else null
-      }
-      .toMap()
-      .let { ServeWeb.SystemDisplay.normalizeOverrideParams(sessionId, it) }
-
-  /** [serveLeasedLane] once [renderHost] is held for the call: plays [previewId] to [client]. */
-  private suspend fun serveLivePreview(
-    call: ApplicationCall,
-    client: ServeLiveClient,
-    renderHost: ServeHost,
-    sessionId: String,
-    previewId: String,
-    /** Overrides for what the request leaves unsaid. */
-    defaults: Map<String, String> = emptyMap(),
-    onActivity: () -> Unit = {},
-  ) {
-    // The extra seat a carried-document stream takes ([carriedRcLiveHost]).
-    val carriedSeat = ServeCarriedRcStreamSeat(liveSeats, CARRIED_RC_STREAM_SEAT_WEIGHT)
-    try {
-      val initialOverrides = defaults + liveOverrides(call, sessionId)
-      val send = client::send
-      // A document-only preview's Android players have no daemon stream to join, but a replay of
-      // its document can be streamed. Its session is static, so the seat above was weightless:
-      // the stream takes one of its own, under the same capacity rule.
-      val carriedHost =
-        carriedRcLiveHost(
-          renderHost,
-          sessionId,
-          previewId,
-          streamSeat = carriedSeat,
-          // A lane left on the replay with no seat free: refused like any viewer at capacity.
-          onSeatLost = {
-            client.end(CloseReason.Codes.TRY_AGAIN_LATER.code, LIVE_AT_CAPACITY)
-          },
-          onLane = { takesInput -> send(ServeStreamProtocol.laneMessage(takesInput)) },
-        ) { reason ->
-          send(ServeStreamProtocol.errorMessage(reason))
+        val initialOverrides =
+          call.request.queryParameters
+            .entries()
+            .mapNotNull { (key, values) ->
+              val value = values.firstOrNull() ?: return@mapNotNull null
+              if (ServeOverrides.isOverrideParam(key)) key to value else null
+            }
+            .toMap()
+            .let { ServeWeb.SystemDisplay.normalizeOverrideParams(sessionId, it) }
+        // Non-suspending hand-off to the socket; drop frames a slow client can't keep up with.
+        val send: (String) -> Unit = { text -> outgoing.trySend(Frame.Text(text)) }
+        // A document-only preview's Android players have no daemon stream to join, but a replay of
+        // its document can be streamed. Its session is static, so the seat above was weightless:
+        // the stream takes one of its own, under the same capacity rule.
+        val carriedHost =
+          carriedRcLiveHost(
+            renderHost,
+            sessionId,
+            previewId,
+            streamSeat = carriedSeat,
+            // A lane left on the replay with no seat free: refused like any viewer at capacity.
+            onSeatLost = {
+              launch {
+                close(CloseReason(1013.toShort(), "live preview at capacity — try again shortly"))
+              }
+            },
+            onLane = { takesInput -> send(ServeStreamProtocol.laneMessage(takesInput)) },
+          ) { reason ->
+            send(ServeStreamProtocol.errorMessage(reason))
+          }
+        if (carriedHost != null) {
+          val laneDaemon = carriedLaneDaemon(renderHost, previewId, initialOverrides)
+          val admitted =
+            carriedSeat.acquire() ||
+              // Another player's daemon a viewer left warm is holding the seat; this viewer comes
+              // first. Never this lane's own: that is the warm session this viewer may reload onto.
+              (releaseIdlePlayerSeats(except = laneDaemon) && carriedSeat.acquire()) ||
+              // Its player daemon is up or starting, so its held session — paid for by that
+              // daemon's seat — may be this viewer's: admitted without a seat of its own, which
+              // the lane takes ([ServeCarriedRcStreamSeat.ensureCharged]), or closes at capacity
+              // for want of, if it lands on the replay instead. Charging it up front would turn
+              // away a viewer reloading onto the warm daemon they just left.
+              laneDaemon?.holdsSeat == true ||
+              // The last try is the one a refusal is counted on.
+              carriedSeat.acquire(countRefusal = true)
+          if (!admitted) {
+            close(CloseReason(1013.toShort(), "live preview at capacity — try again shortly"))
+            return
+          }
         }
-      if (carriedHost != null) {
-        val laneDaemon = carriedLaneDaemon(renderHost, previewId, initialOverrides)
-        val admitted =
-          carriedSeat.acquire() ||
-            // Another player's daemon a viewer left warm is holding the seat; this viewer comes
-            // first. Never this lane's own: that is the warm session this viewer may reload onto.
-            (releaseIdlePlayerSeats(except = laneDaemon) && carriedSeat.acquire()) ||
-            // Its player daemon is up or starting, so its held session — paid for by that
-            // daemon's seat — may be this viewer's: admitted without a seat of its own, which
-            // the lane takes ([ServeCarriedRcStreamSeat.ensureCharged]), or closes at capacity
-            // for want of, if it lands on the replay instead. Charging it up front would turn
-            // away a viewer reloading onto the warm daemon they just left.
-            laneDaemon?.holdsSeat == true ||
-            // The last try is the one a refusal is counted on.
-            carriedSeat.acquire(countRefusal = true)
-        if (!admitted) {
-          client.end(CloseReason.Codes.TRY_AGAIN_LATER.code, LIVE_AT_CAPACITY)
-          return
-        }
-      }
-      // Optional stream tuning: codec (WebP is ~30–60% smaller; the daemon falls back to PNG) and
-      // an fps cap.
-      val codec =
-        if (client.pngOnly) StreamCodec.PNG
-        else
+        // Optional stream tuning: codec (WebP is ~30–60% smaller; the daemon falls back to PNG) and
+        // an fps cap.
+        val codec =
           when (call.request.queryParameters["codec"]?.lowercase()) {
             "webp" -> StreamCodec.WEBP
             "png" -> StreamCodec.PNG
             else -> null
           }
-      val maxFps =
-        call.request.queryParameters["maxFps"]?.toIntOrNull()?.takeIf { it > 0 }
-          ?: client.defaultMaxFps
-      // Prefer the daemon's live stream lane; fall back to the snapshot re-render lane when
-      // streaming isn't supported, keeping the live lane's failure to explain why input isn't
-      // live. The callback fires synchronously inside tryStart, so a plain var is safe.
-      var liveUnavailableReason: String? = null
-      val live =
-        withContext(Dispatchers.IO) {
-          ServeLiveSession.tryStart(
-            carriedHost ?: renderHost,
-            previewId,
-            initialOverrides,
-            codec,
-            maxFps,
-            send,
-            system = sessionId,
-            frameStats = liveFrameStats,
-            cmpJvmPlayerId =
-              carriedHost != null &&
-                RcPlayerBackend.CMP_JVM in carriedLivePlayers(renderHost, previewId),
-          ) { reason ->
-            if (liveUnavailableReason == null) liveUnavailableReason = reason
+        val maxFps = call.request.queryParameters["maxFps"]?.toIntOrNull()?.takeIf { it > 0 }
+        // Prefer the daemon's live stream lane; fall back to the snapshot re-render lane when
+        // streaming isn't supported, keeping the live lane's failure to explain why input isn't
+        // live. The callback fires synchronously inside tryStart, so a plain var is safe.
+        var liveUnavailableReason: String? = null
+        val live =
+          withContext(Dispatchers.IO) {
+            ServeLiveSession.tryStart(
+              carriedHost ?: renderHost,
+              previewId,
+              initialOverrides,
+              codec,
+              maxFps,
+              send,
+              system = sessionId,
+              frameStats = liveFrameStats,
+              cmpJvmPlayerId =
+                carriedHost != null &&
+                  RcPlayerBackend.CMP_JVM in carriedLivePlayers(renderHost, previewId),
+            ) { reason ->
+              if (liveUnavailableReason == null) liveUnavailableReason = reason
+            }
+          }
+        if (live != null) {
+          try {
+            for (frame in incoming) {
+              if (frame is Frame.Text) {
+                val text = frame.readText()
+                // The lease keeps the session resident; this marks it as in use, so an untouched
+                // tab doesn't hold the optimizer's quiet gate shut forever.
+                lease.touch()
+                withContext(Dispatchers.IO) { live.onClientMessage(text) }
+              }
+            }
+          } finally {
+            // `NonCancellable`: the socket dying cancels this coroutine, and a plain `withContext`
+            // would skip the close. A leaked stream keeps `activeStreamCount()` above zero, pinning
+            // the daemon and its live seat. Unlike `Lease.close` this blocks, so it stays on IO.
+            withContext(Dispatchers.IO + NonCancellable) { live.close() }
+          }
+        } else {
+          val session =
+            ServeStreamSession(
+              renderHost,
+              previewId,
+              initialOverrides,
+              send,
+              system = sessionId,
+              liveUnavailableReason = liveUnavailableReason,
+              catalogNativeRender = featureFlags.catalogNativeRender,
+            )
+          // Renders block (renderNow + await); keep them off the socket's event-loop thread.
+          withContext(Dispatchers.IO) { session.onOpen() }
+          for (frame in incoming) {
+            if (frame is Frame.Text) {
+              val text = frame.readText()
+              lease.touch() // see the live lane above
+              withContext(Dispatchers.IO) { session.onClientMessage(text) }
+            }
           }
         }
-      if (live != null) {
-        try {
-          client.attend(animates = true) { text ->
-            onActivity()
-            withContext(Dispatchers.IO) { live.onClientMessage(text) }
-          }
-        } finally {
-          // `NonCancellable`: the socket dying cancels this coroutine, and a plain `withContext`
-          // would skip the close. A leaked stream keeps `activeStreamCount()` above zero, pinning
-          // the daemon and its live seat. Unlike `Lease.close` this blocks, so it stays on IO.
-          withContext(Dispatchers.IO + NonCancellable) { live.close() }
-        }
-      } else {
-        val session =
-          ServeStreamSession(
-            renderHost,
-            previewId,
-            initialOverrides,
-            send,
-            system = sessionId,
-            liveUnavailableReason = liveUnavailableReason,
-            catalogNativeRender = featureFlags.catalogNativeRender,
-          )
-        // Renders block (renderNow + await); keep them off the socket's event-loop thread.
-        withContext(Dispatchers.IO) { session.onOpen() }
-        client.attend(animates = false) { text ->
-          onActivity()
-          withContext(Dispatchers.IO) { session.onClientMessage(text) }
-        }
+      } finally {
+        carriedSeat.close()
+        lease.close()
       }
     } finally {
-      carriedSeat.close()
+      seatTicket.close()
     }
   }
 
@@ -20026,13 +19721,6 @@ class ServeHttpServer(
      */
     private val HTML_ENTITY_TAG_PHASE = PipelinePhase("HtmlEntityTag")
 
-    /** Set by [acceptTerminal]: this call's PNG goes out as terminal text. */
-    private val TERMINAL_OPTIONS =
-      AttributeKey<ServeTerminalImage.Options>("ServeTerminalImageOptions")
-
-    /** Set while [respondTerminalStream] is sending frames, which must not be compressed. */
-    private val TERMINAL_ANIMATION = AttributeKey<Unit>("ServeTerminalAnimation")
-
     /**
      * The body of a `304`: no bytes, with the staged `Cache-Control`, `Vary` and `ETag` headers
      * still delivered.
@@ -20155,8 +19843,6 @@ class ServeHttpServer(
      * draws on already holds its own; this is the stream's render loop on that daemon.
      */
     private const val CARRIED_RC_STREAM_SEAT_WEIGHT = 1
-
-    private const val LIVE_AT_CAPACITY = "live preview at capacity — try again shortly"
 
     /** Max accepted upload-body size for `POST /bundles` (matches the store's extraction cap). */
     private const val MAX_UPLOAD_BYTES = 100L * 1024 * 1024

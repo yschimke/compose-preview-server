@@ -28,7 +28,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 
@@ -207,7 +206,6 @@ class ServeCarriedRcCmpJvmLiveTest {
   private fun serve(
     rcPlayerDaemon: ServeRcPlayerDaemon? = null,
     rcDesktopPlayerDaemon: ServeRcPlayerDaemon? = null,
-    docs: Boolean = false,
   ) =
     ServeHttpServer(
         host = "127.0.0.1",
@@ -218,7 +216,6 @@ class ServeCarriedRcCmpJvmLiveTest {
         isPublic = false,
         rcPlayerDaemon = rcPlayerDaemon,
         rcDesktopPlayerDaemon = rcDesktopPlayerDaemon,
-        docStore = if (docs) ServeDocStore(ttlSeconds = 60, allowedHosts = emptyList()) else null,
       )
       .also {
         it.start()
@@ -369,32 +366,6 @@ class ServeCarriedRcCmpJvmLiveTest {
     assertTrue(heldStarts.isEmpty(), "no held session was asked for")
     assertTrue(heldInput.isEmpty())
     assertTrue(daemonRenders.none { it.remoteCompose != null }, "nor a daemon render of it")
-  }
-
-  @Test
-  fun `a posted document is animated on the desktop daemon and its session closed`() {
-    val desktop = desktopDaemon(live = true)
-    serve(rcPlayerDaemon = androidDaemon(), rcDesktopPlayerDaemon = desktop, docs = true)
-    warm(desktop)
-    fun animate(token: String) =
-      client
-        .newCall(
-          Request.Builder()
-            .url("http://127.0.0.1:${server!!.port}/docs/render.ansi?animate=1&token=$token")
-            .post(catalogDoc.toRequestBody())
-            .build(),
-        )
-        .execute()
-    animate("wrong").use { assertEquals(404, it.code) }
-    assertTrue(heldStarts.isEmpty())
-    animate(TOKEN).use { response ->
-      // The fake's frames are a PNG header with no image: held and played, but not drawable.
-      assertEquals(422, response.code)
-    }
-    val rc = assertNotNull(heldStarts.single().remoteCompose)
-    assertEquals(Base64.getEncoder().encodeToString(catalogDoc), rc.documentBase64)
-    assertEquals(ServeRcPlayerIds.CMP_JVM, rc.playerId)
-    assertEquals(0, heldOpen.get())
   }
 
   @Test
