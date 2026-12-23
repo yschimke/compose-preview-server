@@ -723,7 +723,7 @@ services:
     # version 1.25 is too old. Minimum supported API version is 1.40"), so it silently
     # never updates anything. The fork is rebuilt against a current SDK. Pinned by
     # tag+digest; bump both together when adopting a newer release.
-    image: ghcr.io/nicholas-fedor/watchtower:1.25.1@sha256:9d46211c4dcdb089b8a7e5245feb4be86e5c7c8ea099c13366cbd73db46106b6
+    image: ghcr.io/nicholas-fedor/watchtower:1.26.0@sha256:d73802645e00afd97d38318b2405879a1f6b44824f415bc72ffa03c06c8b1d05
     restart: always
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
