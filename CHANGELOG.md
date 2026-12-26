@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.234.0](https://github.com/yschimke/compose-preview-server/compare/v3.233.0...v3.234.0) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deps:** move to compose-ai-tools 2.115.5 so Element X renders ([#2316](https://github.com/yschimke/compose-preview-server/issues/2316)) ([9277786](https://github.com/yschimke/compose-preview-server/commit/92777863c22de2e50924ca775a776ef2fad324ca))
+
 ## [3.233.0](https://github.com/yschimke/compose-preview-server/compare/v3.232.0...v3.233.0) (2026-12-26)
 
 
