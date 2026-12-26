@@ -16,8 +16,8 @@
 
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -33,10 +33,8 @@ import kotlin.test.assertTrue
  * **not** retry the one-shot path (that would double the cost of every bad document), while
  * `Unusable` means the *pool* could not serve at all and falling back is correct.
  */
-class RcJvmWorkerPoolTest {
-
-  @Test
-  fun aWarmWorkerIsReusedAcrossDocumentsAndCarriesTheWholeRequest() {
+val RcJvmWorkerPoolTest by testSuite {
+  test("a warm worker is reused across documents and carries the whole request") {
     pool().use { pool ->
       val first = pool.render(DOC, SPEC, "", RcJvmServerRenderer.Format.PNG)
       val second = pool.render(DOC, SPEC, "", RcJvmServerRenderer.Format.PNG)
@@ -49,16 +47,14 @@ class RcJvmWorkerPoolTest {
     }
   }
 
-  @Test
-  fun seedsAndFormatReachTheWorker() {
+  test("seeds and format reach the worker") {
     pool().use { pool ->
       val result = pool.render(DOC, SPEC, "float bmFtZQ== 1.5", RcJvmServerRenderer.Format.SVG)
       assertEquals("640x480@2.0:svg:light:float bmFtZQ== 1.5:${DOC.size}#1", result.text())
     }
   }
 
-  @Test
-  fun theRequestedThemeReachesTheWorker() {
+  test("the requested theme reaches the worker") {
     // The `ColorTheme` branch is a per-request property, not a property of the worker: one warm
     // process serves light and dark requests in turn. A theme pinned at spawn — or dropped from the
     // frame, which is what happened before it was carried — renders every document in one mode
@@ -86,8 +82,7 @@ class RcJvmWorkerPoolTest {
     }
   }
 
-  @Test
-  fun cmpJvmThemeFallsBackToTheBakedPreviewMode() {
+  test("cmp jvm theme falls back to the baked preview mode") {
     assertEquals(
       RcJvmServerRenderer.RenderTheme.DARK,
       ServeHttpServer.cmpJvmRenderTheme(null, 0x20),
@@ -118,8 +113,7 @@ class RcJvmWorkerPoolTest {
     )
   }
 
-  @Test
-  fun aDocumentThePlayerCannotDrawIsFailedNotUnusable() {
+  test("a document the player cannot draw is failed not unusable") {
     pool(mode = "failed").use { pool ->
       val result = pool.render(DOC, SPEC, "", RcJvmServerRenderer.Format.PNG)
       // Failed, so `RcJvmServerRenderer` returns it as-is instead of re-rendering cold.
@@ -128,8 +122,7 @@ class RcJvmWorkerPoolTest {
     }
   }
 
-  @Test
-  fun aHangingWorkerIsKilledByTheWatchdogAndReportedAsUnusable() {
+  test("a hanging worker is killed by the watchdog and reported as unusable") {
     pool(mode = "hang", renderTimeoutSeconds = 2).use { pool ->
       val result = pool.render(DOC, SPEC, "", RcJvmServerRenderer.Format.PNG)
       val unusable = assertIs<RcJvmWorkerPool.PoolResult.Unusable>(result)
@@ -137,16 +130,14 @@ class RcJvmWorkerPoolTest {
     }
   }
 
-  @Test
-  fun aWorkerThatDiesMidRequestIsUnusableSoTheCallerFallsBack() {
+  test("a worker that dies mid request is unusable so the caller falls back") {
     pool(mode = "crash").use { pool ->
       val result = pool.render(DOC, SPEC, "", RcJvmServerRenderer.Format.PNG)
       assertIs<RcJvmWorkerPool.PoolResult.Unusable>(result)
     }
   }
 
-  @Test
-  fun aSidecarSpeakingAnotherProtocolVersionIsRefused() {
+  test("a sidecar speaking another protocol version is refused") {
     pool(mode = "badVersion").use { pool ->
       val result = pool.render(DOC, SPEC, "", RcJvmServerRenderer.Format.PNG)
       val unusable = assertIs<RcJvmWorkerPool.PoolResult.Unusable>(result)
@@ -154,8 +145,7 @@ class RcJvmWorkerPoolTest {
     }
   }
 
-  @Test
-  fun strayStdoutFromAWorkerIsRefusedRatherThanReadAsAFrame() {
+  test("stray stdout from a worker is refused rather than read as a frame") {
     // Why the real worker reroutes `System.out` to stderr before anything else runs: one stray
     // line is read as a frame header and the stream never resynchronises. Refusing beats
     // misreading — the caller falls back and still gets a picture.
@@ -165,8 +155,7 @@ class RcJvmWorkerPoolTest {
     }
   }
 
-  @Test
-  fun aWorkerIsRetiredAfterItsRenderBudget() {
+  test("a worker is retired after its render budget") {
     pool(maxRendersPerWorker = 1).use { pool ->
       val first = pool.render(DOC, SPEC, "", RcJvmServerRenderer.Format.PNG)
       val second = pool.render(DOC, SPEC, "", RcJvmServerRenderer.Format.PNG)
@@ -177,8 +166,7 @@ class RcJvmWorkerPoolTest {
     }
   }
 
-  @Test
-  fun anAgedOutWorkerIsRetiredEvenWithBudgetLeft() {
+  test("an aged out worker is retired even with budget left") {
     var now = 0L
     pool(maxWorkerAgeMillis = 1_000, clock = { now }).use { pool ->
       val first = pool.render(DOC, SPEC, "", RcJvmServerRenderer.Format.PNG)
@@ -189,8 +177,7 @@ class RcJvmWorkerPoolTest {
     }
   }
 
-  @Test
-  fun closingThePoolReleasesAWorkerThatIsMidRender() {
+  test("closing the pool releases a worker that is mid render") {
     // A checked-out worker is absent from the idle set, so a shutdown that only drains `idle`
     // leaves its child JVM alive and its caller blocked on a pipe read forever — and stopping the
     // watchdog removes the scheduled kill that was the only other way out. Destroying every live
@@ -222,8 +209,7 @@ class RcJvmWorkerPoolTest {
     assertTrue(!renderThread.isAlive, "render thread did not finish after shutdown")
   }
 
-  @Test
-  fun repeatedStartFailuresDisableThePoolSoTheCostIsPaidOnce() {
+  test("repeated start failures disable the pool so the cost is paid once") {
     pool(workerMainClass = "ee.schimke.composeai.cli.serve.NoSuchWorkerMain").use { pool ->
       val reasons =
         (1..RcJvmWorkerPool.MAX_START_FAILURES + 1).map {
@@ -239,8 +225,7 @@ class RcJvmWorkerPoolTest {
     }
   }
 
-  @Test
-  fun concurrentRendersAreServedWithoutCrossingStreams() {
+  test("concurrent renders are served without crossing streams") {
     pool(maxWorkers = 3).use { pool ->
       val results = java.util.concurrent.ConcurrentHashMap<Int, String>()
       val threads =
@@ -260,43 +245,47 @@ class RcJvmWorkerPoolTest {
       (1..12).forEach { i -> assertContains(results.getValue(i), ":$i#") }
     }
   }
+}
 
-  private fun RcJvmWorkerPool.PoolResult.text(): String =
-    String(assertIs<RcJvmWorkerPool.PoolResult.Ok>(this).bytes, Charsets.UTF_8)
+private const val STUB_MAIN_CLASS = "ee.schimke.composeai.cli.serve.RcJvmWorkerPoolStub"
 
-  private fun pool(
-    mode: String = "ok",
-    maxWorkers: Int = 1,
-    maxRendersPerWorker: Int = 100,
-    maxWorkerAgeMillis: Long = 10 * 60_000L,
-    renderTimeoutSeconds: Long = 60,
-    clock: () -> Long = System::currentTimeMillis,
-    workerMainClass: String = STUB_MAIN_CLASS,
-  ) =
-    RcJvmWorkerPool(
-      classpath = testClasspath(),
-      javaBin = javaBin(),
-      extraJvmArgs = listOf("-Dstub.mode=$mode"),
-      maxWorkers = maxWorkers,
-      maxRendersPerWorker = maxRendersPerWorker,
-      maxWorkerAgeMillis = maxWorkerAgeMillis,
-      renderTimeoutSeconds = renderTimeoutSeconds,
-      clock = clock,
-      workerMainClass = workerMainClass,
-    )
+private val SPEC by lazy {
+  RcJvmRenderSpec(widthPx = 640, heightPx = 480, density = 2f)
+}
 
-  /** This JVM's own classpath, which carries the stub — no staged sidecar needed. */
-  private fun testClasspath(): List<File> =
-    System.getProperty("java.class.path").split(File.pathSeparator).map(::File)
+private val DOC by lazy {
+  ByteArray(37) { it.toByte() }
+}
 
-  private fun javaBin(): String {
-    val candidate = File(System.getProperty("java.home"), "bin/java")
-    return if (candidate.canExecute()) candidate.absolutePath else "java"
-  }
+private fun RcJvmWorkerPool.PoolResult.text(): String =
+  String(assertIs<RcJvmWorkerPool.PoolResult.Ok>(this).bytes, Charsets.UTF_8)
 
-  private companion object {
-    const val STUB_MAIN_CLASS = "ee.schimke.composeai.cli.serve.RcJvmWorkerPoolStub"
-    val SPEC = RcJvmRenderSpec(widthPx = 640, heightPx = 480, density = 2f)
-    val DOC = ByteArray(37) { it.toByte() }
-  }
+private fun pool(
+  mode: String = "ok",
+  maxWorkers: Int = 1,
+  maxRendersPerWorker: Int = 100,
+  maxWorkerAgeMillis: Long = 10 * 60_000L,
+  renderTimeoutSeconds: Long = 60,
+  clock: () -> Long = System::currentTimeMillis,
+  workerMainClass: String = STUB_MAIN_CLASS,
+) =
+  RcJvmWorkerPool(
+    classpath = testClasspath(),
+    javaBin = javaBin(),
+    extraJvmArgs = listOf("-Dstub.mode=$mode"),
+    maxWorkers = maxWorkers,
+    maxRendersPerWorker = maxRendersPerWorker,
+    maxWorkerAgeMillis = maxWorkerAgeMillis,
+    renderTimeoutSeconds = renderTimeoutSeconds,
+    clock = clock,
+    workerMainClass = workerMainClass,
+  )
+
+/** This JVM's own classpath, which carries the stub — no staged sidecar needed. */
+private fun testClasspath(): List<File> =
+  System.getProperty("java.class.path").split(File.pathSeparator).map(::File)
+
+private fun javaBin(): String {
+  val candidate = File(System.getProperty("java.home"), "bin/java")
+  return if (candidate.canExecute()) candidate.absolutePath else "java"
 }

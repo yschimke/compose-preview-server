@@ -1,5 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.uibuilder.protocol.DesignCommentWebhookCommentV1
 import ee.schimke.composeai.uibuilder.protocol.DesignCommentWebhookDesignV1
 import ee.schimke.composeai.uibuilder.protocol.DesignCommentWebhookEventV1
@@ -8,7 +9,6 @@ import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -25,10 +25,8 @@ import kotlinx.serialization.json.jsonPrimitive
  * acknowledgements produce nothing: they wake the socket and waiting agent via the board sequence,
  * but must not post to chat.
  */
-class ServeUiBuilderCommentWebhookTest {
-
-  @Test
-  fun `a new thread is news, and quotes what was said`() {
+val ServeUiBuilderCommentWebhookTest by testSuite {
+  test("a new thread is news, and quotes what was said") {
     val before = board()
     val after = board(thread("t-1", comment("c-1", "Yuri", "This row should be a card.")))
 
@@ -41,8 +39,7 @@ class ServeUiBuilderCommentWebhookTest {
     assertEquals("This row should be a card.", change.comment.excerpt)
   }
 
-  @Test
-  fun `a board that had no file at all reports its first thread once`() {
+  test("a board that had no file at all reports its first thread once") {
     // `previous` is null only for the very first write to a design, which is exactly the state in
     // which every thread is new — so this needs no special case and must not need a seeding pass.
     val after = board(thread("t-1", comment("c-1", "Yuri", "First.")))
@@ -53,8 +50,7 @@ class ServeUiBuilderCommentWebhookTest {
     )
   }
 
-  @Test
-  fun `a reply is news, and it is the reply that is quoted rather than the question`() {
+  test("a reply is news, and it is the reply that is quoted rather than the question") {
     val before = board(thread("t-1", comment("c-1", "Yuri", "Why is the padding 24?")))
     val after =
       board(
@@ -75,8 +71,7 @@ class ServeUiBuilderCommentWebhookTest {
     assertEquals(2, change.thread.comments.size)
   }
 
-  @Test
-  fun `a resolve names who closed it and quotes the question, not the last word`() {
+  test("a resolve names who closed it and quotes the question, not the last word") {
     val opening = comment("c-1", "Yuri", "The play icon looks like a cross.")
     val done = comment("c-2", "Bot", "Fixed.", kind = StoredComment.AUTHOR_KIND_AGENT)
     val before = board(thread("t-1", opening, done))
@@ -90,8 +85,7 @@ class ServeUiBuilderCommentWebhookTest {
     assertEquals("The play icon looks like a cross.", change.comment.excerpt)
   }
 
-  @Test
-  fun `a reopen is news and claims no author, because the store does not keep one`() {
+  test("a reopen is news and claims no author, because the store does not keep one") {
     val opening = comment("c-1", "Yuri", "Still wrong.")
     val before = board(thread("t-1", opening).copy(resolved = true, resolvedBy = "agent-1"))
     val after = board(thread("t-1", opening))
@@ -105,8 +99,7 @@ class ServeUiBuilderCommentWebhookTest {
     assertEquals("Still wrong.", change.comment.excerpt)
   }
 
-  @Test
-  fun `a reaction is not news`() {
+  test("a reaction is not news") {
     val original = comment("c-1", "Yuri", "The play icon looks like a cross.")
     val before = board(thread("t-1", original))
     val after = board(thread("t-1", original.copy(reactions = mapOf("👀" to listOf("agent-1")))))
@@ -114,8 +107,7 @@ class ServeUiBuilderCommentWebhookTest {
     assertEquals(emptyList(), diffCommentBoards(before, after))
   }
 
-  @Test
-  fun `an acknowledgement is not news`() {
+  test("an acknowledgement is not news") {
     val original = comment("c-1", "Yuri", "The play icon looks like a cross.")
     val before = board(thread("t-1", original))
     val after = board(thread("t-1", original).copy(acknowledgedBy = mapOf("agent-1" to 2L)))
@@ -123,8 +115,7 @@ class ServeUiBuilderCommentWebhookTest {
     assertEquals(emptyList(), diffCommentBoards(before, after))
   }
 
-  @Test
-  fun `a deleted thread is not news, because there is nothing left to link to`() {
+  test("a deleted thread is not news, because there is nothing left to link to") {
     val before =
       board(
         thread("t-1", comment("c-1", "Yuri", "Gone.")),
@@ -135,8 +126,7 @@ class ServeUiBuilderCommentWebhookTest {
     assertEquals(emptyList(), diffCommentBoards(before, after))
   }
 
-  @Test
-  fun `an excerpt is trimmed to the same 160 characters the agent notice uses`() {
+  test("an excerpt is trimmed to the same 160 characters the agent notice uses") {
     val long = "x".repeat(500)
     val change =
       diffCommentBoards(board(), board(thread("t-1", comment("c-1", "Yuri", long)))).single()
@@ -145,8 +135,7 @@ class ServeUiBuilderCommentWebhookTest {
     assertTrue(change.comment.excerpt.endsWith("…"), change.comment.excerpt)
   }
 
-  @Test
-  fun `the permalink names the design and the thread`() {
+  test("the permalink names the design and the thread") {
     assertEquals(
       "https://preview.example/ui-builder/checkout-screen#thread=t-1",
       ServeUiBuilderCommentWebhook.threadUrl(
@@ -157,16 +146,14 @@ class ServeUiBuilderCommentWebhookTest {
     )
   }
 
-  @Test
-  fun `the catalog does not participate in a design permalink`() {
+  test("the catalog does not participate in a design permalink") {
     assertEquals(
       "https://preview.example/ui-builder/d-1#thread=t-1",
       ServeUiBuilderCommentWebhook.threadUrl("https://preview.example", "d-1", "t-1"),
     )
   }
 
-  @Test
-  fun `the plain body carries the design, the thread, the comment and the link`() {
+  test("the plain body carries the design, the thread, the comment and the link") {
     val body = Json.parseToJsonElement(CommentWebhookFormat.PLAIN.body(event())).jsonObject
 
     assertEquals("thread", body["event"]!!.jsonPrimitive.content)
@@ -180,8 +167,7 @@ class ServeUiBuilderCommentWebhookTest {
     )
   }
 
-  @Test
-  fun `the slack body is one mrkdwn string with the permalink as the title's link`() {
+  test("the slack body is one mrkdwn string with the permalink as the title's link") {
     val body = Json.parseToJsonElement(CommentWebhookFormat.SLACK.body(event())).jsonObject
     val text = body["text"]!!.jsonPrimitive.content
 
@@ -195,8 +181,7 @@ class ServeUiBuilderCommentWebhookTest {
     assertTrue(text.contains("on node play-button"), text)
   }
 
-  @Test
-  fun `slack markup in a comment is escaped rather than interpreted`() {
+  test("slack markup in a comment is escaped rather than interpreted") {
     // A comment is text somebody typed. `<!channel>` in a design review must reach the channel as
     // those characters, not as a ping to everybody in it.
     val text =
@@ -210,8 +195,7 @@ class ServeUiBuilderCommentWebhookTest {
     assertTrue(text.contains("&lt;!channel&gt; the &amp; in &lt;Button&gt; is wrong"), text)
   }
 
-  @Test
-  fun `the google chat body is one text string, in the same markup`() {
+  test("the google chat body is one text string, in the same markup") {
     val body = Json.parseToJsonElement(CommentWebhookFormat.GOOGLE_CHAT.body(event())).jsonObject
 
     assertEquals(setOf("text"), body.keys)
@@ -224,8 +208,7 @@ class ServeUiBuilderCommentWebhookTest {
     )
   }
 
-  @Test
-  fun `the teams body is an adaptive card whose action opens the thread`() {
+  test("the teams body is an adaptive card whose action opens the thread") {
     val body = Json.parseToJsonElement(CommentWebhookFormat.TEAMS.body(event())).jsonObject
 
     assertEquals("message", body["type"]!!.jsonPrimitive.content)
@@ -248,8 +231,7 @@ class ServeUiBuilderCommentWebhookTest {
     )
   }
 
-  @Test
-  fun `a teams card renders a comment as characters, not as markdown`() {
+  test("a teams card renders a comment as characters, not as markdown") {
     // Everything on this card is user-typed; a `TextBlock` would render it as Adaptive Card
     // Markdown and allow arbitrary links under a colleague's name.
     val body =
@@ -280,15 +262,7 @@ class ServeUiBuilderCommentWebhookTest {
     )
   }
 
-  /** The text of a card body element, whichever element shape it uses. */
-  private fun textOfCardBlock(block: JsonObject): String =
-    block["text"]?.jsonPrimitive?.content
-      ?: block.getValue("inlines").jsonArray.joinToString("") {
-        it.jsonObject.getValue("text").jsonPrimitive.content
-      }
-
-  @Test
-  fun `an excerpt never ends in half of an emoji`() {
+  test("an excerpt never ends in half of an emoji") {
     // The cut is in UTF-16 units and must not split a surrogate pair; the emoji straddles the
     // boundary.
     val excerpt = ("a".repeat(158) + "🎨" + " and more").commentExcerpt()
@@ -299,8 +273,7 @@ class ServeUiBuilderCommentWebhookTest {
     assertTrue(excerpt.endsWith("…"), excerpt)
   }
 
-  @Test
-  fun `an agent's comment says so, so a channel can tell the two apart`() {
+  test("an agent's comment says so, so a channel can tell the two apart") {
     val text =
       Json.parseToJsonElement(
           CommentWebhookFormat.SLACK.body(
@@ -314,8 +287,7 @@ class ServeUiBuilderCommentWebhookTest {
     assertTrue(text.startsWith("*Assistant* (agent) started a thread on "), text)
   }
 
-  @Test
-  fun `every format is reachable by the name the flag takes`() {
+  test("every format is reachable by the name the flag takes") {
     assertEquals(
       CommentWebhookFormat.entries.toSet(),
       CommentWebhookFormat.WIRE_NAMES.map { CommentWebhookFormat.parse(it) }.toSet(),
@@ -323,8 +295,7 @@ class ServeUiBuilderCommentWebhookTest {
     assertNull(CommentWebhookFormat.parse("discord"))
   }
 
-  @Test
-  fun `only https and loopback http are accepted`() {
+  test("only https and loopback http are accepted") {
     assertNull(CommentWebhookConfig("https://hooks.slack.com/services/T/B/xxx").rejection())
     assertNull(CommentWebhookConfig("http://127.0.0.1:8080/hook").rejection())
     assertNull(CommentWebhookConfig("http://localhost:8080/hook").rejection())
@@ -338,16 +309,14 @@ class ServeUiBuilderCommentWebhookTest {
     assertTrue(CommentWebhookConfig("not a url at all").rejection() != null)
   }
 
-  @Test
-  fun `the IPv6 loopback is loopback, brackets and all`() {
+  test("the IPv6 loopback is loopback, brackets and all") {
     // `URI.getHost` hands an IPv6 literal back with its brackets, so the spelling a v6-only box
     // writes must be unwrapped before it is compared or the documented exception refuses it.
     assertNull(CommentWebhookConfig("http://[::1]:8080/hook").rejection())
     assertNull(CommentWebhookConfig("http://[::1]/hook").rejection())
   }
 
-  @Test
-  fun `a port no client could dial is refused at startup rather than every delivery`() {
+  test("a port no client could dial is refused at startup rather than every delivery") {
     // Accepted here, `HttpClient.send` would throw on every event and `post` would read that as an
     // ordinary delivery failure — a hook that retries forever against a URL that cannot answer.
     val rejection =
@@ -360,8 +329,7 @@ class ServeUiBuilderCommentWebhookTest {
     assertNull(CommentWebhookConfig("https://hooks.example:65535/hook").rejection())
   }
 
-  @Test
-  fun `naming the design is one keyed read per event, on the thread that accepts it`() {
+  test("naming the design is one keyed read per event, on the thread that accepts it") {
     // Lookup happens on the writing thread (the only moment design and comment coincide), so the
     // per-event cost must not grow with the host: one lookup per event. Delivery staying off this
     // thread is covered by the integration test.
@@ -398,8 +366,7 @@ class ServeUiBuilderCommentWebhookTest {
     }
   }
 
-  @Test
-  fun `events over the per-design rate limit are held back, and other designs still get through`() {
+  test("events over the per-design rate limit are held back, and other designs still get through") {
     val root = Files.createTempDirectory("comment-webhook-rate-limit")
     try {
       val store = ServeUiBuilderCommentStore(root)
@@ -439,8 +406,7 @@ class ServeUiBuilderCommentWebhookTest {
     }
   }
 
-  @Test
-  fun `the host-wide limit caps every design together`() {
+  test("the host-wide limit caps every design together") {
     val root = Files.createTempDirectory("comment-webhook-total-limit")
     try {
       val store = ServeUiBuilderCommentStore(root)
@@ -471,8 +437,7 @@ class ServeUiBuilderCommentWebhookTest {
     }
   }
 
-  @Test
-  fun `each event names the design as it was when that comment was written`() {
+  test("each event names the design as it was when that comment was written") {
     // Design ids are client-chosen and reusable after deletion, so the design is resolved per event
     // on the writing thread.
     val root = Files.createTempDirectory("comment-webhook-per-event")
@@ -525,8 +490,7 @@ class ServeUiBuilderCommentWebhookTest {
     }
   }
 
-  @Test
-  fun `the event carries the authenticated actor, not only the name they typed`() {
+  test("the event carries the authenticated actor, not only the name they typed") {
     // `displayName` is client-supplied while `authorId` comes from authorization, so the payload
     // carries the checkable identity.
     val before = board()
@@ -549,13 +513,14 @@ class ServeUiBuilderCommentWebhookTest {
     assertEquals("github:someone-else", comment.getValue("authorId").jsonPrimitive.content)
   }
 
-  @Test
-  fun `a design that is not public is announced as a link, with nothing that was said`() {
-    for (design in
-      listOf(
-        CommentWebhookDesign("Secret checkout", "m3-catalog", "https://chat.example/c/1"),
-        null,
-      )) {
+  for (design in
+    listOf(
+      CommentWebhookDesign("Secret checkout", "m3-catalog", "https://chat.example/c/1"),
+      null,
+    )) {
+    test(
+      "a design that is not public is announced as a link, with nothing that was said: ${design?.title}",
+    ) {
       val root = Files.createTempDirectory("comment-webhook-private")
       try {
         val store = ServeUiBuilderCommentStore(root)
@@ -624,24 +589,7 @@ class ServeUiBuilderCommentWebhookTest {
     }
   }
 
-  /** The design title inside a delivered plain body. */
-  private fun titleOf(body: String): String =
-    Json.parseToJsonElement(body)
-      .jsonObject
-      .getValue("design")
-      .jsonObject
-      .getValue("title")
-      .jsonPrimitive
-      .content
-
-  private fun awaitDeliveries(bodies: CopyOnWriteArrayList<String>, count: Int) {
-    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-    while (bodies.size < count && System.nanoTime() < deadline) Thread.sleep(10)
-    assertEquals(count, bodies.size, "expected $count deliveries, saw ${bodies.size}")
-  }
-
-  @Test
-  fun `an event carries the design's own chat thread, and omits it when there is none`() {
+  test("an event carries the design's own chat thread, and omits it when there is none") {
     // Carries the design's `links.thread` override rather than posting to it: `links` is writable
     // by any WRITE actor, and a permalink is not an endpoint.
     val withThread =
@@ -658,8 +606,7 @@ class ServeUiBuilderCommentWebhookTest {
     )
   }
 
-  @Test
-  fun `the chat formats offer the design's discussion as a second link`() {
+  test("the chat formats offer the design's discussion as a second link") {
     val thread = "https://chat.example/c/123/p456"
 
     val slack =
@@ -696,8 +643,7 @@ class ServeUiBuilderCommentWebhookTest {
     assertTrue(!plainSlack.contains("Discussion for this design"), plainSlack)
   }
 
-  @Test
-  fun `a fingerprint identifies a hook without carrying it`() {
+  test("a fingerprint identifies a hook without carrying it") {
     val url = "https://hooks.slack.com/services/T000/B000/SUPERSECRET"
     val fingerprint = ServeUiBuilderCommentWebhook.fingerprintOf(url)
 
@@ -709,60 +655,83 @@ class ServeUiBuilderCommentWebhookTest {
       "two hooks must be distinguishable",
     )
   }
-
-  private fun event(
-    author: String? = "Yuri",
-    kind: String? = StoredComment.AUTHOR_KIND_HUMAN,
-    excerpt: String = "This row should be a card.",
-    authorId: String? = null,
-    chatThread: String? = null,
-  ) =
-    DesignCommentWebhookEventV1(
-      event = "thread",
-      design =
-        DesignCommentWebhookDesignV1(
-          id = "checkout",
-          title = "Checkout",
-          catalog = "m3-catalog",
-          thread = chatThread,
-        ),
-      thread = DesignCommentWebhookThreadV1(id = "t-1", anchor = "node play-button", comments = 1),
-      comment =
-        DesignCommentWebhookCommentV1(
-          author = author,
-          authorId = authorId,
-          authorKind = kind,
-          excerpt = excerpt,
-        ),
-      url = "https://preview.example/ui-builder/checkout#thread=t-1",
-    )
-
-  private fun board(vararg threads: StoredCommentThread) =
-    StoredCommentBoard(
-      designId = "checkout",
-      sequence = threads.size.toLong(),
-      threads = threads.toList(),
-    )
-
-  private fun thread(id: String, vararg comments: StoredComment) =
-    StoredCommentThread(
-      id = id,
-      anchor = StoredCommentAnchor(nodeId = "play-button"),
-      comments = comments.toList(),
-    )
-
-  private fun comment(
-    id: String,
-    displayName: String,
-    body: String,
-    kind: String = StoredComment.AUTHOR_KIND_HUMAN,
-    authorId: String? = null,
-  ) =
-    StoredComment(
-      id = id,
-      authorId = authorId ?: if (kind == StoredComment.AUTHOR_KIND_AGENT) "agent-1" else "yuri",
-      displayName = displayName,
-      authorKind = kind,
-      body = body,
-    )
 }
+
+/** The text of a card body element, whichever element shape it uses. */
+private fun textOfCardBlock(block: JsonObject): String =
+  block["text"]?.jsonPrimitive?.content
+    ?: block.getValue("inlines").jsonArray.joinToString("") {
+      it.jsonObject.getValue("text").jsonPrimitive.content
+    }
+
+/** The design title inside a delivered plain body. */
+private fun titleOf(body: String): String =
+  Json.parseToJsonElement(body)
+    .jsonObject
+    .getValue("design")
+    .jsonObject
+    .getValue("title")
+    .jsonPrimitive
+    .content
+
+private fun awaitDeliveries(bodies: CopyOnWriteArrayList<String>, count: Int) {
+  val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+  while (bodies.size < count && System.nanoTime() < deadline) Thread.sleep(10)
+  assertEquals(count, bodies.size, "expected $count deliveries, saw ${bodies.size}")
+}
+
+private fun event(
+  author: String? = "Yuri",
+  kind: String? = StoredComment.AUTHOR_KIND_HUMAN,
+  excerpt: String = "This row should be a card.",
+  authorId: String? = null,
+  chatThread: String? = null,
+) =
+  DesignCommentWebhookEventV1(
+    event = "thread",
+    design =
+      DesignCommentWebhookDesignV1(
+        id = "checkout",
+        title = "Checkout",
+        catalog = "m3-catalog",
+        thread = chatThread,
+      ),
+    thread = DesignCommentWebhookThreadV1(id = "t-1", anchor = "node play-button", comments = 1),
+    comment =
+      DesignCommentWebhookCommentV1(
+        author = author,
+        authorId = authorId,
+        authorKind = kind,
+        excerpt = excerpt,
+      ),
+    url = "https://preview.example/ui-builder/checkout#thread=t-1",
+  )
+
+private fun board(vararg threads: StoredCommentThread) =
+  StoredCommentBoard(
+    designId = "checkout",
+    sequence = threads.size.toLong(),
+    threads = threads.toList(),
+  )
+
+private fun thread(id: String, vararg comments: StoredComment) =
+  StoredCommentThread(
+    id = id,
+    anchor = StoredCommentAnchor(nodeId = "play-button"),
+    comments = comments.toList(),
+  )
+
+private fun comment(
+  id: String,
+  displayName: String,
+  body: String,
+  kind: String = StoredComment.AUTHOR_KIND_HUMAN,
+  authorId: String? = null,
+) =
+  StoredComment(
+    id = id,
+    authorId = authorId ?: if (kind == StoredComment.AUTHOR_KIND_AGENT) "agent-1" else "yuri",
+    displayName = displayName,
+    authorKind = kind,
+    body = body,
+  )

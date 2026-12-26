@@ -1,16 +1,15 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RemoteComposePlayerKind
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class ServeRcPlayerIdsTest {
-  @Test
-  fun `a request keeps canonical ids and reads legacy spellings as the player they named`() {
+val ServeRcPlayerIdsTest by testSuite {
+  test("a request keeps canonical ids and reads legacy spellings as the player they named") {
     for (player in ServeRcPlayerIds.UNIVERSE) {
       assertEquals(player.id, ServeRcPlayerIds.normalizeRequest(player.id))
     }
@@ -24,14 +23,12 @@ class ServeRcPlayerIdsTest {
     assertEquals("my-player", ServeRcPlayerIds.normalizeRequest(" My-Player "))
   }
 
-  @Test
-  fun `a request never reinterprets cmp-android, which is the CMP player on Android`() {
+  test("a request never reinterprets cmp-android, which is the CMP player on Android") {
     assertEquals("cmp-android", ServeRcPlayerIds.normalizeRequest("cmp-android"))
     assertNull(ServeRcPlayerIds.playerKindOf("cmp-android"))
   }
 
-  @Test
-  fun `a capture record maps an older daemon's spellings back to the AndroidX players`() {
+  test("a capture record maps an older daemon's spellings back to the AndroidX players") {
     assertEquals("androidx-embedded", ServeRcPlayerIds.fromCaptureRecord("cmp-android"))
     assertEquals("androidx-view", ServeRcPlayerIds.fromCaptureRecord("java"))
     assertEquals("androidx-embedded", ServeRcPlayerIds.fromCaptureRecord("androidx-embedded"))
@@ -41,8 +38,7 @@ class ServeRcPlayerIdsTest {
     assertNull(ServeRcPlayerIds.fromCaptureRecord("something-else"))
   }
 
-  @Test
-  fun `every compose-ai-tools backend has a canonical id, keyed on what it draws`() {
+  test("every compose-ai-tools backend has a canonical id, keyed on what it draws") {
     val ids = RcPlayerBackend.UNIVERSE.map(ServeRcPlayerIds::of)
     assertEquals(ids.distinct(), ids, "no two backends share an id")
     for (backend in RcPlayerBackend.UNIVERSE) {
@@ -61,8 +57,7 @@ class ServeRcPlayerIdsTest {
     assertEquals("androidx-embedded", ServeRcPlayerIds.of(embedded))
   }
 
-  @Test
-  fun `rcPlayer reaches the daemon as the built-in it names, or cmp-android as a player id`() {
+  test("rcPlayer reaches the daemon as the built-in it names, or cmp-android as a player id") {
     fun rc(value: String) =
       (ServeRcPlayerIds.parseOverrides(mapOf("rcPlayer" to value)) as OverrideParse.Ok)
         .overrides
@@ -81,32 +76,29 @@ class ServeRcPlayerIdsTest {
     assertEquals("some-registered-player", rc("some-registered-player").playerId)
   }
 
-  @Test
-  fun `a browser or subprocess lane is still refused as a daemon render`() {
-    for (v in
-      listOf(
-        "camaelon-js",
-        "js",
-        "cmp-wasm",
-        "cmp-jvm",
-        "rcplayer-jvm",
-        "swift-appkit",
-        "rust-gpui",
-      )) {
+  for (v in
+    listOf(
+      "camaelon-js",
+      "js",
+      "cmp-wasm",
+      "cmp-jvm",
+      "rcplayer-jvm",
+      "swift-appkit",
+      "rust-gpui",
+    )) {
+    test("a browser or subprocess lane is still refused as a daemon render: $v") {
       assertIs<OverrideParse.Invalid>(ServeRcPlayerIds.parseOverrides(mapOf("rcPlayer" to v)), v)
     }
   }
 
-  @Test
-  fun `the desktop subprocess lane is recognised by either spelling`() {
+  test("the desktop subprocess lane is recognised by either spelling") {
     assertTrue(ServeRcPlayerIds.isCmpJvm("cmp-jvm"))
     assertTrue(ServeRcPlayerIds.isCmpJvm("rcplayer-jvm"))
     assertFalse(ServeRcPlayerIds.isCmpJvm("cmp-android"))
     assertFalse(ServeRcPlayerIds.isCmpJvm(null))
   }
 
-  @Test
-  fun `the subprocess lanes are told apart, and nothing else is one`() {
+  test("the subprocess lanes are told apart, and nothing else is one") {
     assertTrue(ServeRcPlayerIds.isSwiftAppKit("swift-appkit"))
     assertTrue(ServeRcPlayerIds.isSwiftAppKit(" Swift-AppKit "))
     assertFalse(ServeRcPlayerIds.isSwiftAppKit("cmp-jvm"))
@@ -121,8 +113,7 @@ class ServeRcPlayerIdsTest {
     }
   }
 
-  @Test
-  fun `swift-appkit and rust-gpui are listed only on hosts that can run them`() {
+  test("swift-appkit and rust-gpui are listed only on hosts that can run them") {
     assertTrue(
       ServeRcPlayerIds.universe(swiftAppKitHost = true, rustGpuiHost = false).any {
         it.id == "swift-appkit" && it.serverSide
@@ -152,48 +143,7 @@ class ServeRcPlayerIdsTest {
     )
   }
 
-  // ---- cmp-android capability: read from the bundle manifest's classpath ----------------------
-
-  private fun bundleWith(vararg maven: Pair<String, String>): java.io.File {
-    val classpath =
-      (listOf("""{"kind":"module","path":"classes/app.jar"}""") +
-          maven.map { (group, artifact) ->
-            """{"kind":"maven","group":"$group","artifact":"$artifact","version":"0.1.0","type":"aar","sha256":"00"}"""
-          })
-        .joinToString(",")
-    val manifest =
-      """{"schemaVersion":8,"backend":"android","previewIds":["a"],"coverPreviewId":"a",""" +
-        """"classpath":[$classpath],"modulePath":":remote-catalog","producedBy":"test"}"""
-    val zip =
-      java.io
-        .ByteArrayOutputStream()
-        .also { baos ->
-          java.util.zip.ZipOutputStream(baos).use { z ->
-            z.putNextEntry(java.util.zip.ZipEntry("bundle.json"))
-            z.write(manifest.toByteArray())
-            z.closeEntry()
-          }
-        }
-        .toByteArray()
-    val cover =
-      java.io
-        .ByteArrayOutputStream()
-        .also {
-          javax.imageio.ImageIO.write(
-            java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_RGB),
-            "png",
-            it,
-          )
-        }
-        .toByteArray()
-    return kotlin.io.path.createTempFile("bundle", ".png").toFile().apply {
-      deleteOnExit()
-      writeBytes(cover + zip)
-    }
-  }
-
-  @Test
-  fun `a bundle whose classpath carries rc-player-compose can run cmp-android`() {
+  test("a bundle whose classpath carries rc-player-compose can run cmp-android") {
     assertTrue(
       ServeRcPlayerIds.bundleCarriesCmpAndroidPlayer(
         bundleWith(
@@ -210,8 +160,7 @@ class ServeRcPlayerIdsTest {
     )
   }
 
-  @Test
-  fun `a bundle without rc-player-compose, or with no readable manifest, cannot`() {
+  test("a bundle without rc-player-compose, or with no readable manifest, cannot") {
     assertFalse(
       ServeRcPlayerIds.bundleCarriesCmpAndroidPlayer(
         bundleWith(
@@ -231,8 +180,7 @@ class ServeRcPlayerIdsTest {
     assertFalse(ServeRcPlayerIds.bundleCarriesCmpAndroidPlayer(java.io.File("/no/such/bundle.png")))
   }
 
-  @Test
-  fun `a bundle's carried players name the embedded and CMP players its classpath brings`() {
+  test("a bundle's carried players name the embedded and CMP players its classpath brings") {
     assertEquals(
       setOf(RcPlayerBackend.ANDROIDX_EMBEDDED, RcPlayerBackend.CMP_ANDROID),
       ServeRcPlayerIds.bundleCarriedPlayers(
@@ -263,13 +211,7 @@ class ServeRcPlayerIdsTest {
     assertTrue(ServeRcPlayerIds.bundleCarriedPlayers(java.io.File("/no/such/bundle.png")).isEmpty())
   }
 
-  // ---- the configured default player ---------------------------------------------------------
-
-  private val allDaemonLanes =
-    listOf("camaelon-js", "androidx-view", "androidx-embedded", "cmp-android", "cmp-jvm")
-
-  @Test
-  fun `with no preference the default is unchanged - embedded, then view, then the JS canvas`() {
+  test("with no preference the default is unchanged - embedded, then view, then the JS canvas") {
     assertEquals("androidx-embedded", ServeRcPlayerIds.defaultPlayer(allDaemonLanes))
     assertEquals(
       "androidx-view",
@@ -280,13 +222,11 @@ class ServeRcPlayerIdsTest {
     assertEquals("", ServeRcPlayerIds.defaultPlayer(emptyList()))
   }
 
-  @Test
-  fun `a preferred cmp-android opens the viewer on it where the preview enables it`() {
+  test("a preferred cmp-android opens the viewer on it where the preview enables it") {
     assertEquals("cmp-android", ServeRcPlayerIds.defaultPlayer(allDaemonLanes, "cmp-android"))
   }
 
-  @Test
-  fun `a preferred player the preview does not enable falls back through the built-in order`() {
+  test("a preferred player the preview does not enable falls back through the built-in order") {
     val noCmpAndroid = allDaemonLanes - "cmp-android"
     assertEquals("androidx-embedded", ServeRcPlayerIds.defaultPlayer(noCmpAndroid, "cmp-android"))
     // No daemon at all: still the JS canvas, never a disabled option.
@@ -296,8 +236,7 @@ class ServeRcPlayerIdsTest {
     )
   }
 
-  @Test
-  fun `the configured preference is read in canonical ids`() {
+  test("the configured preference is read in canonical ids") {
     assertEquals("cmp-android", ServeRcPlayerIds.parsePreferredPlayer(" CMP-Android "))
     assertEquals("androidx-view", ServeRcPlayerIds.parsePreferredPlayer("java"))
     assertEquals("camaelon-js", ServeRcPlayerIds.parsePreferredPlayer("js"))
@@ -308,3 +247,46 @@ class ServeRcPlayerIdsTest {
     assertEquals(listOf("my-player"), rejected)
   }
 }
+
+// ---- cmp-android capability: read from the bundle manifest's classpath ----------------------
+private fun bundleWith(vararg maven: Pair<String, String>): java.io.File {
+  val classpath =
+    (listOf("""{"kind":"module","path":"classes/app.jar"}""") +
+        maven.map { (group, artifact) ->
+          """{"kind":"maven","group":"$group","artifact":"$artifact","version":"0.1.0","type":"aar","sha256":"00"}"""
+        })
+      .joinToString(",")
+  val manifest =
+    """{"schemaVersion":8,"backend":"android","previewIds":["a"],"coverPreviewId":"a",""" +
+      """"classpath":[$classpath],"modulePath":":remote-catalog","producedBy":"test"}"""
+  val zip =
+    java.io
+      .ByteArrayOutputStream()
+      .also { baos ->
+        java.util.zip.ZipOutputStream(baos).use { z ->
+          z.putNextEntry(java.util.zip.ZipEntry("bundle.json"))
+          z.write(manifest.toByteArray())
+          z.closeEntry()
+        }
+      }
+      .toByteArray()
+  val cover =
+    java.io
+      .ByteArrayOutputStream()
+      .also {
+        javax.imageio.ImageIO.write(
+          java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_RGB),
+          "png",
+          it,
+        )
+      }
+      .toByteArray()
+  return kotlin.io.path.createTempFile("bundle", ".png").toFile().apply {
+    deleteOnExit()
+    writeBytes(cover + zip)
+  }
+}
+
+// ---- the configured default player ---------------------------------------------------------
+private val allDaemonLanes =
+  listOf("camaelon-js", "androidx-view", "androidx-embedded", "cmp-android", "cmp-jvm")

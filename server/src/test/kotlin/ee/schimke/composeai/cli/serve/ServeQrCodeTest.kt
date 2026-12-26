@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -16,27 +16,8 @@ import kotlin.test.assertTrue
  * cases reach version 2 (one alignment pattern), 5 (two blocks) and 8 (version bits, six alignment
  * patterns, uneven blocks).
  */
-class ServeQrCodeTest {
-
-  private data class Golden(
-    val text: String,
-    val mask: Int,
-    val version: Int,
-    val rows: List<String>,
-  )
-
-  private fun goldens(): List<Golden> {
-    val text =
-      assertNotNull(javaClass.getResourceAsStream("qr-golden.txt")).bufferedReader().readText()
-    return text.trim().split("\n\n").map { block ->
-      val lines = block.lines()
-      val header = Regex("""^'(.*)' (\d+) (\d+)$""").find(lines.first())!!.groupValues
-      Golden(header[1], header[2].toInt(), header[3].toInt(), lines.drop(1))
-    }
-  }
-
-  @Test
-  fun `every module matches an independent encoder`() {
+val ServeQrCodeTest by testSuite {
+  test("every module matches an independent encoder") {
     val cases = goldens()
     assertEquals(3, cases.size)
     for (golden in cases) {
@@ -47,19 +28,36 @@ class ServeQrCodeTest {
     }
   }
 
-  @Test
-  fun `the chosen mask is one of the eight, and too long a text is refused`() {
+  test("the chosen mask is one of the eight, and too long a text is refused") {
     val code = assertNotNull(ServeQrCode.encode("http://192.168.1.23:7070/?token=abc"))
     assertEquals(code.version * 4 + 17, code.size)
     assertNull(ServeQrCode.encode("x".repeat(300)))
   }
 
-  @Test
-  fun `the terminal form packs two rows per line, black on white`() {
+  test("the terminal form packs two rows per line, black on white") {
     val code = assertNotNull(ServeQrCode.encode("hi"))
     val lines = code.terminalLines()
     assertEquals((code.size + 4 + 1) / 2, lines.size)
     assertTrue(lines.all { it.startsWith("\u001b[30;47m") && it.endsWith("\u001b[0m") })
     assertTrue(code.svg().startsWith("<svg"))
+  }
+}
+
+private data class Golden(
+  val text: String,
+  val mask: Int,
+  val version: Int,
+  val rows: List<String>,
+)
+
+private fun goldens(): List<Golden> {
+  val text =
+    assertNotNull(object {}.javaClass.getResourceAsStream("qr-golden.txt"))
+      .bufferedReader()
+      .readText()
+  return text.trim().split("\n\n").map { block ->
+    val lines = block.lines()
+    val header = Regex("""^'(.*)' (\d+) (\d+)$""").find(lines.first())!!.groupValues
+    Golden(header[1], header[2].toInt(), header[3].toInt(), lines.drop(1))
   }
 }

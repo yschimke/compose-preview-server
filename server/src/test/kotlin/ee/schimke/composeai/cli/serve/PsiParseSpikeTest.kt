@@ -2,9 +2,9 @@
 
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.net.URLClassLoader
-import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.measureTime
 import org.jetbrains.kotlin.CoreEnvironmentDeprecation
@@ -44,49 +44,8 @@ import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
   CoreEnvironmentDeprecation::class,
   ExperimentalCompilerApi::class,
 )
-class PsiParseSpikeTest {
-
-  /**
-   * Since Kotlin 2.4.20 `createForProduction` reads `configuration.extensionsStorage`, which a bare
-   * `CompilerConfiguration()` lacks; parsing needs no plugins, so an empty storage suffices.
-   */
-  private fun parseOnlyConfiguration(): CompilerConfiguration =
-    CompilerConfiguration().apply { extensionsStorage = CompilerPluginRegistrar.ExtensionStorage() }
-
-  /**
-   * Where `scripts/usage-corpus.sh` writes: `<repo>/build/usage-corpus`, not this project's
-   * `build/` (tests run from the project directory). Reading the wrong one silently measures other
-   * files.
-   */
-  private fun corpusDir(): File {
-    System.getProperty("composeai.usageCorpus.out")
-      ?.takeIf { it.isNotBlank() }
-      ?.let {
-        return File(it)
-      }
-    val repoRoot = File(repoRoot(), "build/usage-corpus")
-    return if (repoRoot.isDirectory) repoRoot else File("build/usage-corpus")
-  }
-
-  private fun sampleSources(): Pair<File, List<Pair<String, String>>> {
-    val corpus = corpusDir()
-    val generated =
-      corpus
-        .walkTopDown()
-        // `source-set-fixture` is another test's scratch tree, not generated usage code. Counting
-        // it inflated the measurement by 15 files.
-        .onEnter { it.name != "source-set-fixture" }
-        .filter { it.isFile && it.extension == "kt" }
-        .map { it.name to it.readText() }
-        .toList()
-    // The fixture stands in when no corpus has been generated on this machine, so the spike still
-    // reports something rather than silently measuring nothing — and the printed path says which.
-    return if (generated.isEmpty()) File("(built-in fixture)") to listOf("Fixture.kt" to FIXTURE)
-    else corpus to generated
-  }
-
-  @Test
-  fun `parse-only PSI is available, and this is what it costs`() {
+val PsiParseSpikeTest by testSuite {
+  test("parse-only PSI is available, and this is what it costs") {
     val disposable = Disposer.newDisposable("psi-parse-spike")
     try {
       lateinit var factory: PsiFileFactory
@@ -161,8 +120,7 @@ class PsiParseSpikeTest {
    * Every shape the corpus review rounds got wrong, in one file; a parse must distinguish them
    * without rules.
    */
-  @Test
-  fun `the tree distinguishes the shapes the text passes could not`() {
+  test("the tree distinguishes the shapes the text passes could not") {
     val disposable = Disposer.newDisposable("psi-parse-spike-shapes")
     try {
       val env =
@@ -273,8 +231,7 @@ class PsiParseSpikeTest {
    * classpath. Jars come from the `composePreviewBta` configuration, so this runs in plain
    * `:cli:test`.
    */
-  @Test
-  fun `the parser loads from the isolated lib-bta classloader`() {
+  test("the parser loads from the isolated lib-bta classloader") {
     // From `composePreviewBta`, the same artifacts staged into `lib-bta/`; the installed directory
     // doesn't exist on clean CI checkouts.
     val jars =
@@ -394,28 +351,88 @@ class PsiParseSpikeTest {
       "no Kotlin AST through the isolated loader; callees were $callees",
     )
   }
+}
 
-  private companion object {
-    /** Not a tidy sample: every one of these lines is a defect the corpus found. */
-    val FIXTURE =
-      """
-      package ee.schimke.demo
+@OptIn(
+  CompilerConfiguration.Internals::class,
+  K1Deprecation::class,
+  CoreEnvironmentDeprecation::class,
+  ExperimentalCompilerApi::class,
+)
+/** Not a tidy sample: every one of these lines is a defect the corpus found. */
+private val FIXTURE =
+  """
+  package ee.schimke.demo
 
-      import androidx.compose.material3.Text
-      import androidx.compose.runtime.Composable
-      import ee.schimke.composeai.preview.previewOverrideString
+  import androidx.compose.material3.Text
+  import androidx.compose.runtime.Composable
+  import ee.schimke.composeai.preview.previewOverrideString
 
-      @Composable
-      fun Shapes() {
-        Text(previewOverrideString(key = "title", default = "Shopping"))
-        Text(previewOverrideString("subtitle", "Basket"))
-        counted { }
-        counted("label")
-        ee.schimke.composeai.overrides.previewOverrideString("k", "v")
-        state.metrics.counted { }
-        val (checked, onCheckedChange) = toggleable("on", true)
-      }
-      """
-        .trimIndent()
+  @Composable
+  fun Shapes() {
+    Text(previewOverrideString(key = "title", default = "Shopping"))
+    Text(previewOverrideString("subtitle", "Basket"))
+    counted { }
+    counted("label")
+    ee.schimke.composeai.overrides.previewOverrideString("k", "v")
+    state.metrics.counted { }
+    val (checked, onCheckedChange) = toggleable("on", true)
   }
+  """
+    .trimIndent()
+
+@OptIn(
+  CompilerConfiguration.Internals::class,
+  K1Deprecation::class,
+  CoreEnvironmentDeprecation::class,
+  ExperimentalCompilerApi::class,
+)
+/**
+ * Since Kotlin 2.4.20 `createForProduction` reads `configuration.extensionsStorage`, which a bare
+ * `CompilerConfiguration()` lacks; parsing needs no plugins, so an empty storage suffices.
+ */
+private fun parseOnlyConfiguration(): CompilerConfiguration =
+  CompilerConfiguration().apply { extensionsStorage = CompilerPluginRegistrar.ExtensionStorage() }
+
+@OptIn(
+  CompilerConfiguration.Internals::class,
+  K1Deprecation::class,
+  CoreEnvironmentDeprecation::class,
+  ExperimentalCompilerApi::class,
+)
+/**
+ * Where `scripts/usage-corpus.sh` writes: `<repo>/build/usage-corpus`, not this project's `build/`
+ * (tests run from the project directory). Reading the wrong one silently measures other files.
+ */
+private fun corpusDir(): File {
+  System.getProperty("composeai.usageCorpus.out")
+    ?.takeIf { it.isNotBlank() }
+    ?.let {
+      return File(it)
+    }
+  val repoRoot = File(repoRoot(), "build/usage-corpus")
+  return if (repoRoot.isDirectory) repoRoot else File("build/usage-corpus")
+}
+
+@OptIn(
+  CompilerConfiguration.Internals::class,
+  K1Deprecation::class,
+  CoreEnvironmentDeprecation::class,
+  ExperimentalCompilerApi::class,
+)
+private fun sampleSources(): Pair<File, List<Pair<String, String>>> {
+  val corpus = corpusDir()
+  val generated =
+    corpus
+      .walkTopDown()
+      // `source-set-fixture` is another test's scratch tree, not generated usage code. Counting
+      // it inflated the measurement by 15 files.
+      .onEnter { it.name != "source-set-fixture" }
+      .filter { it.isFile && it.extension == "kt" }
+      .map { it.name to it.readText() }
+      .toList()
+  // The fixture stands in when no corpus has been generated on this machine, so the spike still
+  // reports something rather than silently measuring nothing — and the printed path says which.
+  return if (generated.isEmpty()) File("(built-in fixture)") to listOf("Fixture.kt" to FIXTURE)
+  else corpus to generated
 }

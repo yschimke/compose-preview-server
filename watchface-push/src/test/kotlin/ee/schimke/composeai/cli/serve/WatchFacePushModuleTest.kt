@@ -1,13 +1,11 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class WatchFacePushModuleTest {
-
-  @Test
-  fun `packageName prefixes marketplace applicationId and keeps long ids bounded`() {
+val WatchFacePushModuleTest by testSuite {
+  test("packageName prefixes marketplace applicationId and keeps long ids bounded") {
     val shortPkg = WatchFacePushNaming.packageName("my-watch-face")
     assertTrue(shortPkg.startsWith(WatchFacePushNaming.PACKAGE_PREFIX))
 
@@ -17,8 +15,7 @@ class WatchFacePushModuleTest {
     assertEquals(longPkg, WatchFacePushNaming.packageName(longId))
   }
 
-  @Test
-  fun `push builds setting defaults to true and disables on 0 or false`() {
+  test("push builds setting defaults to true and disables on 0 or false") {
     assertEquals(true, WatchFacePushBuildsSetting.enabled(emptyMap()))
     assertEquals(
       true,

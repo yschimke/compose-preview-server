@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -8,9 +8,8 @@ import kotlin.test.assertTrue
  * The designs page lets a person choose a design's title when creating it and change it later,
  * without the id — which is the URL — moving.
  */
-class ServeWebDesignTitlesTest {
-  @Test
-  fun `the new design and copy forms offer an optional title beside the id`() {
+val ServeWebDesignTitlesTest by testSuite {
+  test("the new design and copy forms offer an optional title beside the id") {
     val page =
       ServeWeb.uiBuilderDesignsPage(
         rows = listOf(row("sunny-otter", renameAction = "")),
@@ -35,8 +34,7 @@ class ServeWebDesignTitlesTest {
     assertTrue("""name="title"""" in copy, copy)
   }
 
-  @Test
-  fun `a writer's card offers Rename, prefilled with the current title, and a reader's does not`() {
+  test("a writer's card offers Rename, prefilled with the current title, and a reader's does not") {
     val writer =
       ServeWeb.uiBuilderDesignsPage(
         rows = listOf(row("sunny-otter", renameAction = "/ui-builder/sunny-otter/rename")),
@@ -53,21 +51,21 @@ class ServeWebDesignTitlesTest {
       )
     assertFalse("<summary>Rename</summary>" in reader, reader)
   }
-
-  private fun row(designId: String, renameAction: String) =
-    ServeWeb.UiBuilderDesignRow(
-      designId = designId,
-      title = "Checkout & pay",
-      catalogSystemId = "m3-catalog",
-      revision = 1,
-      updatedAtEpochMillis = null,
-      ownerActorId = "github:octocat",
-      requesterRole = "owner",
-      requesterAllowed = "read, write",
-      designHref = "/ui-builder/$designId",
-      shareAction = "/ui-builder/$designId/access",
-      grants = emptyList(),
-      unopenableReason = null,
-      renameAction = renameAction,
-    )
 }
+
+private fun row(designId: String, renameAction: String) =
+  ServeWeb.UiBuilderDesignRow(
+    designId = designId,
+    title = "Checkout & pay",
+    catalogSystemId = "m3-catalog",
+    revision = 1,
+    updatedAtEpochMillis = null,
+    ownerActorId = "github:octocat",
+    requesterRole = "owner",
+    requesterAllowed = "read, write",
+    designHref = "/ui-builder/$designId",
+    shareAction = "/ui-builder/$designId/access",
+    grants = emptyList(),
+    unopenableReason = null,
+    renameAction = renameAction,
+  )

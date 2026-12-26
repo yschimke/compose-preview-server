@@ -1,16 +1,13 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-class ServeComponentBrowserTest {
-  private val token = "test-token"
-
-  @Test
-  fun `catalog browser shows search and provenance without operational chrome`() {
+val ServeComponentBrowserTest by testSuite {
+  test("catalog browser shows search and provenance without operational chrome") {
     val html =
       ServeWeb.homeIndexPage(
         systems =
@@ -63,8 +60,7 @@ class ServeComponentBrowserTest {
     assertFalse(html.contains("class=\"cp-site-footer"))
   }
 
-  @Test
-  fun `single catalog keeps visual navigation and removes advanced destinations`() {
+  test("single catalog keeps visual navigation and removes advanced destinations") {
     val failure =
       ServePreview(
         id = "broken-card",
@@ -124,8 +120,7 @@ class ServeComponentBrowserTest {
     assertFalse(html.contains("class=\"cp-catalog-id\""))
   }
 
-  @Test
-  fun `component page is visual source and authored controls focused`() {
+  test("component page is visual source and authored controls focused") {
     val current =
       ServePreview(
         id = "button-filled__pressed__light",
@@ -226,8 +221,7 @@ class ServeComponentBrowserTest {
    * Catalog mode keeps the catalog report while dropping developer affordances: reviewers are
    * exactly who files it, and the launcher needs `#cp-report` for its catalog half.
    */
-  @Test
-  fun `catalog mode keeps the catalog report beside the preview`() {
+  test("catalog mode keeps the catalog report beside the preview") {
     val report =
       ServeWeb.ReportIssue(
         action = "https://github.com/yschimke/wear-m3-catalog/issues/new",
@@ -255,8 +249,7 @@ class ServeComponentBrowserTest {
     assertFalse(html.contains("playground</a>"), html)
   }
 
-  @Test
-  fun `component page keeps the snapshot fallback when wasm is unavailable`() {
+  test("component page keeps the snapshot fallback when wasm is unavailable") {
     val html =
       ServeWeb.viewerPage(
         preview = ServePreview("java-card", "Java card", componentId = "Card/Java"),
@@ -277,8 +270,7 @@ class ServeComponentBrowserTest {
    * `?rcPlayer=…` link still works. Both modes land on the embedded player, so they agree on the
    * default rendering.
    */
-  @Test
-  fun `catalog mode keeps the whole remote compose facet`() {
+  test("catalog mode keeps the whole remote compose facet") {
     val html =
       ServeWeb.viewerPage(
         preview = ServePreview("appcard-time", "App card time", componentId = "Card/AppCard"),
@@ -308,8 +300,7 @@ class ServeComponentBrowserTest {
    * Without the renderer chip the combo is the sole indicator of what is drawing, so the server
    * marks it as a state field and `viewer.js` keeps the selection in it.
    */
-  @Test
-  fun `catalog mode marks the renderer combo as a state field, having no chip`() {
+  test("catalog mode marks the renderer combo as a state field, having no chip") {
     val catalog =
       ServeWeb.viewerPage(
         preview = ServePreview("appcard-time", "App card time", componentId = "Card/AppCard"),
@@ -338,8 +329,7 @@ class ServeComponentBrowserTest {
   /**
    * Dev mode is untouched: every player stays on offer, the unavailable ones as disabled options.
    */
-  @Test
-  fun `dev mode still offers the server-side remote compose players`() {
+  test("dev mode still offers the server-side remote compose players") {
     val html =
       ServeWeb.viewerPage(
         preview = ServePreview("appcard-time", "App card time", componentId = "Card/AppCard"),
@@ -355,8 +345,7 @@ class ServeComponentBrowserTest {
     assertTrue(html.contains("data-rc-default=\"androidx-embedded\""))
   }
 
-  @Test
-  fun `dev mode exposes the same sticky global switch with dev selected`() {
+  test("dev mode exposes the same sticky global switch with dev selected") {
     val html =
       ServeWeb.landingPage(
         moduleLabel = "app",
@@ -373,8 +362,7 @@ class ServeComponentBrowserTest {
     assertFalse(html.contains("class=\"cp-component-browser\""))
   }
 
-  @Test
-  fun `dev home exposes catalog search too`() {
+  test("dev home exposes catalog search too") {
     val html =
       ServeWeb.homeIndexPage(
         systems =
@@ -396,8 +384,7 @@ class ServeComponentBrowserTest {
     assertTrue(html.contains("id=\"cp-browser-catalog-empty\""))
   }
 
-  @Test
-  fun `catalog mode paints no render-server badge`() {
+  test("catalog mode paints no render-server badge") {
     // Catalog mode has no Status nav or `/status`, so there is no badge slot, and nothing creates
     // one when the slot is missing (it used to render as a full-width bar).
     val catalog =
@@ -430,13 +417,16 @@ class ServeComponentBrowserTest {
     assertTrue(dev.contains("class=\"cp-daemon-status\" id=\"cp-daemon-status\""))
   }
 
-  @Test
-  fun `sticky browser controls reserve the global header height`() {
+  test("sticky browser controls reserve the global header height") {
     val css =
-      checkNotNull(javaClass.getResource("/ee/schimke/composeai/cli/serve/assets/serve.css"))
+      checkNotNull(
+          object {}.javaClass.getResource("/ee/schimke/composeai/cli/serve/assets/serve.css"),
+        )
         .readText()
 
     assertTrue(css.contains(".cp-catalog-tools { position: sticky; top: var(--site-header-height)"))
     assertTrue(css.contains(".cp-preview-head { position: sticky; top: var(--site-header-height)"))
   }
 }
+
+private val token = "test-token"

@@ -1,13 +1,12 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
-class ServeEngagementStoreTest {
-  @Test
-  fun `counts survive reopening the store`() {
+val ServeEngagementStoreTest by testSuite {
+  test("counts survive reopening the store") {
     val file = Files.createTempDirectory("engagement").resolve("counts.json").toFile()
     val first = ServeEngagementStore(file)
 
@@ -22,8 +21,7 @@ class ServeEngagementStoreTest {
     assertFalse(file.readText().contains("127.0.0.1"), "store contains aggregate counts only")
   }
 
-  @Test
-  fun `rolling server instances merge instead of overwriting counts`() {
+  test("rolling server instances merge instead of overwriting counts") {
     val file = Files.createTempDirectory("engagement-roll").resolve("counts.json").toFile()
     val retiring = ServeEngagementStore(file)
     val replacement = ServeEngagementStore(file)
@@ -38,8 +36,7 @@ class ServeEngagementStoreTest {
     assertEquals(2, replacement.previewViews("compose-m3", "button"))
   }
 
-  @Test
-  fun `old preview counters are bounded without dropping system totals`() {
+  test("old preview counters are bounded without dropping system totals") {
     val store = ServeEngagementStore(maxPreviewEntries = 2)
     store.incrementSystem("app")
     store.incrementPreview("app", "oldest")
@@ -52,8 +49,7 @@ class ServeEngagementStoreTest {
     assertEquals(1, store.previewViews("app", "newest"))
   }
 
-  @Test
-  fun `old system counters and their previews are bounded`() {
+  test("old system counters and their previews are bounded") {
     val store = ServeEngagementStore(maxSystemEntries = 2)
     store.incrementSystem("oldest")
     store.incrementPreview("oldest", "button")

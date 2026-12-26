@@ -1,13 +1,12 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class GradleRevisionBuilderTest {
-  @Test
-  fun `missing wrapper fails closed with an actionable log`() {
+val GradleRevisionBuilderTest by testSuite {
+  test("missing wrapper fails closed with an actionable log") {
     val root = Files.createTempDirectory("revision").toFile()
     val logs = mutableListOf<String>()
 
@@ -19,8 +18,7 @@ class GradleRevisionBuilderTest {
     assertTrue(logs.single().contains("no executable gradlew"))
   }
 
-  @Test
-  fun `gradle failure is logged and produces no revision`() {
+  test("gradle failure is logged and produces no revision") {
     val root = Files.createTempDirectory("revision").toFile()
     root.resolve("app").mkdirs()
     root.resolve("gradlew").apply {

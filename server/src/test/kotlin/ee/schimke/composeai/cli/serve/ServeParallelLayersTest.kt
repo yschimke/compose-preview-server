@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -8,26 +8,8 @@ import kotlin.test.assertTrue
  * The cross-catalog derived-layer diff (issue #4838): what two catalogs of one design system each
  * resolved for the same cell, and what the surface says when only one of them drew a node.
  */
-class ServeParallelLayersTest {
-
-  private fun typography(
-    text: String?,
-    label: String = "16.0sp/24.0sp",
-    detail: Map<String, String> = emptyMap(),
-  ) =
-    DesignAnnotation(
-      kind = AnnotationKind.TYPOGRAPHY,
-      bounds = AnnotationBounds(0, 0, 10, 10),
-      label = label,
-      role = text,
-      detail = detail,
-    )
-
-  private fun layer(diff: ServeParallelLayers.Diff, kind: String) =
-    diff.layers.single { it.kind == kind }
-
-  @Test
-  fun `a family that fell back on one runtime is the finding a pixel diff hides`() {
+val ServeParallelLayersTest by testSuite {
+  test("a family that fell back on one runtime is the finding a pixel diff hides") {
     // The live case in the issue: the CMP/Wasm lane resolves no `DataFont` for `google:Inter` and
     // draws the same 16sp text in a different face. At 227dp that is antialiasing; here it is a
     // row.
@@ -63,8 +45,7 @@ class ServeParallelLayersTest {
     assertEquals(0, diff.unpaired)
   }
 
-  @Test
-  fun `rows pair on the text they draw, however the two trees are ordered`() {
+  test("rows pair on the text they draw, however the two trees are ordered") {
     val diff =
       ServeParallelLayers.diff(
         here =
@@ -84,8 +65,7 @@ class ServeParallelLayersTest {
     assertTrue(rows.last().fields.single { it.name == "fontSize" }.differs)
   }
 
-  @Test
-  fun `two catalogs that spell their strings differently pair by reading order`() {
+  test("two catalogs that spell their strings differently pair by reading order") {
     // A Wear sheet says "Next" where the Remote one says "Continue". Equal leftover counts say the
     // two renders have the same shape, which is the only evidence position-pairing needs.
     val diff =
@@ -98,8 +78,7 @@ class ServeParallelLayersTest {
     assertTrue(row.fields.single { it.name == "fontWeight" }.differs)
   }
 
-  @Test
-  fun `unequal leftovers stay one-sided rather than being paired by position`() {
+  test("unequal leftovers stay one-sided rather than being paired by position") {
     // Two texts against one: pairing by position would state a correspondence nobody established.
     val diff =
       ServeParallelLayers.diff(
@@ -120,8 +99,7 @@ class ServeParallelLayersTest {
     assertTrue(rows.all { it.notable }, "a one-sided row is a finding in its own right")
   }
 
-  @Test
-  fun `a node only the sibling draws is stated, not dropped`() {
+  test("a node only the sibling draws is stated, not dropped") {
     val diff =
       ServeParallelLayers.diff(
         here = listOf(typography("Continue")),
@@ -133,8 +111,7 @@ class ServeParallelLayersTest {
     assertEquals(1, layer(diff, AnnotationKind.TYPOGRAPHY).onlyThere)
   }
 
-  @Test
-  fun `a kind neither side publishes contributes no layer`() {
+  test("a kind neither side publishes contributes no layer") {
     val diff =
       ServeParallelLayers.diff(
         here = listOf(typography("Continue")),
@@ -143,8 +120,7 @@ class ServeParallelLayersTest {
     assertEquals(listOf(AnnotationKind.TYPOGRAPHY), diff.layers.map { it.kind })
   }
 
-  @Test
-  fun `layout boxes diff on the same footing as type`() {
+  test("layout boxes diff on the same footing as type") {
     val box = { label: String, detail: Map<String, String> ->
       DesignAnnotation(
         kind = AnnotationKind.LAYOUT,
@@ -166,8 +142,7 @@ class ServeParallelLayersTest {
     assertEquals(listOf("padding", "gap"), row.fields.map { it.name })
   }
 
-  @Test
-  fun `identical rows are not folded into one`() {
+  test("identical rows are not folded into one") {
     // Two labels drawing the same string at the same spec are two nodes, and a map keyed on the
     // annotation would have silently made them one.
     val diff =
@@ -179,8 +154,7 @@ class ServeParallelLayersTest {
     assertEquals(2, layer(diff, AnnotationKind.TYPOGRAPHY).paired)
   }
 
-  @Test
-  fun `a row with no role falls back to the token both sides resolved`() {
+  test("a row with no role falls back to the token both sides resolved") {
     val diff =
       ServeParallelLayers.diff(
         here =
@@ -197,3 +171,19 @@ class ServeParallelLayersTest {
     assertTrue(row.fields.single { it.name == "fontSize" }.differs)
   }
 }
+
+private fun typography(
+  text: String?,
+  label: String = "16.0sp/24.0sp",
+  detail: Map<String, String> = emptyMap(),
+) =
+  DesignAnnotation(
+    kind = AnnotationKind.TYPOGRAPHY,
+    bounds = AnnotationBounds(0, 0, 10, 10),
+    label = label,
+    role = text,
+    detail = detail,
+  )
+
+private fun layer(diff: ServeParallelLayers.Diff, kind: String) =
+  diff.layers.single { it.kind == kind }

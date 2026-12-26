@@ -1,5 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.uibuilder.guidelines.DesignGuidelineFrame
 import ee.schimke.composeai.uibuilder.guidelines.DesignGuidelinePicture
 import ee.schimke.composeai.uibuilder.guidelines.DesignGuidelinePrompt
@@ -12,7 +13,6 @@ import ee.schimke.composeai.uibuilder.service.AuthenticatedUiBuilderActor
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -29,9 +29,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
-class ServeUiBuilderGuidelinesTest {
-  @Test
-  fun `the rules are compose-ui-builder's bundled set, and m3 is the mobile platform`() {
+val ServeUiBuilderGuidelinesTest by testSuite {
+  test("the rules are compose-ui-builder's bundled set, and m3 is the mobile platform") {
     val rules = DesignGuidelineRuleSet.Bundled
     assertTrue(rules.forPlatform("wear").isNotEmpty())
     assertTrue(rules.forPlatform("mobile").isNotEmpty())
@@ -41,8 +40,7 @@ class ServeUiBuilderGuidelinesTest {
     assertNull(DesignGuidelinePrompt.platformOf("compose-foundation"))
   }
 
-  @Test
-  fun `a request asks the visual rules only with pictures, and describes each picture`() {
+  test("a request asks the visual rules only with pictures, and describes each picture") {
     val frames =
       listOf(
         DesignGuidelineFrame(DesignGuidelinePicture.DEVICE, 192, 192, emptyMap()),
@@ -85,54 +83,53 @@ class ServeUiBuilderGuidelinesTest {
     assertEquals(3, body["messages"]!!.jsonArray[1].jsonObject["content"]!!.jsonArray.size)
   }
 
-  @Test
-  fun `only confident failures become findings, on the nodes that exist, with their source`():
-    Unit = runBlocking {
-    var sent: String? = null
-    val guidelines =
-      guidelines(
-        OpenRouterTransport { body, key ->
-          assertEquals(KEY, key)
-          sent = body
-          OpenRouterTransport.Response(
-            200,
-            completion(
-              verdict("wear.layout.responsive-width", "fail", 0.9, "two", "ghost"),
-              verdict("wear.touch-target-48dp", "fail", 0.3, "two"),
-              verdict("wear.layout.time-text-shown", "pass", 0.9),
-            ),
-          )
-        },
-      )
-    val request = ServeUiBuilderGuidelines.prepare("d", 3, wearDocument(), emptyList(), null)
-
-    val outcome = guidelines.check(request)
-
-    assertIs<UiBuilderGuidelineOutcome.Checked>(outcome)
-    assertEquals(3, outcome.verdicts.size)
-    assertEquals(request.rules.asked.map { it.id }, outcome.asked)
-    val finding =
-      ServeUiBuilderGuidelines.findings(
-          outcome.verdicts,
-          outcome.asked,
-          setOf("screen", "list", "one", "two"),
-          outcome.model,
-          guidelines.minConfidence,
+  test("only confident failures become findings, on the nodes that exist, with their source") {
+    runBlocking {
+      var sent: String? = null
+      val guidelines =
+        guidelines(
+          OpenRouterTransport { body, key ->
+            assertEquals(KEY, key)
+            sent = body
+            OpenRouterTransport.Response(
+              200,
+              completion(
+                verdict("wear.layout.responsive-width", "fail", 0.9, "two", "ghost"),
+                verdict("wear.touch-target-48dp", "fail", 0.3, "two"),
+                verdict("wear.layout.time-text-shown", "pass", 0.9),
+              ),
+            )
+          },
         )
-        .single()
-    assertEquals(CHECK_GUIDELINES, finding.check)
-    assertEquals("wear.layout.responsive-width", finding.code)
-    assertEquals("two", finding.nodeId)
-    assertEquals("warning", finding.severity)
-    assertTrue("developer.android.com" in finding.message, finding.message)
-    request.rules.asked.forEach { assertTrue("ruleId: ${it.id}" in sent!!, it.id) }
-    DesignGuidelineRuleSet.Bundled.forPlatform("wear")
-      .filter { it.visual }
-      .forEach { assertFalse("ruleId: ${it.id}" in sent!!, it.id) }
+      val request = ServeUiBuilderGuidelines.prepare("d", 3, wearDocument(), emptyList(), null)
+
+      val outcome = guidelines.check(request)
+
+      assertIs<UiBuilderGuidelineOutcome.Checked>(outcome)
+      assertEquals(3, outcome.verdicts.size)
+      assertEquals(request.rules.asked.map { it.id }, outcome.asked)
+      val finding =
+        ServeUiBuilderGuidelines.findings(
+            outcome.verdicts,
+            outcome.asked,
+            setOf("screen", "list", "one", "two"),
+            outcome.model,
+            guidelines.minConfidence,
+          )
+          .single()
+      assertEquals(CHECK_GUIDELINES, finding.check)
+      assertEquals("wear.layout.responsive-width", finding.code)
+      assertEquals("two", finding.nodeId)
+      assertEquals("warning", finding.severity)
+      assertTrue("developer.android.com" in finding.message, finding.message)
+      request.rules.asked.forEach { assertTrue("ruleId: ${it.id}" in sent!!, it.id) }
+      DesignGuidelineRuleSet.Bundled.forPlatform("wear")
+        .filter { it.visual }
+        .forEach { assertFalse("ruleId: ${it.id}" in sent!!, it.id) }
+    }
   }
 
-  @Test
-  fun `rules the model skipped are unanswered, and no verdicts at all is a failure`(): Unit =
+  test("rules the model skipped are unanswered, and no verdicts at all is a failure") {
     runBlocking {
       val request = ServeUiBuilderGuidelines.prepare("d", 3, wearDocument(), emptyList(), null)
       val partial = guidelines { _, _ ->
@@ -151,9 +148,9 @@ class ServeUiBuilderGuidelinesTest {
         .check(request)
       assertIs<UiBuilderGuidelineOutcome.Failed>(empty)
     }
+  }
 
-  @Test
-  fun `a refusal from OpenRouter or an unreadable answer is a failure, not a finding`(): Unit =
+  test("a refusal from OpenRouter or an unreadable answer is a failure, not a finding") {
     runBlocking {
       val request = ServeUiBuilderGuidelines.prepare("d", 3, wearDocument(), emptyList(), null)
       val refused = guidelines { _, _ ->
@@ -169,23 +166,24 @@ class ServeUiBuilderGuidelinesTest {
         .check(request)
       assertIs<UiBuilderGuidelineOutcome.Failed>(garbled)
     }
-
-  @Test
-  fun `a catalog with no guidelines is skipped without calling the model`(): Unit = runBlocking {
-    val request =
-      ServeUiBuilderGuidelines.prepare(
-        "d",
-        3,
-        wearDocument(systemId = "compose-foundation"),
-        emptyList(),
-        null,
-      )
-    val outcome = guidelines { _, _ -> error("must not be called") }.check(request)
-    assertIs<UiBuilderGuidelineOutcome.Skipped>(outcome)
   }
 
-  @Test
-  fun `the store keeps one record per design, stamped by the host, and refuses unknown rules`() {
+  test("a catalog with no guidelines is skipped without calling the model") {
+    runBlocking {
+      val request =
+        ServeUiBuilderGuidelines.prepare(
+          "d",
+          3,
+          wearDocument(systemId = "compose-foundation"),
+          emptyList(),
+          null,
+        )
+      val outcome = guidelines { _, _ -> error("must not be called") }.check(request)
+      assertIs<UiBuilderGuidelineOutcome.Skipped>(outcome)
+    }
+  }
+
+  test("the store keeps one record per design, stamped by the host, and refuses unknown rules") {
     val root = kotlin.io.path.createTempDirectory("guidelines")
     val store = ServeUiBuilderGuidelineStore(root)
     val ruleId = DesignGuidelineRuleSet.Bundled.forPlatform("wear").first().id
@@ -228,8 +226,7 @@ class ServeUiBuilderGuidelinesTest {
     assertNull(store.read("workout"))
   }
 
-  @Test
-  fun `access is the named users, members of the named orgs, the operator, and their agents`() {
+  test("access is the named users, members of the named orgs, the operator, and their agents") {
     var lookups = 0
     var now = 0L
     val clock =
@@ -269,62 +266,63 @@ class ServeUiBuilderGuidelinesTest {
     assertEquals(before + 1, lookups)
   }
 
-  @Test
-  fun `a key with nobody allowed to spend it is refused`() {
+  test("a key with nobody allowed to spend it is refused") {
     assertFailsWith<IllegalArgumentException> { ServeUiBuilderGuidelinesConfig(apiKey = KEY) }
   }
+}
 
-  private fun guidelines(transport: OpenRouterTransport): ServeUiBuilderGuidelines {
-    val config = ServeUiBuilderGuidelinesConfig(apiKey = KEY, allowedUsers = setOf("alice"))
-    return ServeUiBuilderGuidelines(
-      config,
-      ServeUiBuilderGuidelineAccess(config.allowedUsers, config.allowedOrgs, { _, _ -> false }),
-      transport = transport,
-    )
-  }
+private const val KEY = "sk-or-test"
 
-  private fun verdict(
-    ruleId: String,
-    verdict: String,
-    confidence: Double,
-    vararg nodeIds: String,
-  ): JsonObject = buildJsonObject {
-    put("ruleId", ruleId)
-    put("verdict", verdict)
-    put("confidence", confidence)
-    put("nodeIds", buildJsonArray { nodeIds.forEach { add(JsonPrimitive(it)) } })
-    put("reason", "Because.")
-  }
+private fun guidelines(transport: OpenRouterTransport): ServeUiBuilderGuidelines {
+  val config = ServeUiBuilderGuidelinesConfig(apiKey = KEY, allowedUsers = setOf("alice"))
+  return ServeUiBuilderGuidelines(
+    config,
+    ServeUiBuilderGuidelineAccess(config.allowedUsers, config.allowedOrgs, { _, _ -> false }),
+    transport = transport,
+  )
+}
 
-  private fun completion(vararg verdicts: JsonObject): String =
-    completionText(
-      buildJsonObject { put("verdicts", buildJsonArray { verdicts.forEach { add(it) } }) }
-        .toString(),
-    )
+private fun verdict(
+  ruleId: String,
+  verdict: String,
+  confidence: Double,
+  vararg nodeIds: String,
+): JsonObject = buildJsonObject {
+  put("ruleId", ruleId)
+  put("verdict", verdict)
+  put("confidence", confidence)
+  put("nodeIds", buildJsonArray { nodeIds.forEach { add(JsonPrimitive(it)) } })
+  put("reason", "Because.")
+}
 
-  private fun completionText(content: String): String = buildJsonObject {
-    put(
-      "choices",
-      buildJsonArray {
-        add(
-          buildJsonObject {
-            put(
-              "message",
-              buildJsonObject {
-                put("role", "assistant")
-                put("content", content)
-              },
-            )
-          },
-        )
-      },
-    )
-  }
-    .toString()
+private fun completion(vararg verdicts: JsonObject): String =
+  completionText(
+    buildJsonObject { put("verdicts", buildJsonArray { verdicts.forEach { add(it) } }) }.toString(),
+  )
 
-  private fun wearDocument(systemId: String = "wear-m3"): JsonObject =
-    Json.parseToJsonElement(
-        """
+private fun completionText(content: String): String = buildJsonObject {
+  put(
+    "choices",
+    buildJsonArray {
+      add(
+        buildJsonObject {
+          put(
+            "message",
+            buildJsonObject {
+              put("role", "assistant")
+              put("content", content)
+            },
+          )
+        },
+      )
+    },
+  )
+}
+  .toString()
+
+private fun wearDocument(systemId: String = "wear-m3"): JsonObject =
+  Json.parseToJsonElement(
+      """
         {
           "title": "Workout",
           "catalogPin": {"systemId": "$systemId"},
@@ -347,10 +345,5 @@ class ServeUiBuilderGuidelinesTest {
           }
         }
         """,
-      )
-      .jsonObject
-
-  private companion object {
-    const val KEY = "sk-or-test"
-  }
-}
+    )
+    .jsonObject

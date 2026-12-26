@@ -1,5 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.uibuilder.protocol.AnimationStateV1
 import ee.schimke.composeai.uibuilder.protocol.CatalogReferenceV1
 import ee.schimke.composeai.uibuilder.protocol.ComponentSourceV1
@@ -24,8 +25,6 @@ import ee.schimke.composeai.uibuilder.service.UiBuilderServiceResponse
 import java.io.File
 import java.nio.file.Path
 import kotlin.io.path.createTempDirectory
-import kotlin.test.AfterTest
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -40,235 +39,55 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.junit.jupiter.api.io.TempDir
 
 /**
  * `GET /api/ui-builder/v1/designs/{id}/component-drift` over the editor's wire. Checks wiring that
  * fails silently against mocks: double authorisation (route capability, then the design's access
  * control via the snapshot request), and an unopenable design looking exactly like a missing one.
  */
-class ServeUiBuilderComponentDriftRoutesTest {
-  @TempDir lateinit var stateDirectory: Path
+val ServeUiBuilderComponentDriftRoutesTest by testSuite {
+  testFixture {
+    object {
+      val stateDirectory: Path = createTempDirectory()
 
-  private val json = Json {
-    encodeDefaults = true
-    explicitNulls = false
-  }
-  private val client = OkHttpClient()
-  private val project = createTempDirectory("component-drift").toFile()
-  private val components =
-    File(project, ServeUiBuilderComponentLibrary.COMPONENTS_DIR).apply { mkdirs() }
-  private val library = ServeUiBuilderComponentLibrary(fetch = { _, _ -> null })
-  private val catalog =
-    ServeUiBuilderDesignLibrary.Coordinate(
-      system = SYSTEM,
-      source = ServeUiBuilderDesignLibrary.Source.Directory(project),
-    )
-  private var running: RunningServer? = null
+      val client = OkHttpClient()
 
-  @AfterTest
-  fun tearDown() {
-    running?.close()
-    project.deleteRecursively()
-    client.dispatcher.executorService.shutdown()
-  }
+      val project = createTempDirectory("component-drift").toFile()
 
-  @Test
-  fun `an unmoved import is reported unchanged, with the palette name the client shows`() {
-    publish(title = "Contribution cell")
-    val server = start()
-    createDesign(server, importedDigest = publishedDigest())
+      val components =
+        File(project, ServeUiBuilderComponentLibrary.COMPONENTS_DIR).apply { mkdirs() }
 
-    val row = drift(server, OPERATOR_TOKEN).single()
+      val library = ServeUiBuilderComponentLibrary(fetch = { _, _ -> null })
 
-    assertEquals("unchanged", row["state"]!!.jsonPrimitive.content)
-    assertEquals(COMPONENT_KEY, row["componentKey"]!!.jsonPrimitive.content)
-    assertEquals(SYSTEM, row["system"]!!.jsonPrimitive.content)
-    // The server publishes the palette id so clients don't re-derive (and disagree on) the naming
-    // rule.
-    assertEquals("project/$COMPONENT_KEY", row["paletteId"]!!.jsonPrimitive.content)
-    // Nothing to show: the evidence field is for the claim that something changed.
-    assertNull(row["currentDigest"])
-  }
+      val catalog =
+        ServeUiBuilderDesignLibrary.Coordinate(
+          system = SYSTEM,
+          source = ServeUiBuilderDesignLibrary.Source.Directory(project),
+        )
 
-  @Test
-  fun `an edited symbol is drifted, and the new digest is the evidence`() {
-    publish(title = "Contribution cell")
-    val imported = publishedDigest()
-    val server = start()
-    createDesign(server, importedDigest = imported)
+      var running: RunningServer? = null
 
-    // A real edit to the symbol's body, not a reformat: the digest is taken over the component and
-    // its nodes with keys sorted at every level, so only a content change moves it.
-    publish(title = "Contribution cell", text = "Contributions this year")
+      fun tearDown() {
+        running?.close()
+        project.deleteRecursively()
+        client.dispatcher.executorService.shutdown()
+      }
 
-    val row = drift(server, OPERATOR_TOKEN).single()
+      /** The digest the library computes for what is on disk right now. */
+      fun publishedDigest(): String {
+        val entry = library.index(catalog).single { it.componentId == COMPONENT_KEY }
+        return assertNotNull(library.symbol(catalog, entry)).digest
+      }
 
-    assertEquals("drifted", row["state"]!!.jsonPrimitive.content)
-    assertEquals(imported, row["importedDigest"]!!.jsonPrimitive.content)
-    val current = row["currentDigest"]!!.jsonPrimitive.content
-    assertTrue(current.startsWith("sha256:"), current)
-    assertTrue(current != imported, current)
-  }
-
-  @Test
-  fun `a removed symbol is withdrawn and a broken one is unusable`() {
-    publish(title = "Contribution cell")
-    val server = start()
-    createDesign(server, importedDigest = publishedDigest())
-
-    // An indexed but unreadable symbol file (broken publish) must not read as a deletion.
-    File(components, "$COMPONENT_KEY.json").writeText("{ not a document")
-    assertEquals(
-      "unusable",
-      drift(server, OPERATOR_TOKEN).single()["state"]!!.jsonPrimitive.content,
-    )
-
-    // Not named at all: a removal.
-    File(components, "index.json")
-      .writeText("""{"schema":"${ServeUiBuilderComponentLibrary.INDEX_SCHEMA}","components":[]}""")
-    assertEquals(
-      "withdrawn",
-      drift(server, OPERATOR_TOKEN).single()["state"]!!.jsonPrimitive.content,
-    )
-  }
-
-  @Test
-  fun `an index this host cannot read is unusable, not a removal`() {
-    publish(title = "Contribution cell")
-    val server = start()
-    createDesign(server, importedDigest = publishedDigest())
-
-    // A half-written or unreachable index must not read as "the project deleted your component".
-    File(components, "index.json").writeText("{ not an index")
-
-    assertEquals(
-      "unusable",
-      drift(server, OPERATOR_TOKEN).single()["state"]!!.jsonPrimitive.content,
-    )
-  }
-
-  /** A non-access refusal keeps its status: `CATALOG_UNAVAILABLE` is retryable, not a 404. */
-  @Test
-  fun `a service refusal that is not about access is not a missing design`() {
-    publish(title = "Contribution cell")
-    val server = start(refuseSnapshots = true)
-
-    val (code, body) = ask(server, OPERATOR_TOKEN)
-
-    assertEquals(409, code, body)
-    assertTrue(
-      Json.parseToJsonElement(body)
-        .jsonObject["error"]!!
-        .jsonPrimitive
-        .content
-        .contains("catalog is rebuilding"),
-      body,
-    )
-  }
-
-  @Test
-  fun `an entry the index still names but this host refuses is unusable, not a removal`() {
-    publish(title = "Contribution cell")
-    val server = start()
-    createDesign(server, importedDigest = publishedDigest())
-
-    // Only this index entry is refused (its file name can't be joined onto a fetch URL), so the
-    // component is `unusable`, not `withdrawn`.
-    File(components, "index.json")
-      .writeText(
-        """{"schema":"${ServeUiBuilderComponentLibrary.INDEX_SCHEMA}",
-           "components":[{"id":"$COMPONENT_KEY","title":"Cell","file":"../escape.json"}]}""",
-      )
-
-    assertEquals(
-      "unusable",
-      drift(server, OPERATOR_TOKEN).single()["state"]!!.jsonPrimitive.content,
-    )
-  }
-
-  @Test
-  fun `a component authored in the design is not a row`() {
-    publish(title = "Contribution cell")
-    val server = start()
-    createDesign(server, importedDigest = null)
-
-    // Nothing to drift against, and listing it as unchanged would pad the report with a row that
-    // can never say anything else.
-    assertEquals(emptyList(), drift(server, OPERATOR_TOKEN))
-  }
-
-  /** At `?revision=` the report is against what that revision imported, not head. */
-  @Test
-  fun `a pinned revision is reported against that revision, not the head`() {
-    publish(title = "Contribution cell")
-    val server = start()
-    createDesign(server, importedDigest = publishedDigest())
-
-    val (code, body) = ask(server, OPERATOR_TOKEN, revision = 0)
-
-    assertEquals(200, code, body)
-    assertEquals(0, Json.parseToJsonElement(body).jsonObject["revision"]!!.jsonPrimitive.int)
-  }
-
-  @Test
-  fun `a revision that is not a number is refused rather than ignored`() {
-    publish(title = "Contribution cell")
-    val server = start()
-    createDesign(server, importedDigest = publishedDigest())
-
-    // Silently falling back to head would answer a different question than the one asked, and the
-    // response's own `revision` field would be the only clue.
-    val (code, body) = ask(server, OPERATOR_TOKEN, rawRevision = "yesterday")
-
-    assertEquals(400, code, body)
-  }
-
-  @Test
-  fun `the route is gated by the builder credential before any design is read`() {
-    publish(title = "Contribution cell")
-    val server = start()
-    createDesign(server, importedDigest = publishedDigest())
-
-    assertEquals(401, ask(server, null).first)
-    assertEquals(403, ask(server, STRANGER_TOKEN).first)
-  }
-
-  /**
-   * An unopenable design answers exactly as a nonexistent one, so a read capability cannot
-   * enumerate ids.
-   */
-  @Test
-  fun `a design the caller cannot read is a design that does not exist`() {
-    publish(title = "Contribution cell")
-    val server = start()
-    createDesign(server, importedDigest = publishedDigest())
-
-    val hidden = ask(server, OTHER_TOKEN)
-    val absent = ask(server, OTHER_TOKEN, designId = "no-such-design")
-    assertEquals(404, hidden.first)
-    assertEquals(404, absent.first)
-    assertEquals(
-      Json.parseToJsonElement(absent.second).jsonObject.keys,
-      Json.parseToJsonElement(hidden.second).jsonObject.keys,
-    )
-  }
-
-  /** The digest the library computes for what is on disk right now. */
-  private fun publishedDigest(): String {
-    val entry = library.index(catalog).single { it.componentId == COMPONENT_KEY }
-    return assertNotNull(library.symbol(catalog, entry)).digest
-  }
-
-  private fun publish(title: String, text: String = "Contributions") {
-    File(components, "index.json")
-      .writeText(
-        """{"schema":"${ServeUiBuilderComponentLibrary.INDEX_SCHEMA}",
+      fun publish(title: String, text: String = "Contributions") {
+        File(components, "index.json")
+          .writeText(
+            """{"schema":"${ServeUiBuilderComponentLibrary.INDEX_SCHEMA}",
            "components":[{"id":"$COMPONENT_KEY","title":"$title"}]}""",
-      )
-    File(components, "$COMPONENT_KEY.json")
-      .writeText(
-        """
+          )
+        File(components, "$COMPONENT_KEY.json")
+          .writeText(
+            """
         {
           "schema": "compose-ui-builder-document/v1-candidate",
           "id": "$COMPONENT_KEY",
@@ -298,172 +117,367 @@ class ServeUiBuilderComponentDriftRoutesTest {
           }
         }
         """
-          .trimIndent(),
-      )
-  }
+              .trimIndent(),
+          )
+      }
 
-  private fun drift(server: RunningServer, token: String) =
-    ask(server, token).let { (code, body) ->
-      assertEquals(200, code, body)
-      Json.parseToJsonElement(body).jsonObject["components"]!!.jsonArray.map { it.jsonObject }
-    }
+      fun drift(server: RunningServer, token: String) =
+        ask(server, token).let { (code, body) ->
+          assertEquals(200, code, body)
+          Json.parseToJsonElement(body).jsonObject["components"]!!.jsonArray.map { it.jsonObject }
+        }
 
-  private fun ask(
-    server: RunningServer,
-    token: String?,
-    designId: String = DESIGN_ID,
-    revision: Long? = null,
-    rawRevision: String? = null,
-  ): Pair<Int, String> {
-    val query = rawRevision?.let { "?revision=$it" } ?: revision?.let { "?revision=$it" } ?: ""
-    val request =
-      Request.Builder()
-        .url(
-          "http://127.0.0.1:${server.server.port}/api/ui-builder/v1/designs/$designId/component-drift$query",
-        )
-        .apply { if (token != null) header(ServeHttpServer.TOKEN_HEADER, token) }
-        .build()
-    client.newCall(request).execute().use {
-      return it.code to (it.body?.string() ?: "")
-    }
-  }
+      fun ask(
+        server: RunningServer,
+        token: String?,
+        designId: String = DESIGN_ID,
+        revision: Long? = null,
+        rawRevision: String? = null,
+      ): Pair<Int, String> {
+        val query = rawRevision?.let { "?revision=$it" } ?: revision?.let { "?revision=$it" } ?: ""
+        val request =
+          Request.Builder()
+            .url(
+              "http://127.0.0.1:${server.server.port}/api/ui-builder/v1/designs/$designId/component-drift$query",
+            )
+            .apply { if (token != null) header(ServeHttpServer.TOKEN_HEADER, token) }
+            .build()
+        client.newCall(request).execute().use {
+          return it.code to (it.body?.string() ?: "")
+        }
+      }
 
-  private fun createDesign(server: RunningServer, importedDigest: String?) {
-    val envelope =
-      HttpRequestEnvelopeV1(
-        requestId = "create-$DESIGN_ID",
-        actorId = "operator",
-        request = CreateDesignRequestV1(document(importedDigest)),
-      )
-    client
-      .newCall(
-        Request.Builder()
-          .url("http://127.0.0.1:${server.server.port}/api/ui-builder/v1/requests")
-          .header(ServeHttpServer.TOKEN_HEADER, OPERATOR_TOKEN)
-          .post(json.encodeToString(envelope).toRequestBody(JSON_MEDIA_TYPE))
-          .build(),
-      )
-      .execute()
-      .use { assertEquals(200, it.code, it.body?.string()) }
-  }
+      fun createDesign(server: RunningServer, importedDigest: String?) {
+        val envelope =
+          HttpRequestEnvelopeV1(
+            requestId = "create-$DESIGN_ID",
+            actorId = "operator",
+            request = CreateDesignRequestV1(document(importedDigest)),
+          )
+        client
+          .newCall(
+            Request.Builder()
+              .url("http://127.0.0.1:${server.server.port}/api/ui-builder/v1/requests")
+              .header(ServeHttpServer.TOKEN_HEADER, OPERATOR_TOKEN)
+              .post(json.encodeToString(envelope).toRequestBody(JSON_MEDIA_TYPE))
+              .build(),
+          )
+          .execute()
+          .use { assertEquals(200, it.code, it.body?.string()) }
+      }
 
-  private fun document(importedDigest: String?): DesignDocumentV1 =
-    DesignDocumentV1(
-      schema = "compose-ui-builder-document/v1-candidate",
-      id = DESIGN_ID,
-      title = "Home",
-      revision = 0,
-      catalogPin = CatalogReferenceV1(SYSTEM, "candidate", "candidate", "candidate"),
-      environment =
-        DesignEnvironmentV1(
-          widthDp = 400,
-          heightDp = 800,
-          density = 1.0,
-          theme = ThemeV1.LIGHT,
-          locale = "en-US",
-          fontScale = 1.0,
-          layoutDirection = LayoutDirectionV1.LTR,
-          windowPosture = WindowPostureV1.FLAT,
-          animations = AnimationStateV1.SETTLED,
-          networkAccess = false,
-        ),
-      roots = listOf("cell"),
-      nodes =
-        mapOf(
-          "cell" to
-            DesignNodeV1(
-              id = "cell",
-              componentId = "m3/text",
-              properties = mapOf("text" to StringValueV1("Contributions")),
+      fun document(importedDigest: String?): DesignDocumentV1 =
+        DesignDocumentV1(
+          schema = "compose-ui-builder-document/v1-candidate",
+          id = DESIGN_ID,
+          title = "Home",
+          revision = 0,
+          catalogPin = CatalogReferenceV1(SYSTEM, "candidate", "candidate", "candidate"),
+          environment =
+            DesignEnvironmentV1(
+              widthDp = 400,
+              heightDp = 800,
+              density = 1.0,
+              theme = ThemeV1.LIGHT,
+              locale = "en-US",
+              fontScale = 1.0,
+              layoutDirection = LayoutDirectionV1.LTR,
+              windowPosture = WindowPostureV1.FLAT,
+              animations = AnimationStateV1.SETTLED,
+              networkAccess = false,
             ),
-        ),
-      components =
-        mapOf(
-          COMPONENT_KEY to
-            DesignComponentV1(
-              name = "Contribution cell",
-              root = "cell",
-              source =
-                importedDigest?.let {
-                  ComponentSourceV1(system = SYSTEM, componentId = COMPONENT_KEY, digest = it)
-                },
+          roots = listOf("cell"),
+          nodes =
+            mapOf(
+              "cell" to
+                DesignNodeV1(
+                  id = "cell",
+                  componentId = "m3/text",
+                  properties = mapOf("text" to StringValueV1("Contributions")),
+                ),
             ),
-        ),
-    )
-
-  private fun start(refuseSnapshots: Boolean = false): RunningServer {
-    val registry = ServeSessionRegistry(open = { null })
-    val service =
-      PersistentUiBuilderService(
-        storage = FileUiBuilderStateStorage(stateDirectory),
-        catalogs = benchmarkCatalogExecutor(catalogSystemIds = setOf(SYSTEM)),
-        // Never exercised here — this route reads a snapshot and exports nothing — but the service
-        // requires one, so it gets the same one the rest of the server runs.
-        exporter =
-          ScreenGeneratorComposeExportExecutor(
-            ComponentRecordSource(mapOf(SYSTEM to ScreenGeneratorScreenFixture.componentsFile()))::
-              record,
-          ),
-      )
-    val server =
-      ServeHttpServer(
-          host = "127.0.0.1",
-          requestedPort = 0,
-          token = OPERATOR_TOKEN,
-          sessions = registry,
-          defaultSessionId = "unused",
-          uiBuilderService = if (refuseSnapshots) RefusingSnapshots(service) else service,
-          uiBuilderAuthorization = credentials(),
-          uiBuilderComponentLibrary = library,
-          uiBuilderDesignCatalogs = { listOf(catalog) },
+          components =
+            mapOf(
+              COMPONENT_KEY to
+                DesignComponentV1(
+                  name = "Contribution cell",
+                  root = "cell",
+                  source =
+                    importedDigest?.let {
+                      ComponentSourceV1(system = SYSTEM, componentId = COMPONENT_KEY, digest = it)
+                    },
+                ),
+            ),
         )
-        .also(ServeHttpServer::start)
-    return RunningServer(server, registry).also { running = it }
-  }
 
-  /** An owner, somebody the builder refuses outright, and a reader who owns a different design. */
-  private fun credentials(): ServeUiBuilderAuthorization =
-    ServeUiBuilderAuthorization { call, _, presented ->
-      when (presented ?: call.request.headers[ServeHttpServer.TOKEN_HEADER]) {
-        OPERATOR_TOKEN -> UiBuilderAuthorizationDecision.Authorized("operator")
-        OTHER_TOKEN -> UiBuilderAuthorizationDecision.Authorized("github:someone-else")
-        STRANGER_TOKEN -> UiBuilderAuthorizationDecision.Forbidden
-        else -> UiBuilderAuthorizationDecision.Missing
+      fun start(refuseSnapshots: Boolean = false): RunningServer {
+        val registry = ServeSessionRegistry(open = { null })
+        val service =
+          PersistentUiBuilderService(
+            storage = FileUiBuilderStateStorage(stateDirectory),
+            catalogs = benchmarkCatalogExecutor(catalogSystemIds = setOf(SYSTEM)),
+            // Never exercised here — this route reads a snapshot and exports nothing — but the
+            // service
+            // requires one, so it gets the same one the rest of the server runs.
+            exporter =
+              ScreenGeneratorComposeExportExecutor(
+                ComponentRecordSource(
+                  mapOf(SYSTEM to ScreenGeneratorScreenFixture.componentsFile()),
+                )::record,
+              ),
+          )
+        val server =
+          ServeHttpServer(
+              host = "127.0.0.1",
+              requestedPort = 0,
+              token = OPERATOR_TOKEN,
+              sessions = registry,
+              defaultSessionId = "unused",
+              uiBuilderService = if (refuseSnapshots) RefusingSnapshots(service) else service,
+              uiBuilderAuthorization = credentials(),
+              uiBuilderComponentLibrary = library,
+              uiBuilderDesignCatalogs = { listOf(catalog) },
+            )
+            .also(ServeHttpServer::start)
+        return RunningServer(server, registry).also { running = it }
       }
     }
-
-  /** A service whose snapshot reads are down for a reason that has nothing to do with access. */
-  private class RefusingSnapshots(private val delegate: UiBuilderServicePort) :
-    UiBuilderServicePort by delegate {
-    override suspend fun execute(call: UiBuilderServiceCall): UiBuilderServiceResponse =
-      if (call.request is UiBuilderServiceRequest.GetSnapshot)
-        UiBuilderServiceResponse.Error(
-          UiBuilderServiceError(
-            code = ServiceErrorCodeV1.CATALOG_UNAVAILABLE,
-            message = "the base catalog is rebuilding",
-            retryable = true,
-          ),
-        )
-      else delegate.execute(call)
   }
-
-  private data class RunningServer(
-    val server: ServeHttpServer,
-    val registry: ServeSessionRegistry,
-  ) : AutoCloseable {
-    override fun close() {
-      server.stop()
-      registry.close()
+    .closeWith {
+      tearDown()
+      stateDirectory.toFile().deleteRecursively()
     }
-  }
+    .asContextForEach {
+      test("an unmoved import is reported unchanged, with the palette name the client shows") {
+        publish(title = "Contribution cell")
+        val server = start()
+        createDesign(server, importedDigest = publishedDigest())
 
-  private companion object {
-    const val OPERATOR_TOKEN = "drift-operator-token"
-    const val OTHER_TOKEN = "drift-other-reader-token"
-    const val STRANGER_TOKEN = "drift-stranger-token"
-    const val SYSTEM = "m3-catalog"
-    const val DESIGN_ID = "drifting-screen"
-    const val COMPONENT_KEY = "contribution-cell"
-    val JSON_MEDIA_TYPE = "application/json".toMediaType()
+        val row = drift(server, OPERATOR_TOKEN).single()
+
+        assertEquals("unchanged", row["state"]!!.jsonPrimitive.content)
+        assertEquals(COMPONENT_KEY, row["componentKey"]!!.jsonPrimitive.content)
+        assertEquals(SYSTEM, row["system"]!!.jsonPrimitive.content)
+        // The server publishes the palette id so clients don't re-derive (and disagree on) the
+        // naming
+        // rule.
+        assertEquals("project/$COMPONENT_KEY", row["paletteId"]!!.jsonPrimitive.content)
+        // Nothing to show: the evidence field is for the claim that something changed.
+        assertNull(row["currentDigest"])
+      }
+
+      test("an edited symbol is drifted, and the new digest is the evidence") {
+        publish(title = "Contribution cell")
+        val imported = publishedDigest()
+        val server = start()
+        createDesign(server, importedDigest = imported)
+
+        // A real edit to the symbol's body, not a reformat: the digest is taken over the component
+        // and
+        // its nodes with keys sorted at every level, so only a content change moves it.
+        publish(title = "Contribution cell", text = "Contributions this year")
+
+        val row = drift(server, OPERATOR_TOKEN).single()
+
+        assertEquals("drifted", row["state"]!!.jsonPrimitive.content)
+        assertEquals(imported, row["importedDigest"]!!.jsonPrimitive.content)
+        val current = row["currentDigest"]!!.jsonPrimitive.content
+        assertTrue(current.startsWith("sha256:"), current)
+        assertTrue(current != imported, current)
+      }
+
+      test("a removed symbol is withdrawn and a broken one is unusable") {
+        publish(title = "Contribution cell")
+        val server = start()
+        createDesign(server, importedDigest = publishedDigest())
+
+        // An indexed but unreadable symbol file (broken publish) must not read as a deletion.
+        File(components, "$COMPONENT_KEY.json").writeText("{ not a document")
+        assertEquals(
+          "unusable",
+          drift(server, OPERATOR_TOKEN).single()["state"]!!.jsonPrimitive.content,
+        )
+
+        // Not named at all: a removal.
+        File(components, "index.json")
+          .writeText(
+            """{"schema":"${ServeUiBuilderComponentLibrary.INDEX_SCHEMA}","components":[]}""",
+          )
+        assertEquals(
+          "withdrawn",
+          drift(server, OPERATOR_TOKEN).single()["state"]!!.jsonPrimitive.content,
+        )
+      }
+
+      test("an index this host cannot read is unusable, not a removal") {
+        publish(title = "Contribution cell")
+        val server = start()
+        createDesign(server, importedDigest = publishedDigest())
+
+        // A half-written or unreachable index must not read as "the project deleted your
+        // component".
+        File(components, "index.json").writeText("{ not an index")
+
+        assertEquals(
+          "unusable",
+          drift(server, OPERATOR_TOKEN).single()["state"]!!.jsonPrimitive.content,
+        )
+      }
+
+      /** A non-access refusal keeps its status: `CATALOG_UNAVAILABLE` is retryable, not a 404. */
+      test("a service refusal that is not about access is not a missing design") {
+        publish(title = "Contribution cell")
+        val server = start(refuseSnapshots = true)
+
+        val (code, body) = ask(server, OPERATOR_TOKEN)
+
+        assertEquals(409, code, body)
+        assertTrue(
+          Json.parseToJsonElement(body)
+            .jsonObject["error"]!!
+            .jsonPrimitive
+            .content
+            .contains("catalog is rebuilding"),
+          body,
+        )
+      }
+
+      test("an entry the index still names but this host refuses is unusable, not a removal") {
+        publish(title = "Contribution cell")
+        val server = start()
+        createDesign(server, importedDigest = publishedDigest())
+
+        // Only this index entry is refused (its file name can't be joined onto a fetch URL), so the
+        // component is `unusable`, not `withdrawn`.
+        File(components, "index.json")
+          .writeText(
+            """{"schema":"${ServeUiBuilderComponentLibrary.INDEX_SCHEMA}",
+           "components":[{"id":"$COMPONENT_KEY","title":"Cell","file":"../escape.json"}]}""",
+          )
+
+        assertEquals(
+          "unusable",
+          drift(server, OPERATOR_TOKEN).single()["state"]!!.jsonPrimitive.content,
+        )
+      }
+
+      test("a component authored in the design is not a row") {
+        publish(title = "Contribution cell")
+        val server = start()
+        createDesign(server, importedDigest = null)
+
+        // Nothing to drift against, and listing it as unchanged would pad the report with a row
+        // that
+        // can never say anything else.
+        assertEquals(emptyList(), drift(server, OPERATOR_TOKEN))
+      }
+
+      /** At `?revision=` the report is against what that revision imported, not head. */
+      test("a pinned revision is reported against that revision, not the head") {
+        publish(title = "Contribution cell")
+        val server = start()
+        createDesign(server, importedDigest = publishedDigest())
+
+        val (code, body) = ask(server, OPERATOR_TOKEN, revision = 0)
+
+        assertEquals(200, code, body)
+        assertEquals(0, Json.parseToJsonElement(body).jsonObject["revision"]!!.jsonPrimitive.int)
+      }
+
+      test("a revision that is not a number is refused rather than ignored") {
+        publish(title = "Contribution cell")
+        val server = start()
+        createDesign(server, importedDigest = publishedDigest())
+
+        // Silently falling back to head would answer a different question than the one asked, and
+        // the
+        // response's own `revision` field would be the only clue.
+        val (code, body) = ask(server, OPERATOR_TOKEN, rawRevision = "yesterday")
+
+        assertEquals(400, code, body)
+      }
+
+      test("the route is gated by the builder credential before any design is read") {
+        publish(title = "Contribution cell")
+        val server = start()
+        createDesign(server, importedDigest = publishedDigest())
+
+        assertEquals(401, ask(server, null).first)
+        assertEquals(403, ask(server, STRANGER_TOKEN).first)
+      }
+
+      /**
+       * An unopenable design answers exactly as a nonexistent one, so a read capability cannot
+       * enumerate ids.
+       */
+      test("a design the caller cannot read is a design that does not exist") {
+        publish(title = "Contribution cell")
+        val server = start()
+        createDesign(server, importedDigest = publishedDigest())
+
+        val hidden = ask(server, OTHER_TOKEN)
+        val absent = ask(server, OTHER_TOKEN, designId = "no-such-design")
+        assertEquals(404, hidden.first)
+        assertEquals(404, absent.first)
+        assertEquals(
+          Json.parseToJsonElement(absent.second).jsonObject.keys,
+          Json.parseToJsonElement(hidden.second).jsonObject.keys,
+        )
+      }
+    }
+}
+
+/** A service whose snapshot reads are down for a reason that has nothing to do with access. */
+private class RefusingSnapshots(private val delegate: UiBuilderServicePort) :
+  UiBuilderServicePort by delegate {
+  override suspend fun execute(call: UiBuilderServiceCall): UiBuilderServiceResponse =
+    if (call.request is UiBuilderServiceRequest.GetSnapshot)
+      UiBuilderServiceResponse.Error(
+        UiBuilderServiceError(
+          code = ServiceErrorCodeV1.CATALOG_UNAVAILABLE,
+          message = "the base catalog is rebuilding",
+          retryable = true,
+        ),
+      )
+    else delegate.execute(call)
+}
+
+private data class RunningServer(
+  val server: ServeHttpServer,
+  val registry: ServeSessionRegistry,
+) : AutoCloseable {
+  override fun close() {
+    server.stop()
+    registry.close()
   }
 }
+
+private const val OPERATOR_TOKEN = "drift-operator-token"
+
+private const val OTHER_TOKEN = "drift-other-reader-token"
+
+private const val STRANGER_TOKEN = "drift-stranger-token"
+
+private const val SYSTEM = "m3-catalog"
+
+private const val DESIGN_ID = "drifting-screen"
+
+private const val COMPONENT_KEY = "contribution-cell"
+
+private val JSON_MEDIA_TYPE = "application/json".toMediaType()
+
+private val json = Json {
+  encodeDefaults = true
+  explicitNulls = false
+}
+
+/** An owner, somebody the builder refuses outright, and a reader who owns a different design. */
+private fun credentials(): ServeUiBuilderAuthorization =
+  ServeUiBuilderAuthorization { call, _, presented ->
+    when (presented ?: call.request.headers[ServeHttpServer.TOKEN_HEADER]) {
+      OPERATOR_TOKEN -> UiBuilderAuthorizationDecision.Authorized("operator")
+      OTHER_TOKEN -> UiBuilderAuthorizationDecision.Authorized("github:someone-else")
+      STRANGER_TOKEN -> UiBuilderAuthorizationDecision.Forbidden
+      else -> UiBuilderAuthorizationDecision.Missing
+    }
+  }

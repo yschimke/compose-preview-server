@@ -1,8 +1,8 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.PreviewOverrideValue
 import ee.schimke.composeai.data.overrides.PreviewOverrideDeclaration
-import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
@@ -10,39 +10,8 @@ import kotlin.test.assertTrue
  * seeded away from the default; the Wasm tier mounts the component without the variant axis, so the
  * page must publish both the opening value and the declared default.
  */
-class ServeWebKnobSeedTest {
-
-  private fun declaration(key: String, default: Boolean, current: Boolean) =
-    PreviewOverrideDeclaration(
-      key = key,
-      type = "bool",
-      label = key,
-      default = PreviewOverrideValue.BooleanValue(default),
-      current = PreviewOverrideValue.BooleanValue(current),
-    )
-
-  private fun viewer(
-    vararg declarations: PreviewOverrideDeclaration,
-    requestOverrides: Map<String, String> = emptyMap(),
-  ): String {
-    val preview =
-      ServePreview(id = "button-filled", label = "Filled", overrides = declarations.toList())
-    return ServeWeb.viewerPage(
-      preview,
-      token = "t",
-      basePath = "/compose-m3",
-      siblings = listOf(preview),
-      wasmSrc = "/wasm/compose-m3/?id=button-filled",
-      requestOverrides = requestOverrides,
-    )
-  }
-
-  /** The checkbox row for [key], so an assertion reads one control rather than the whole page. */
-  private fun knobRow(html: String, key: String): String =
-    html.lineSequence().first { it.contains("""data-knob-key="$key"""") }
-
-  @Test
-  fun `a seeded variant publishes both the opening value and the author default`() {
+val ServeWebKnobSeedTest by testSuite {
+  test("a seeded variant publishes both the opening value and the author default") {
     val html = viewer(declaration("enabled", default = true, current = false))
     // The control opens on the seed…
     assertTrue(html.contains("""data-knob-initial="false""""), html.substringAfter("cp-knob"))
@@ -51,8 +20,7 @@ class ServeWebKnobSeedTest {
     assertTrue(html.contains("""data-knob-default="true""""))
   }
 
-  @Test
-  fun `an ordinary sticker opens on its author default, and says so`() {
+  test("an ordinary sticker opens on its author default, and says so") {
     val html = viewer(declaration("enabled", default = true, current = true))
     assertTrue(html.contains("""data-knob-initial="true""""))
     assertTrue(html.contains("""data-knob-default="true""""))
@@ -62,8 +30,7 @@ class ServeWebKnobSeedTest {
    * A deep link's knob value reaches the control, not only the snapshot `<img>`, so live
    * `setOverrides`, export links and the next `/render` agree with the address.
    */
-  @Test
-  fun `a request override seeds the control`() {
+  test("a request override seeds the control") {
     val html =
       viewer(
         declaration("secondary", default = false, current = false),
@@ -77,8 +44,7 @@ class ServeWebKnobSeedTest {
    * `initial`, so a plain visit replays the baked PNG while a seeded value still counts as an
    * override.
    */
-  @Test
-  fun `a request override leaves the declared initial alone, so it still rides into the render`() {
+  test("a request override leaves the declared initial alone, so it still rides into the render") {
     val row =
       knobRow(
         viewer(
@@ -92,8 +58,7 @@ class ServeWebKnobSeedTest {
   }
 
   /** A request override displaces a variant's seed too — the link is the more specific answer. */
-  @Test
-  fun `a request override wins over an OverrideVariant seed`() {
+  test("a request override wins over an OverrideVariant seed") {
     val row =
       knobRow(
         viewer(
@@ -111,8 +76,7 @@ class ServeWebKnobSeedTest {
    * A legacy `<kind>:` wire tag is stripped exactly as `ServeOverrides.parse` does; seeded
    * verbatim, `bool:true` reads unchecked and `int:3` blanks a number input.
    */
-  @Test
-  fun `a legacy kind prefix is stripped before the control is seeded`() {
+  test("a legacy kind prefix is stripped before the control is seeded") {
     val row =
       knobRow(
         viewer(
@@ -127,8 +91,7 @@ class ServeWebKnobSeedTest {
   /**
    * …but only when it matches the declared kind: a string knob may legitimately start with `int:`.
    */
-  @Test
-  fun `a mismatched kind prefix is left in a string knob's value`() {
+  test("a mismatched kind prefix is left in a string knob's value") {
     val preview =
       ServePreview(
         id = "button-filled",
@@ -154,32 +117,8 @@ class ServeWebKnobSeedTest {
     assertTrue(knobRow(html, "label").contains("""value="int:3""""), knobRow(html, "label"))
   }
 
-  private fun rcViewer(
-    declaration: ee.schimke.composeai.data.remotecompose.RemoteComposeKnobDeclaration,
-    requestOverrides: Map<String, String>,
-  ): String {
-    val preview =
-      ServePreview(
-        id = "button-filled",
-        label = "Filled",
-        remoteComposeKnobs = listOf(declaration),
-      )
-    return ServeWeb.viewerPage(
-      preview,
-      token = "t",
-      basePath = "/compose-m3",
-      siblings = listOf(preview),
-      canApplyOverrides = true,
-      requestOverrides = requestOverrides,
-    )
-  }
-
-  private fun rcRow(html: String, name: String): String =
-    html.lineSequence().first { it.contains("""data-rc-name="$name"""") }
-
   /** An RC bool reads `1` as true, like `hydrateFromUrl` does. */
-  @Test
-  fun `an rc bool seeded as 1 is checked`() {
+  test("an rc bool seeded as 1 is checked") {
     val row =
       rcRow(
         rcViewer(
@@ -199,8 +138,7 @@ class ServeWebKnobSeedTest {
    * themselves (default `string`), so the renderer ignores `?rc.count=3` on a declared int, and
    * seeding it would turn an ignored request into an obeyed one.
    */
-  @Test
-  fun `an rc seed that would not parse as the declared kind is ignored`() {
+  test("an rc seed that would not parse as the declared kind is ignored") {
     val row =
       rcRow(
         rcViewer(
@@ -216,8 +154,7 @@ class ServeWebKnobSeedTest {
   }
 
   /** …and one that agrees with the declared kind is taken, with its wire tag stripped. */
-  @Test
-  fun `an rc seed tagged with the declared kind seeds the control`() {
+  test("an rc seed tagged with the declared kind seeds the control") {
     val row =
       rcRow(
         rcViewer(
@@ -233,8 +170,7 @@ class ServeWebKnobSeedTest {
   }
 
   /** `bool:TRUE` ticks the box, since `parse` ignores case. */
-  @Test
-  fun `a mixed-case bool seed is checked`() {
+  test("a mixed-case bool seed is checked") {
     val row =
       knobRow(
         viewer(
@@ -247,8 +183,7 @@ class ServeWebKnobSeedTest {
   }
 
   /** An empty non-string seed leaves the control on the declaration, because `parse` skips it. */
-  @Test
-  fun `an empty non-string seed keeps the declaration`() {
+  test("an empty non-string seed keeps the declaration") {
     val preview =
       ServePreview(
         id = "button-filled",
@@ -281,8 +216,7 @@ class ServeWebKnobSeedTest {
   }
 
   /** An empty STRING seed is a real value — a cleared label — and reaches the control. */
-  @Test
-  fun `an empty string seed clears the control`() {
+  test("an empty string seed clears the control") {
     val preview =
       ServePreview(
         id = "button-filled",
@@ -309,8 +243,7 @@ class ServeWebKnobSeedTest {
   }
 
   /** A knob the request doesn't name is untouched — a plain visit renders exactly as before. */
-  @Test
-  fun `an unnamed knob keeps its declared value`() {
+  test("an unnamed knob keeps its declared value") {
     val row =
       knobRow(
         viewer(
@@ -324,3 +257,55 @@ class ServeWebKnobSeedTest {
     assertTrue(row.contains("""data-knob-initial="true""""), row)
   }
 }
+
+private fun declaration(key: String, default: Boolean, current: Boolean) =
+  PreviewOverrideDeclaration(
+    key = key,
+    type = "bool",
+    label = key,
+    default = PreviewOverrideValue.BooleanValue(default),
+    current = PreviewOverrideValue.BooleanValue(current),
+  )
+
+private fun viewer(
+  vararg declarations: PreviewOverrideDeclaration,
+  requestOverrides: Map<String, String> = emptyMap(),
+): String {
+  val preview =
+    ServePreview(id = "button-filled", label = "Filled", overrides = declarations.toList())
+  return ServeWeb.viewerPage(
+    preview,
+    token = "t",
+    basePath = "/compose-m3",
+    siblings = listOf(preview),
+    wasmSrc = "/wasm/compose-m3/?id=button-filled",
+    requestOverrides = requestOverrides,
+  )
+}
+
+/** The checkbox row for [key], so an assertion reads one control rather than the whole page. */
+private fun knobRow(html: String, key: String): String =
+  html.lineSequence().first { it.contains("""data-knob-key="$key"""") }
+
+private fun rcViewer(
+  declaration: ee.schimke.composeai.data.remotecompose.RemoteComposeKnobDeclaration,
+  requestOverrides: Map<String, String>,
+): String {
+  val preview =
+    ServePreview(
+      id = "button-filled",
+      label = "Filled",
+      remoteComposeKnobs = listOf(declaration),
+    )
+  return ServeWeb.viewerPage(
+    preview,
+    token = "t",
+    basePath = "/compose-m3",
+    siblings = listOf(preview),
+    canApplyOverrides = true,
+    requestOverrides = requestOverrides,
+  )
+}
+
+private fun rcRow(html: String, name: String): String =
+  html.lineSequence().first { it.contains("""data-rc-name="$name"""") }

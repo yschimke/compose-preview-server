@@ -1,8 +1,8 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.data.layoutinspector.ExplodedSvg
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -20,17 +20,8 @@ import kotlin.test.assertTrue
  * UPDATE_SERVE_WEB_FIXTURES=true ./gradlew :cli:test --tests '*ExplodedSvgFixtureTest*'
  * ```
  */
-class ExplodedSvgFixtureTest {
-
-  private companion object {
-    const val PAGES = "preview-harness/fixtures/pages"
-    const val LAYERED = "_render-placeholder-layered.svg"
-    const val EXPLODED = "_render-placeholder-exploded.svg"
-    const val EVIDENCE = "renders/exploded-view"
-  }
-
-  @Test
-  fun `the exploded placeholder is in sync with the production renderer`() {
+val ExplodedSvgFixtureTest by testSuite {
+  test("the exploded placeholder is in sync with the production renderer") {
     val pages = File(repoRoot(), PAGES)
     val layered = File(pages, LAYERED)
     assertTrue(layered.isFile, "missing $LAYERED — the exploded lane's committed input")
@@ -42,7 +33,7 @@ class ExplodedSvgFixtureTest {
         System.getProperty("updateServeWebFixtures") == "true"
     if (update) {
       exploded.writeText(rendered)
-      return
+      return@test
     }
     assertTrue(
       exploded.isFile,
@@ -61,8 +52,7 @@ class ExplodedSvgFixtureTest {
    * export with hoisted `<defs>` geometry, `ReusableComposeNode` layer ids, and a wide 160×48 strip
    * rather than a tall screen.
    */
-  @Test
-  fun `the real material-icon export explodes, and its committed picture is in sync`() {
+  test("the real material-icon export explodes, and its committed picture is in sync") {
     val source = File(repoRoot(), "renders/material-icon-refs/compose-figma.svg")
     assertTrue(source.isFile, "missing the committed material-icon export")
     val out = File(repoRoot(), "$EVIDENCE/material-icon-row.exploded.svg")
@@ -81,7 +71,7 @@ class ExplodedSvgFixtureTest {
     if (update) {
       out.parentFile.mkdirs()
       out.writeText(rendered)
-      return
+      return@test
     }
     assertTrue(out.isFile, "missing ${out.name} — regenerate with UPDATE_SERVE_WEB_FIXTURES=true")
     assertEquals(out.readText(), rendered, "${out.name} is stale — see $EVIDENCE/README.md")
@@ -91,8 +81,7 @@ class ExplodedSvgFixtureTest {
    * The server's default for a bare `?exploded=1` must match this golden's; they live in different
    * modules.
    */
-  @Test
-  fun `a bare exploded request uses the same options as the golden`() {
+  test("a bare exploded request uses the same options as the golden") {
     val none = { _: String -> null }
     assertEquals(ExplodedSvg.Options(), ServeExplodedSvg.optionsFrom(none))
   }
@@ -101,8 +90,7 @@ class ExplodedSvgFixtureTest {
    * The drawer's slider defaults must equal `ExplodedSvg`'s, so the viewer can omit untouched axes;
    * they are HTML in one module and Kotlin in another.
    */
-  @Test
-  fun `the drawer sliders default to the renderer's own camera`() {
+  test("the drawer sliders default to the renderer's own camera") {
     val page =
       ServeWeb.viewerPage(
         ServePreview("com.example.ProfileCardPreview", "Profile card"),
@@ -123,13 +111,12 @@ class ExplodedSvgFixtureTest {
     assertEquals(0.0, sliderDefault("gap").toDouble())
     assertEquals(null, defaults.gap)
   }
-
-  private fun repoRoot(): File {
-    var dir: File? = File(System.getProperty("user.dir")).absoluteFile
-    while (dir != null) {
-      if (File(dir, "settings.gradle.kts").isFile) return dir
-      dir = dir.parentFile
-    }
-    error("could not locate repo root from ${System.getProperty("user.dir")}")
-  }
 }
+
+private const val PAGES = "preview-harness/fixtures/pages"
+
+private const val LAYERED = "_render-placeholder-layered.svg"
+
+private const val EXPLODED = "_render-placeholder-exploded.svg"
+
+private const val EVIDENCE = "renders/exploded-view"

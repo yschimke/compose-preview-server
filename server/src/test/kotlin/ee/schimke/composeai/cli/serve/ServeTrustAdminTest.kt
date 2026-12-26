@@ -1,5 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.bundle.TrustStore
 import ee.schimke.composeai.bundle.TrustedBranch
 import ee.schimke.composeai.bundle.TrustedIdentity
@@ -10,23 +11,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import okio.Path.Companion.toPath
 import okio.fakefilesystem.FakeFileSystem
-import org.junit.jupiter.api.Test
 
-class ServeTrustAdminTest {
-
-  private fun fixture(
-    initial: TrustStore = TrustStore.EMPTY,
-  ): Triple<ServeTrustAdmin, MutableTrustStore, ServeTrustStoreFile> {
-    val fs = FakeFileSystem()
-    fs.createDirectories("/config".toPath())
-    val file = ServeTrustStoreFile("/config/producers.json".toPath(), fs)
-    if (initial != TrustStore.EMPTY) file.save(initial)
-    val store = MutableTrustStore(initial)
-    return Triple(ServeTrustAdmin(store, file, onLog = {}), store, file)
-  }
-
-  @Test
-  fun `an added branch is trusted immediately and written to the file`() {
+val ServeTrustAdminTest by testSuite {
+  test("an added branch is trusted immediately and written to the file") {
     val (admin, store, file) = fixture()
     assertFalse(store.get().trustsBranch("yschimke/horologist", "design-artifacts/horologist"))
 
@@ -47,8 +34,7 @@ class ServeTrustAdminTest {
     assertTrue(file.load().trustsBranch("yschimke/horologist", "design-artifacts/horologist"))
   }
 
-  @Test
-  fun `a removed branch stops being trusted and leaves the rest of the store intact`() {
+  test("a removed branch stops being trusted and leaves the rest of the store intact") {
     val (admin, store, file) =
       fixture(
         TrustStore(
@@ -77,8 +63,7 @@ class ServeTrustAdminTest {
     )
   }
 
-  @Test
-  fun `adding the same branch twice is a conflict, not a duplicate entry`() {
+  test("adding the same branch twice is a conflict, not a duplicate entry") {
     val (admin, _, file) = fixture()
     val entry =
       AdminTrustEntry(kind = "branch", repo = "yschimke/horologist", branch = "design-artifacts/*")
@@ -88,15 +73,13 @@ class ServeTrustAdminTest {
     assertEquals(1, file.load().branches.size)
   }
 
-  @Test
-  fun `removing a producer that is not trusted is a conflict`() {
+  test("removing a producer that is not trusted is a conflict") {
     val (admin, _, _) = fixture()
     val result = admin.remove(AdminTrustEntry(kind = "branch", repo = "nobody/nothing"))
     assertTrue(result is ServeTrustAdmin.Result.Conflict)
   }
 
-  @Test
-  fun `a match-everything repo pattern is refused`() {
+  test("a match-everything repo pattern is refused") {
     val (admin, store, _) = fixture()
     for (pattern in listOf("*/*", "*/**", "**/*")) {
       val result = admin.add(AdminTrustEntry(kind = "branch", repo = pattern, branch = "*"))
@@ -107,30 +90,26 @@ class ServeTrustAdminTest {
     assertTrue(store.get().branches.isEmpty())
   }
 
-  @Test
-  fun `a malformed repo pattern is refused`() {
+  test("a malformed repo pattern is refused") {
     val (admin, _, _) = fixture()
     val result = admin.add(AdminTrustEntry(kind = "branch", repo = "no-slash-here"))
     assertTrue(result is ServeTrustAdmin.Result.Invalid)
   }
 
-  @Test
-  fun `an unknown kind is refused rather than silently ignored`() {
+  test("an unknown kind is refused rather than silently ignored") {
     val (admin, _, _) = fixture()
     assertTrue(admin.add(AdminTrustEntry(kind = "banana")) is ServeTrustAdmin.Result.Invalid)
     assertTrue(admin.remove(AdminTrustEntry(kind = "banana")) is ServeTrustAdmin.Result.Invalid)
   }
 
-  @Test
-  fun `a key with unparseable material is refused`() {
+  test("a key with unparseable material is refused") {
     val (admin, _, _) = fixture()
     val result =
       admin.add(AdminTrustEntry(kind = "key", keyId = "ci", publicKey = "not-a-real-key"))
     assertTrue(result is ServeTrustAdmin.Result.Invalid)
   }
 
-  @Test
-  fun `an oidc identity round-trips`() {
+  test("an oidc identity round-trips") {
     val (admin, store, file) = fixture()
     val identity = "repo:yschimke/compose-ai-tools:ref:refs/heads/main"
 
@@ -142,8 +121,7 @@ class ServeTrustAdminTest {
     assertEquals(listOf(identity), file.load().oidc.map { it.identity })
   }
 
-  @Test
-  fun `a hand-edit between admin calls is not clobbered`() {
+  test("a hand-edit between admin calls is not clobbered") {
     val (admin, _, file) = fixture()
     admin.add(AdminTrustEntry(kind = "branch", repo = "a/one", branch = "design-artifacts/*"))
     // The operator edits producers.json directly while the server runs.
@@ -156,8 +134,7 @@ class ServeTrustAdminTest {
     assertEquals(1, onDisk.oidc.size, "the hand-added identity must survive the next admin write")
   }
 
-  @Test
-  fun `with no file configured the change applies but is reported as unpersisted`() {
+  test("with no file configured the change applies but is reported as unpersisted") {
     val store = MutableTrustStore()
     val admin = ServeTrustAdmin(store, file = null, onLog = {})
 
@@ -169,8 +146,7 @@ class ServeTrustAdminTest {
     assertTrue(store.get().trustsBranch("a/one", "design-artifacts/x"))
   }
 
-  @Test
-  fun `a direct file edit is picked up without an admin call or a restart`() {
+  test("a direct file edit is picked up without an admin call or a restart") {
     val fs = FakeFileSystem()
     fs.createDirectories("/config".toPath())
     val file = ServeTrustStoreFile("/config/producers.json".toPath(), fs)
@@ -192,8 +168,7 @@ class ServeTrustAdminTest {
     assertTrue(store.get().trustsBranch("b/two", "design-artifacts/x"))
   }
 
-  @Test
-  fun `an unreadable file keeps the last good store rather than un-trusting everything`() {
+  test("an unreadable file keeps the last good store rather than un-trusting everything") {
     val fs = FakeFileSystem()
     fs.createDirectories("/config".toPath())
     val path = "/config/producers.json".toPath()
@@ -208,8 +183,7 @@ class ServeTrustAdminTest {
     assertTrue(store.get().trustsBranch("a/one", "design-artifacts/x"))
   }
 
-  @Test
-  fun `an admin mutation refuses to rewrite an unreadable trust document`() {
+  test("an admin mutation refuses to rewrite an unreadable trust document") {
     val fs = FakeFileSystem()
     fs.createDirectories("/config".toPath())
     val path = "/config/producers.json".toPath()
@@ -225,8 +199,7 @@ class ServeTrustAdminTest {
     assertEquals("{ truncated", fs.read(path) { readUtf8() }, "the bad file must be left alone")
   }
 
-  @Test
-  fun `revoking trust fires the revocation hook with the reduced store`() {
+  test("revoking trust fires the revocation hook with the reduced store") {
     val (_, _, file) =
       fixture(TrustStore(branches = listOf(TrustedBranch("a/one", "design-artifacts/*"))))
     val revoked = mutableListOf<TrustStore>()
@@ -244,8 +217,7 @@ class ServeTrustAdminTest {
     assertFalse(revoked.single().trustsBranch("a/one", "design-artifacts/x"))
   }
 
-  @Test
-  fun `adding trust does not fire the revocation hook`() {
+  test("adding trust does not fire the revocation hook") {
     val (_, _, file) = fixture()
     var fired = 0
     val admin =
@@ -261,8 +233,7 @@ class ServeTrustAdminTest {
     assertEquals(0, fired)
   }
 
-  @Test
-  fun `a runner is kept, and changing it updates the entry`() {
+  test("a runner is kept, and changing it updates the entry") {
     val (_, _, file) =
       fixture(TrustStore(branches = listOf(TrustedBranch("a/one", "design-artifacts/*"))))
     val revoked = mutableListOf<Pair<TrustStore, TrustStore>>()
@@ -310,8 +281,7 @@ class ServeTrustAdminTest {
     assertTrue(admin.add(guest().copy(runner = "host")) is ServeTrustAdmin.Result.Invalid)
   }
 
-  @Test
-  fun `concurrent additions all survive in the trust file`() {
+  test("concurrent additions all survive in the trust file") {
     val (admin, _, file) = fixture()
     val threads =
       (1..8).map { i ->
@@ -329,8 +299,7 @@ class ServeTrustAdminTest {
     assertEquals(8, file.load().branches.size)
   }
 
-  @Test
-  fun `adding trust fires the grant hook with the before and after stores`() {
+  test("adding trust fires the grant hook with the before and after stores") {
     val (_, _, file) =
       fixture(TrustStore(branches = listOf(TrustedBranch("a/one", "design-artifacts/*"))))
     val seen = mutableListOf<Pair<TrustStore, TrustStore>>()
@@ -354,8 +323,7 @@ class ServeTrustAdminTest {
     assertTrue(updated.trustsBranch("a/one", "design-artifacts/x"))
   }
 
-  @Test
-  fun `a revocation is not mistaken for a grant`() {
+  test("a revocation is not mistaken for a grant") {
     val (_, _, file) =
       fixture(TrustStore(branches = listOf(TrustedBranch("a/one", "design-artifacts/*"))))
     var granted = 0
@@ -371,4 +339,15 @@ class ServeTrustAdminTest {
 
     assertEquals(0, granted)
   }
+}
+
+private fun fixture(
+  initial: TrustStore = TrustStore.EMPTY,
+): Triple<ServeTrustAdmin, MutableTrustStore, ServeTrustStoreFile> {
+  val fs = FakeFileSystem()
+  fs.createDirectories("/config".toPath())
+  val file = ServeTrustStoreFile("/config/producers.json".toPath(), fs)
+  if (initial != TrustStore.EMPTY) file.save(initial)
+  val store = MutableTrustStore(initial)
+  return Triple(ServeTrustAdmin(store, file, onLog = {}), store, file)
 }

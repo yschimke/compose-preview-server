@@ -1,5 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.GestureOverride
 import ee.schimke.composeai.daemon.protocol.PreviewOverrideValue
 import ee.schimke.composeai.daemon.protocol.PreviewOverrides
@@ -8,7 +9,6 @@ import ee.schimke.composeai.daemon.protocol.RemoteComposePlayerKind
 import ee.schimke.composeai.daemon.protocol.RemoteComposeProfile
 import ee.schimke.composeai.daemon.protocol.RemoteNamedValue
 import ee.schimke.composeai.daemon.protocol.UiMode
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -19,22 +19,14 @@ import kotlin.test.assertTrue
  * baked PNG can't represent must come back named, so an HTTP response can say *which* override it
  * failed to apply instead of returning the snapshot under a 200.
  */
-class CatalogLiveRoutingTest {
-
-  private val lightId = "button-filled__ideal__default__light"
-
-  private fun player(kind: RemoteComposePlayerKind) =
-    PreviewOverrides(
-      remoteCompose = RemoteComposeOverride.Builder().also { it.player = kind }.build(),
-    )
+val CatalogLiveRoutingTest by testSuite {
 
   /**
    * A player named by id — one registered with the daemon beyond the built-ins — is never what the
    * baked capture drew, so it always routes to a real render, and it is reported under the
    * `rcPlayer` name the caller spelled it with when a lane cannot honour it.
    */
-  @Test
-  fun `a player named by id always needs the renderer`() {
+  test("a player named by id always needs the renderer") {
     val byId =
       PreviewOverrides(
         remoteCompose = RemoteComposeOverride.Builder().also { it.playerId = "rcplayer-x" }.build(),
@@ -67,8 +59,7 @@ class CatalogLiveRoutingTest {
    * request the snapshot satisfies, which is why the viewer had to keep stamping the parameter onto
    * every default link. Any other player is a genuine re-render.
    */
-  @Test
-  fun `the baked player is a no-op and every other player is dropped`() {
+  test("the baked player is a no-op and every other player is dropped") {
     assertFalse(
       CatalogLiveRouting.overridesAffectRender(
         lightId,
@@ -103,8 +94,7 @@ class CatalogLiveRoutingTest {
    * never answered from the baked PNG: a shared `/d/<id>` document drawn by androidx-embedded must
    * reach the daemon, not come back as the donor preview's own capture under a 200.
    */
-  @Test
-  fun `a carried document always needs the renderer, even through the baked player`() {
+  test("a carried document always needs the renderer, even through the baked player") {
     val carried =
       PreviewOverrides(
         remoteCompose =
@@ -142,8 +132,7 @@ class CatalogLiveRoutingTest {
    * snapshot answers. Reading [ServeHost.bakedRcPlayer] rather than assuming EMBEDDED is what keeps
    * that preview from being handed the wrong player's capture under a confident 200.
    */
-  @Test
-  fun `a view-pinned preview inverts which player is the no-op`() {
+  test("a view-pinned preview inverts which player is the no-op") {
     assertTrue(
       CatalogLiveRouting.overridesAffectRender(
         lightId,
@@ -174,13 +163,11 @@ class CatalogLiveRoutingTest {
     )
   }
 
-  @Test
-  fun `an override-free request drops nothing`() {
+  test("an override-free request drops nothing") {
     assertEquals(emptyList(), CatalogLiveRouting.droppedOverrideNames(lightId, PreviewOverrides()))
   }
 
-  @Test
-  fun `a uiMode matching the baked variant is a no-op, a differing one is dropped`() {
+  test("a uiMode matching the baked variant is a no-op, a differing one is dropped") {
     assertEquals(
       emptyList(),
       CatalogLiveRouting.droppedOverrideNames(lightId, PreviewOverrides(uiMode = UiMode.LIGHT)),
@@ -196,8 +183,7 @@ class CatalogLiveRoutingTest {
    * the preview's authored background — which is what the baked render drew. So it is honoured by
    * the snapshot, not dropped, and must not be refused. Only `clear` needs a re-render.
    */
-  @Test
-  fun `an explicit default background is satisfied by the baked pixels`() {
+  test("an explicit default background is satisfied by the baked pixels") {
     val keepBackground = PreviewOverrides(clearBackground = false)
     assertEquals(emptyList(), CatalogLiveRouting.droppedOverrideNames(lightId, keepBackground))
     assertFalse(CatalogLiveRouting.overridesAffectRender(lightId, keepBackground))
@@ -207,8 +193,7 @@ class CatalogLiveRoutingTest {
     )
   }
 
-  @Test
-  fun `the display axes are named as the query string spells them`() {
+  test("the display axes are named as the query string spells them") {
     assertEquals(
       listOf("fontScale"),
       CatalogLiveRouting.droppedOverrideNames(lightId, PreviewOverrides(fontScale = 2.0f)),
@@ -228,8 +213,7 @@ class CatalogLiveRoutingTest {
     )
   }
 
-  @Test
-  fun `knob and remote compose seeds keep their wire prefixes`() {
+  test("knob and remote compose seeds keep their wire prefixes") {
     assertEquals(
       listOf("knob.label", "rcProfile", "rc.stopColor"),
       CatalogLiveRouting.droppedOverrideNames(
@@ -254,8 +238,7 @@ class CatalogLiveRoutingTest {
    * naming code), and a request routed to the daemon that instead lands on baked pixels has to be
    * reportable. A field this file's naming block doesn't know still reports, as `overrides`.
    */
-  @Test
-  fun `every override that affects the render is named`() {
+  test("every override that affects the render is named") {
     val cases =
       listOf(
         PreviewOverrides(fontScale = 1.3f),
@@ -279,3 +262,10 @@ class CatalogLiveRoutingTest {
     )
   }
 }
+
+private val lightId = "button-filled__ideal__default__light"
+
+private fun player(kind: RemoteComposePlayerKind) =
+  PreviewOverrides(
+    remoteCompose = RemoteComposeOverride.Builder().also { it.player = kind }.build(),
+  )

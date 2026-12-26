@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -13,16 +13,13 @@ import kotlin.test.assertTrue
  * are. An operator who is told only that the renderer is unavailable learns nothing they could not
  * already see, and that is exactly the message this replaced.
  */
-class ServeUiBuilderRenderPortPreflightTest {
-
-  @Test
-  fun `a JVM at or above the bundle's floor passes`() {
+val ServeUiBuilderRenderPortPreflightTest by testSuite {
+  test("a JVM at or above the bundle's floor passes") {
     assertNull(ServeUiBuilderRenderPort.jvmPreflightFailure(21, 21, "/opt/java/21"))
     assertNull(ServeUiBuilderRenderPort.jvmPreflightFailure(21, 25, "/opt/java/25"))
   }
 
-  @Test
-  fun `a JVM below it fails naming both versions and the way out`() {
+  test("a JVM below it fails naming both versions and the way out") {
     val message =
       requireNotNull(ServeUiBuilderRenderPort.jvmPreflightFailure(21, 17, "/opt/java/17"))
 

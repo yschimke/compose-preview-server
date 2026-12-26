@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertTrue
 
 /**
@@ -14,31 +14,8 @@ import kotlin.test.assertTrue
  * was somebody else's: the id, title and provenance line all describe the catalog, never its
  * origin.
  */
-class ServeHomeImportedCatalogTest {
-
-  private fun system(
-    id: String,
-    importedFrom: String? = null,
-    sourceRepo: String? = null,
-    catalogSourceRepo: String? = null,
-  ) =
-    ServeWeb.HomeSystem(
-      system = id,
-      title = id,
-      subtitle = null,
-      previewCount = 1,
-      trust = "trusted",
-      sourceRepo = sourceRepo,
-      importedFrom = importedFrom,
-      catalogSourceRepo = catalogSourceRepo,
-      heroPreviewId = null,
-    )
-
-  private fun page(vararg systems: ServeWeb.HomeSystem) =
-    ServeWeb.homeIndexPage(systems = systems.toList(), token = "t", isPublic = true)
-
-  @Test
-  fun `an import is sectioned by the project it came from, not the repo serving it`() {
+val ServeHomeImportedCatalogTest by testSuite {
+  test("an import is sectioned by the project it came from, not the repo serving it") {
     val html =
       page(
         system("confetti-wear", sourceRepo = "joreilly/Confetti"),
@@ -66,8 +43,7 @@ class ServeHomeImportedCatalogTest {
     )
   }
 
-  @Test
-  fun `an import names its origin on the card`() {
+  test("an import names its origin on the card") {
     val html =
       page(
         system(
@@ -84,8 +60,7 @@ class ServeHomeImportedCatalogTest {
     )
   }
 
-  @Test
-  fun `an ordinary catalog is unchanged`() {
+  test("an ordinary catalog is unchanged") {
     // The regression guard: every catalog on the box today has no importedFrom, and must keep
     // grouping by its own repo owner with no badge.
     val html = page(system("confetti-wear", sourceRepo = "joreilly/Confetti"))
@@ -94,8 +69,7 @@ class ServeHomeImportedCatalogTest {
     assertTrue(!html.contains("cp-sys-imported"), "a non-imported catalog must carry no badge")
   }
 
-  @Test
-  fun `an import declares its own origin when the registration lost importedFrom`() {
+  test("an import declares its own origin when the registration lost importedFrom") {
     // What actually reached preview.coo.ee (compose-ai-tools#5012): the catalogs were imports of
     // joreilly projects, served from the staging repo, and their registration carried no
     // `importedFrom` — so they sectioned by the delivery branch and sat under `yschimke
@@ -125,8 +99,7 @@ class ServeHomeImportedCatalogTest {
     assertTrue(!html.contains("cp-sys-imported"), "a declared source is not an imported badge")
   }
 
-  @Test
-  fun `the operator's origin outranks the catalog's own`() {
+  test("the operator's origin outranks the catalog's own") {
     // The catalog's `source.repo` is written by whoever may push the delivery branch, so it is a
     // fallback and never a veto: where the operator (or the registry document they nominated) has
     // said where an import came from, that is the answer.
@@ -147,8 +120,7 @@ class ServeHomeImportedCatalogTest {
     )
   }
 
-  @Test
-  fun `an escaped origin cannot inject markup`() {
+  test("an escaped origin cannot inject markup") {
     // importedFrom reaches the page from operator config, and every other string on this card is
     // escaped; this one is too.
     val html =
@@ -157,3 +129,24 @@ class ServeHomeImportedCatalogTest {
     assertTrue(!html.contains("<script>alert(1)</script>"), "importedFrom is not escaped")
   }
 }
+
+private fun system(
+  id: String,
+  importedFrom: String? = null,
+  sourceRepo: String? = null,
+  catalogSourceRepo: String? = null,
+) =
+  ServeWeb.HomeSystem(
+    system = id,
+    title = id,
+    subtitle = null,
+    previewCount = 1,
+    trust = "trusted",
+    sourceRepo = sourceRepo,
+    importedFrom = importedFrom,
+    catalogSourceRepo = catalogSourceRepo,
+    heroPreviewId = null,
+  )
+
+private fun page(vararg systems: ServeWeb.HomeSystem) =
+  ServeWeb.homeIndexPage(systems = systems.toList(), token = "t", isPublic = true)

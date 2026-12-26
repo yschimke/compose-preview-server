@@ -1,9 +1,9 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.PreviewOverrideValue
 import ee.schimke.composeai.data.overrides.PreviewOverrideDeclaration
 import ee.schimke.composeai.data.overrides.PreviewOverrideOption
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -20,56 +20,8 @@ import kotlin.test.assertTrue
  * expressible), a non-exhaustive one stays a free-text `<input list>` over a `<datalist>`. The
  * locale field is the standing instance of the second form and renders through the same helper.
  */
-class ServeWebValueSetTest {
-
-  private fun choice(
-    key: String,
-    current: String,
-    options: List<PreviewOverrideOption>,
-    exhaustive: Boolean = true,
-    default: String = current,
-  ) =
-    PreviewOverrideDeclaration(
-      key = key,
-      type = "string",
-      label = key,
-      default = PreviewOverrideValue.StringValue(default),
-      current = PreviewOverrideValue.StringValue(current),
-      options = options,
-      optionsExhaustive = exhaustive,
-    )
-
-  private fun viewer(vararg declarations: PreviewOverrideDeclaration): String {
-    val preview =
-      ServePreview(id = "button-filled", label = "Filled", overrides = declarations.toList())
-    return ServeWeb.viewerPage(
-      preview,
-      token = "t",
-      basePath = "/m3-catalog",
-      siblings = listOf(preview),
-      canApplyOverrides = true,
-    )
-  }
-
-  /**
-   * Just the Overrides panel. The page carries other `<select>`s (the theme selector, the renderer
-   * combo) and always carries the locale `<datalist>`, so an assertion about "the" knob control has
-   * to look inside this group or it reads the wrong element.
-   */
-  private fun knobsPanel(html: String): String =
-    html.substringAfter("data-cp-group=\"overrides\"").substringBefore("</details>")
-
-  private val sizes =
-    listOf(
-      PreviewOverrideOption("xs", "Extra small"),
-      PreviewOverrideOption("s", "Small"),
-      PreviewOverrideOption("m", "Medium"),
-      PreviewOverrideOption("l", "Large"),
-      PreviewOverrideOption("xl", "Extra large"),
-    )
-
-  @Test
-  fun `an exhaustive value set renders a select carrying every value`() {
+val ServeWebValueSetTest by testSuite {
+  test("an exhaustive value set renders a select carrying every value") {
     val panel = knobsPanel(viewer(choice("size", current = "s", options = sizes)))
     val select = panel.substringAfter("<select").substringBefore("</select>")
 
@@ -87,8 +39,7 @@ class ServeWebValueSetTest {
     )
   }
 
-  @Test
-  fun `a select keeps the knob contract the viewer script reads`() {
+  test("a select keeps the knob contract the viewer script reads") {
     // The JS reads `.value` / `.disabled` and only special-cases `type === "checkbox"`, so a
     // `<select>` needs no new branch there — but it does need the same data attributes, or the
     // knob is skipped (no key), always sent (no initial), or mounted wrong under Wasm (no default).
@@ -102,8 +53,7 @@ class ServeWebValueSetTest {
     assertTrue(select.contains("data-knob-default=\"s\""), "carries the author default")
   }
 
-  @Test
-  fun `a current value outside the set is kept rather than snapped to the first option`() {
+  test("a current value outside the set is kept rather than snapped to the first option") {
     // A hand-written `knob.size=xxl`, or a link from before a value was renamed. Dropping it would
     // show a control that disagrees with the pixels beside it.
     val panel = knobsPanel(viewer(choice("size", current = "xxl", default = "s", options = sizes)))
@@ -120,8 +70,7 @@ class ServeWebValueSetTest {
     )
   }
 
-  @Test
-  fun `a non-exhaustive value set stays free text over a datalist`() {
+  test("a non-exhaustive value set stays free text over a datalist") {
     val html =
       viewer(
         choice(
@@ -144,8 +93,7 @@ class ServeWebValueSetTest {
     )
   }
 
-  @Test
-  fun `a knob with no value set is unchanged`() {
+  test("a knob with no value set is unchanged") {
     val plain =
       PreviewOverrideDeclaration(
         key = "label",
@@ -164,8 +112,7 @@ class ServeWebValueSetTest {
     assertFalse(panel.contains("<select"), "nor a picker")
   }
 
-  @Test
-  fun `the locale field offers labelled presets without changing how it is plumbed`() {
+  test("the locale field offers labelled presets without changing how it is plumbed") {
     // The locale control is server chrome, not a declared knob: the viewer script finds it by
     // `id="cp-localeTag"` and sends its raw value as `localeTag`. Only where its option list comes
     // from changed, so those anchors have to survive verbatim.
@@ -197,3 +144,49 @@ class ServeWebValueSetTest {
     )
   }
 }
+
+private fun choice(
+  key: String,
+  current: String,
+  options: List<PreviewOverrideOption>,
+  exhaustive: Boolean = true,
+  default: String = current,
+) =
+  PreviewOverrideDeclaration(
+    key = key,
+    type = "string",
+    label = key,
+    default = PreviewOverrideValue.StringValue(default),
+    current = PreviewOverrideValue.StringValue(current),
+    options = options,
+    optionsExhaustive = exhaustive,
+  )
+
+private fun viewer(vararg declarations: PreviewOverrideDeclaration): String {
+  val preview =
+    ServePreview(id = "button-filled", label = "Filled", overrides = declarations.toList())
+  return ServeWeb.viewerPage(
+    preview,
+    token = "t",
+    basePath = "/m3-catalog",
+    siblings = listOf(preview),
+    canApplyOverrides = true,
+  )
+}
+
+/**
+ * Just the Overrides panel. The page carries other `<select>`s (the theme selector, the renderer
+ * combo) and always carries the locale `<datalist>`, so an assertion about "the" knob control has
+ * to look inside this group or it reads the wrong element.
+ */
+private fun knobsPanel(html: String): String =
+  html.substringAfter("data-cp-group=\"overrides\"").substringBefore("</details>")
+
+private val sizes =
+  listOf(
+    PreviewOverrideOption("xs", "Extra small"),
+    PreviewOverrideOption("s", "Small"),
+    PreviewOverrideOption("m", "Medium"),
+    PreviewOverrideOption("l", "Large"),
+    PreviewOverrideOption("xl", "Extra large"),
+  )

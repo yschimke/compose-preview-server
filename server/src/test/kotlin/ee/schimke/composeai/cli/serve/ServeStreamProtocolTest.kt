@@ -1,7 +1,7 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.util.Base64
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -9,10 +9,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-class ServeStreamProtocolTest {
-
-  @Test
-  fun `parses setOverrides into a string map`() {
+val ServeStreamProtocolTest by testSuite {
+  test("parses setOverrides into a string map") {
     val msg =
       ServeStreamProtocol.parseClient(
         """{"type":"setOverrides","overrides":{"uiMode":"dark","device":"id:pixel_5"}}""",
@@ -21,23 +19,20 @@ class ServeStreamProtocolTest {
     assertEquals(mapOf("uiMode" to "dark", "device" to "id:pixel_5"), msg.overrides)
   }
 
-  @Test
-  fun `setOverrides with no overrides object yields an empty map`() {
+  test("setOverrides with no overrides object yields an empty map") {
     val msg = ServeStreamProtocol.parseClient("""{"type":"setOverrides"}""")
     assertTrue(msg is ServeStreamProtocol.ClientMessage.SetOverrides, "got $msg")
     assertTrue(msg.overrides.isEmpty())
   }
 
-  @Test
-  fun `parses requestFrame`() {
+  test("parses requestFrame") {
     assertEquals(
       ServeStreamProtocol.ClientMessage.RequestFrame,
       ServeStreamProtocol.parseClient("""{"type":"requestFrame"}"""),
     )
   }
 
-  @Test
-  fun `parses input with pixel coordinates`() {
+  test("parses input with pixel coordinates") {
     val msg =
       ServeStreamProtocol.parseClient("""{"type":"input","kind":"click","pixelX":10,"pixelY":20}""")
     assertTrue(msg is ServeStreamProtocol.ClientMessage.Input, "got $msg")
@@ -46,8 +41,7 @@ class ServeStreamProtocolTest {
     assertEquals(20, msg.pixelY)
   }
 
-  @Test
-  fun `parses input with pointerId, scroll delta and keyCode`() {
+  test("parses input with pointerId, scroll delta and keyCode") {
     val drag =
       ServeStreamProtocol.parseClient(
         """{"type":"input","kind":"pointerMove","pixelX":3,"pixelY":4,"pointerId":2}""",
@@ -69,8 +63,7 @@ class ServeStreamProtocolTest {
     assertEquals("66", key.keyCode)
   }
 
-  @Test
-  fun `parses switch with and without overrides`() {
+  test("parses switch with and without overrides") {
     val plain =
       ServeStreamProtocol.parseClient("""{"type":"switch","previewId":"com.example.Blue"}""")
     assertTrue(plain is ServeStreamProtocol.ClientMessage.Switch, "got $plain")
@@ -85,16 +78,14 @@ class ServeStreamProtocolTest {
     assertEquals(mapOf("uiMode" to "dark"), withOverrides.overrides)
   }
 
-  @Test
-  fun `switch without a previewId is Unsupported`() {
+  test("switch without a previewId is Unsupported") {
     assertTrue(
       ServeStreamProtocol.parseClient("""{"type":"switch"}""")
         is ServeStreamProtocol.ClientMessage.Unsupported,
     )
   }
 
-  @Test
-  fun `unknown type and malformed json are Unsupported, never thrown`() {
+  test("unknown type and malformed json are Unsupported, never thrown") {
     assertTrue(
       ServeStreamProtocol.parseClient("""{"type":"wat"}""")
         is ServeStreamProtocol.ClientMessage.Unsupported,
@@ -105,8 +96,7 @@ class ServeStreamProtocolTest {
     )
   }
 
-  @Test
-  fun `well-formed JSON of the wrong shape never throws`() {
+  test("well-formed JSON of the wrong shape never throws") {
     // type is not a string → unknown type → Unsupported (not a ClassCastException).
     assertTrue(
       ServeStreamProtocol.parseClient("""{"type":{}}""")
@@ -129,8 +119,7 @@ class ServeStreamProtocolTest {
     assertEquals(mapOf("uiMode" to "dark"), mixed.overrides)
   }
 
-  @Test
-  fun `parses visibility with and without an explicit fps`() {
+  test("parses visibility with and without an explicit fps") {
     val hidden = ServeStreamProtocol.parseClient("""{"type":"visibility","visible":false}""")
     assertTrue(hidden is ServeStreamProtocol.ClientMessage.Visibility, "got $hidden")
     assertEquals(false, hidden.visible)
@@ -146,8 +135,7 @@ class ServeStreamProtocolTest {
     assertEquals(true, back.visible)
   }
 
-  @Test
-  fun `visibility without a usable boolean is unsupported, and a zero fps is dropped`() {
+  test("visibility without a usable boolean is unsupported, and a zero fps is dropped") {
     // Neither polarity can be guessed at: pinning it visible keeps a hidden tab rendering, pinning
     // it hidden strands a visible one at 1 fps.
     assertTrue(
@@ -165,8 +153,7 @@ class ServeStreamProtocolTest {
     assertEquals(null, zero.fps)
   }
 
-  @Test
-  fun `frame message carries seq, size, codec and base64 payload`() {
+  test("frame message carries seq, size, codec and base64 payload") {
     val png = byteArrayOf(1, 2, 3, 4, 5)
     val obj = Json.parseToJsonElement(ServeStreamProtocol.frameMessage(7, 320, 640, png)).jsonObject
     assertEquals("frame", obj.getValue("type").jsonPrimitive.content)
@@ -177,19 +164,13 @@ class ServeStreamProtocolTest {
     assertContentEqualsB64(png, obj.getValue("dataBase64").jsonPrimitive.content)
   }
 
-  @Test
-  fun `error message carries the reason`() {
+  test("error message carries the reason") {
     val obj = Json.parseToJsonElement(ServeStreamProtocol.errorMessage("bad")).jsonObject
     assertEquals("error", obj.getValue("type").jsonPrimitive.content)
     assertEquals("bad", obj.getValue("message").jsonPrimitive.content)
   }
 
-  private fun assertContentEqualsB64(expected: ByteArray, b64: String) {
-    assertEquals(expected.toList(), Base64.getDecoder().decode(b64).toList())
-  }
-
-  @Test
-  fun `a frame names its payload dataBase64, which the ui-builder client reads`() {
+  test("a frame names its payload dataBase64, which the ui-builder client reads") {
     // Pinned because a second client now reads this lane: `BrowserNativeStream` in `:ui-builder`
     // decodes `dataBase64` off every frame, and it is a Wasm source this module's tests cannot
     // reach. Renaming the field here would leave the editor's native pane on "connecting…"
@@ -211,4 +192,8 @@ class ServeStreamProtocolTest {
     assertEquals(7, frame["seq"]?.jsonPrimitive?.content?.toLong())
     assertNull(frame["image"], "the still render's field name, never the stream's")
   }
+}
+
+private fun assertContentEqualsB64(expected: ByteArray, b64: String) {
+  assertEquals(expected.toList(), Base64.getDecoder().decode(b64).toList())
 }

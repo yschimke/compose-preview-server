@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
@@ -15,13 +15,8 @@ import kotlinx.serialization.json.jsonObject
  * that asks a human for one. Tested here rather than only over HTTP because the failure that
  * matters is a name quietly falling on the open side of the list.
  */
-class ServeCatalogMcpGateTest {
-
-  private fun gated(body: String): Boolean =
-    ServeCatalogMcp.requiresGrant(Json.parseToJsonElement(body).jsonObject)
-
-  @Test
-  fun `discovery is open`() {
+val ServeCatalogMcpGateTest by testSuite {
+  test("discovery is open") {
     assertFalse(gated("""{"jsonrpc":"2.0","id":1,"method":"initialize"}"""))
     assertFalse(gated("""{"jsonrpc":"2.0","id":1,"method":"ping"}"""))
     assertFalse(gated("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}"""))
@@ -33,8 +28,7 @@ class ServeCatalogMcpGateTest {
     )
   }
 
-  @Test
-  fun `the two tools that obtain a credential are open`() {
+  test("the two tools that obtain a credential are open") {
     assertFalse(
       gated(
         """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"request_access"}}""",
@@ -45,8 +39,7 @@ class ServeCatalogMcpGateTest {
     )
   }
 
-  @Test
-  fun `only the static viewer resource is readable without a grant`() {
+  test("only the static viewer resource is readable without a grant") {
     assertTrue(gated("""{"jsonrpc":"2.0","id":1,"method":"resources/list"}"""))
     assertTrue(gated("""{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"x"}}"""))
     assertFalse(
@@ -76,8 +69,7 @@ class ServeCatalogMcpGateTest {
    * someone deliberately opens it — the opposite default would make "we forgot to update the list"
    * into an authentication bypass.
    */
-  @Test
-  fun `an unrecognised method or tool is gated`() {
+  test("an unrecognised method or tool is gated") {
     assertTrue(gated("""{"jsonrpc":"2.0","id":1,"method":"resources/subscribe"}"""))
     assertTrue(gated("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"new"}}"""))
     // A malformed `tools/call` — no params, or no name — is gated rather than dispatched openly.
@@ -90,8 +82,10 @@ class ServeCatalogMcpGateTest {
    * A notification carries no id and is accepted-and-dropped without being handled, so gating it
    * would answer 401 to a message the server never reads. It cannot return data either way.
    */
-  @Test
-  fun `a notification is not gated`() {
+  test("a notification is not gated") {
     assertFalse(gated("""{"jsonrpc":"2.0","method":"notifications/initialized"}"""))
   }
 }
+
+private fun gated(body: String): Boolean =
+  ServeCatalogMcp.requiresGrant(Json.parseToJsonElement(body).jsonObject)

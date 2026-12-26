@@ -1,12 +1,12 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.nio.file.Files
 import java.time.Duration
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.writeText
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -14,9 +14,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-class DesignWorkspaceStatusTest {
-  @Test
-  fun `aggregates comments and detects only changed server temporary copies`() {
+val DesignWorkspaceStatusTest by testSuite {
+  test("aggregates comments and detects only changed server temporary copies") {
     val root =
       workspace(
         """
@@ -56,8 +55,7 @@ class DesignWorkspaceStatusTest {
     assertTrue(result.summary().contains("1 unsaved temporary copy"))
   }
 
-  @Test
-  fun `tracked home cannot redirect ambient credentials to another origin`() {
+  test("tracked home cannot redirect ambient credentials to another origin") {
     val root =
       workspace(
         index("unsafe"),
@@ -79,8 +77,7 @@ class DesignWorkspaceStatusTest {
     assertFalse(json.contains(root.toString()), json)
   }
 
-  @Test
-  fun `supported shorthand selected server matches an absolute home origin`() {
+  test("supported shorthand selected server matches an absolute home origin") {
     val root =
       workspace(
         index("local"),
@@ -103,8 +100,7 @@ class DesignWorkspaceStatusTest {
     assertEquals(0, result.unavailable)
   }
 
-  @Test
-  fun `authorization failures are redacted and never start a grant flow`() {
+  test("authorization failures are redacted and never start a grant flow") {
     val root = workspace(index("private"), "private.json" to serverDocument("private", "local"))
     val result =
       DesignWorkspaceStatus(options(root.toString())) { _, _ ->
@@ -119,8 +115,7 @@ class DesignWorkspaceStatusTest {
     assertFalse(result.json().toString().contains("secret"))
   }
 
-  @Test
-  fun `one deadline bounds all remote reads`() {
+  test("one deadline bounds all remote reads") {
     val root =
       workspace(
         """{"schema":"compose-ui-builder-design-index/v1","designs":[{"id":"one"},{"id":"two"}]}""",
@@ -146,8 +141,7 @@ class DesignWorkspaceStatusTest {
     assertEquals(DesignWorkspaceStatus.TIMED_OUT, result.designs.last().code)
   }
 
-  @Test
-  fun `malformed oversized and linked workspace inputs stay bounded`() {
+  test("malformed oversized and linked workspace inputs stay bounded") {
     val malformed = workspace("{}")
     assertEquals(
       DesignWorkspaceStatus.MALFORMED_INDEX,
@@ -184,8 +178,7 @@ class DesignWorkspaceStatusTest {
     )
   }
 
-  @Test
-  fun `missing index is a clean silent inventory`() {
+  test("missing index is a clean silent inventory") {
     val root = createTempDirectory("design-status-empty")
     val result =
       DesignWorkspaceStatus(options(root.toString())) { _, _ -> error("unused") }.inspect()
@@ -194,8 +187,7 @@ class DesignWorkspaceStatusTest {
     assertEquals(0, result.workspaceDesigns)
   }
 
-  @Test
-  fun `entry keeps a clean summary silent and emits a versioned JSON envelope`() {
+  test("entry keeps a clean summary silent and emits a versioned JSON envelope") {
     val root = createTempDirectory("design-status-entry")
     val summaryOut = ByteArrayOutputStream()
     val summaryExit =
@@ -218,51 +210,49 @@ class DesignWorkspaceStatusTest {
     assertTrue(jsonOut.toString().contains(DesignWorkspaceStatus.SCHEMA))
     assertFalse(jsonOut.toString().contains("must-not-appear"))
   }
+}
 
-  private fun options(workspace: String, timeout: Long = 5) =
-    DesignCommand.Options(
-      verb = DesignCommand.STATUS,
-      designId = "",
-      out = null,
-      format = null,
-      revision = null,
-      limit = 50,
-      server = SERVER,
-      authorize = false,
-      timeoutSeconds = timeout,
-      workspace = workspace,
-    )
+private const val SERVER = "https://preview.example"
 
-  private fun workspace(index: String, vararg documents: Pair<String, String>) =
-    createTempDirectory("design-status").also { root ->
-      val designs = root.resolve("ui-builder/designs")
-      Files.createDirectories(designs)
-      designs.resolve("index.json").writeText(index.trimIndent())
-      documents.forEach { (name, body) -> designs.resolve(name).writeText(body) }
-    }
+private fun options(workspace: String, timeout: Long = 5) =
+  DesignCommand.Options(
+    verb = DesignCommand.STATUS,
+    designId = "",
+    out = null,
+    format = null,
+    revision = null,
+    limit = 50,
+    server = SERVER,
+    authorize = false,
+    timeoutSeconds = timeout,
+    workspace = workspace,
+  )
 
-  private fun index(id: String) =
-    """{"schema":"compose-ui-builder-design-index/v1","designs":[{"id":"$id"}]}"""
-
-  private fun serverDocument(id: String, value: String) =
-    """{"schema":"doc","home":{"kind":"server","url":"$SERVER","designId":"$id"},"value":"$value"}"""
-
-  private fun response(document: String, comments: Int): JsonObject = buildJsonObject {
-    put(
-      "snapshot",
-      buildJsonObject {
-        put(
-          "state",
-          buildJsonObject {
-            put("document", kotlinx.serialization.json.Json.parseToJsonElement(document))
-          },
-        )
-      },
-    )
-    put("unacknowledgedComments", comments)
+private fun workspace(index: String, vararg documents: Pair<String, String>) =
+  createTempDirectory("design-status").also { root ->
+    val designs = root.resolve("ui-builder/designs")
+    Files.createDirectories(designs)
+    designs.resolve("index.json").writeText(index.trimIndent())
+    documents.forEach { (name, body) -> designs.resolve(name).writeText(body) }
   }
 
-  private companion object {
-    const val SERVER = "https://preview.example"
-  }
+private fun index(id: String) =
+  """{"schema":"compose-ui-builder-design-index/v1","designs":[{"id":"$id"}]}"""
+
+private fun serverDocument(id: String, value: String) =
+  """{"schema":"doc","home":{"kind":"server","url":"$SERVER","designId":"$id"},"value":"$value"}"""
+
+private fun response(document: String, comments: Int): JsonObject = buildJsonObject {
+  put(
+    "snapshot",
+    buildJsonObject {
+      put(
+        "state",
+        buildJsonObject {
+          put("document", kotlinx.serialization.json.Json.parseToJsonElement(document))
+        },
+      )
+    },
+  )
+  put("unacknowledgedComments", comments)
 }

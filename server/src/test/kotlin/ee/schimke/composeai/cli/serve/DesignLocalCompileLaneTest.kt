@@ -1,7 +1,7 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.uibuilder.protocol.DesignDocumentV1
-import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
@@ -11,39 +11,44 @@ import kotlinx.serialization.json.Json
  * devices used to carry `uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES` onto a
  * desktop bundle, where it fails with `Unresolved reference 'android'`.
  */
-class DesignLocalCompileLaneTest {
+val DesignLocalCompileLaneTest by testSuite {
+  testFixture {
+    object {
+      val executor =
+        ScreenGeneratorComposeExportExecutor({
+          ComponentRecordSource.Lookup.Found(ExportRecords.m3Catalog())
+        })
 
-  private val executor =
-    ScreenGeneratorComposeExportExecutor({
-      ComponentRecordSource.Lookup.Found(ExportRecords.m3Catalog())
-    })
-
-  private fun source(backend: String?): String =
-    assertIs<DesignLocalLane.Source.Emitted>(
-        DesignLocalCompileLane.generateFor(executor, darkDesignWithDevices(), backend),
-      )
-      .source
-
-  @Test
-  fun `a desktop bundle gets no export device previews, so a dark design compiles there`() {
-    for (backend in listOf("desktop", null)) {
-      val source = source(backend)
-      assertTrue("android.content.res" !in source, source)
-      assertTrue("@Preview" !in source, source)
-      assertTrue("fun Dark()" in source, source)
+      fun source(backend: String?): String =
+        assertIs<DesignLocalLane.Source.Emitted>(
+            DesignLocalCompileLane.generateFor(executor, darkDesignWithDevices(), backend),
+          )
+          .source
     }
   }
+    .asContextForEach {
+      for (backend in listOf("desktop", null)) {
+        test(
+          "a desktop bundle gets no export device previews, so a dark design compiles there: $backend",
+        ) {
+          val source = source(backend)
+          assertTrue("android.content.res" !in source, source)
+          assertTrue("@Preview" !in source, source)
+          assertTrue("fun Dark()" in source, source)
+        }
+      }
 
-  @Test
-  fun `an android bundle keeps the export device previews, which compile there`() {
-    val source = source(DesignLocalCompileLane.ANDROID_BACKEND)
-    assertTrue("uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES" in source, source)
-    assertTrue("device = \"id:pixel_9\"" in source, source)
-  }
+      test("an android bundle keeps the export device previews, which compile there") {
+        val source = source(DesignLocalCompileLane.ANDROID_BACKEND)
+        assertTrue("uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES" in source, source)
+        assertTrue("device = \"id:pixel_9\"" in source, source)
+      }
+    }
+}
 
-  private fun darkDesignWithDevices(): DesignDocumentV1 =
-    Json.decodeFromString<DesignDocumentV1>(
-      """
+private fun darkDesignWithDevices(): DesignDocumentV1 =
+  Json.decodeFromString<DesignDocumentV1>(
+    """
       {
         "schema": "compose-ui-builder-document/v1-candidate",
         "id": "dark", "title": "Dark", "revision": 0,
@@ -60,5 +65,4 @@ class DesignLocalCompileLaneTest {
         }
       }
       """,
-    )
-}
+  )

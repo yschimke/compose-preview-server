@@ -1,12 +1,12 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.PreviewOverrideValue
 import ee.schimke.composeai.daemon.protocol.PreviewOverrides
 import ee.schimke.composeai.daemon.protocol.RemoteComposeOverride
 import ee.schimke.composeai.daemon.protocol.RemoteComposePlayerKind
 import ee.schimke.composeai.daemon.protocol.RemoteNamedValue
 import ee.schimke.composeai.daemon.protocol.UiMode
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
@@ -24,12 +24,8 @@ import kotlin.test.assertEquals
  * can defer both to the host and resolve them at paint time, so naming them would refuse an
  * override the replay can honour. The negative assertions here are the load-bearing ones.
  */
-class IrReplayDroppedOverridesTest {
-
-  private val lightId = "button-namedlabel__ideal__default__light"
-
-  @Test
-  fun `an override-free request drops nothing`() {
+val IrReplayDroppedOverridesTest by testSuite {
+  test("an override-free request drops nothing") {
     assertEquals(
       emptyList(),
       CatalogLiveRouting.irReplayDroppedOverrideNames(lightId, PreviewOverrides()),
@@ -41,8 +37,7 @@ class IrReplayDroppedOverridesTest {
    * font/theme pair below — `RemoteContext` exposes no locale among its system variables, so a
    * document has no way to defer the choice to the host.
    */
-  @Test
-  fun `localeTag is named — a document cannot defer it to the host`() {
+  test("localeTag is named — a document cannot defer it to the host") {
     assertEquals(
       listOf("localeTag"),
       CatalogLiveRouting.irReplayDroppedOverrideNames(lightId, PreviewOverrides(localeTag = "ar")),
@@ -62,8 +57,7 @@ class IrReplayDroppedOverridesTest {
    *
    * Naming either would 409 an override the replay can honour.
    */
-  @Test
-  fun `fontScale and uiMode are never named — a document may read the host value`() {
+  test("fontScale and uiMode are never named — a document may read the host value") {
     assertEquals(
       emptyList(),
       CatalogLiveRouting.irReplayDroppedOverrideNames(lightId, PreviewOverrides(fontScale = 2.0f)),
@@ -85,8 +79,7 @@ class IrReplayDroppedOverridesTest {
   }
 
   /** Both seed a composition that never runs on the replay path. */
-  @Test
-  fun `theme providers and knobs are named`() {
+  test("theme providers and knobs are named") {
     assertEquals(
       listOf("themeProvider"),
       CatalogLiveRouting.irReplayDroppedOverrideNames(
@@ -115,8 +108,7 @@ class IrReplayDroppedOverridesTest {
    * point: the entry comes out of the predicate at the same time, rather than the server quietly
    * refusing an override that had begun working.
    */
-  @Test
-  fun `only string rc seeds are named — colour and float seeds reach the replay`() {
+  test("only string rc seeds are named — colour and float seeds reach the replay") {
     val mixed =
       PreviewOverrides(
         remoteCompose =
@@ -139,8 +131,7 @@ class IrReplayDroppedOverridesTest {
   }
 
   /** Picking the player that draws the replay is exactly what the replay path reads. */
-  @Test
-  fun `the player selection is honoured by the replay`() {
+  test("the player selection is honoured by the replay") {
     assertEquals(
       emptyList(),
       CatalogLiveRouting.irReplayDroppedOverrideNames(
@@ -160,8 +151,7 @@ class IrReplayDroppedOverridesTest {
    * replay can answer it. Listing it would turn working renders into refusals — the failure mode
    * this predicate's narrowness exists to avoid.
    */
-  @Test
-  fun `size overrides are not named`() {
+  test("size overrides are not named") {
     assertEquals(
       emptyList(),
       CatalogLiveRouting.irReplayDroppedOverrideNames(
@@ -171,8 +161,7 @@ class IrReplayDroppedOverridesTest {
     )
   }
 
-  @Test
-  fun `every named axis reports together, sorted within a family`() {
+  test("every named axis reports together, sorted within a family") {
     assertEquals(
       listOf("localeTag", "themeProvider", "knob.a", "knob.b", "rc.text"),
       CatalogLiveRouting.irReplayDroppedOverrideNames(
@@ -196,3 +185,5 @@ class IrReplayDroppedOverridesTest {
     )
   }
 }
+
+private val lightId = "button-namedlabel__ideal__default__light"

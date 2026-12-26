@@ -1,5 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.PreviewOverrides
 import ee.schimke.composeai.daemon.protocol.StreamCodec
 import ee.schimke.composeai.daemon.protocol.StreamFrameParams
@@ -7,72 +8,12 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class ServeThumbWarmerTest {
-
-  private class WarmHost(
-    override val previews: List<ServePreview> = emptyList(),
-    val gate: CountDownLatch? = null,
-    val fail: Boolean = false,
-  ) : ServeHost {
-    override val label: String = "warm"
-    val warmed = ConcurrentHashMap.newKeySet<String>()
-    val threads = ConcurrentHashMap.newKeySet<String>()
-    val calls = AtomicInteger()
-    /** Counts warms that have FINISHED. Entry is not completion — see [drain]. */
-    val done = AtomicInteger()
-
-    override fun warmBakedRender(previewId: String) {
-      calls.incrementAndGet()
-      warmed.add(previewId)
-      threads.add(Thread.currentThread().name)
-      gate?.await(5, TimeUnit.SECONDS)
-      try {
-        if (fail) throw IllegalStateException("branch blip")
-      } finally {
-        done.incrementAndGet()
-      }
-    }
-
-    // Unused by the warmer, which only ever calls [warmBakedRender] — that narrowness is the
-    // contract: warming must never render, and never wake a daemon.
-    override fun render(previewId: String, overrides: PreviewOverrides): RenderOutcome =
-      throw AssertionError("the warmer must never render")
-
-    override fun subscribeStream(
-      previewId: String,
-      overrides: PreviewOverrides,
-      codec: StreamCodec?,
-      maxFps: Int?,
-      onUnavailable: ((String) -> Unit)?,
-      onFrame: (StreamFrameParams) -> Unit,
-    ): StreamHandle? = throw AssertionError("the warmer must never stream")
-
-    override fun activeStreamCount(): Int = 0
-
-    override fun close() {}
-  }
-
-  /**
-   * Wait for [expected] warms to FINISH, then stop the pool.
-   *
-   * Deliberately on `done`, not `calls`: a worker increments `calls` on entry and populates the
-   * recorded sets after it, so waiting on entry lets `stop()` — which does not await termination —
-   * race a worker that has not written its result yet, and the assertions flake.
-   */
-  private fun drain(warmer: ServeThumbWarmer, host: WarmHost, expected: Int) {
-    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-    while (host.done.get() < expected && System.nanoTime() < deadline) Thread.sleep(5)
-    assertEquals(expected, host.done.get(), "every queued warm finished before the pool stopped")
-    warmer.stop()
-  }
-
-  @Test
-  fun `a queued preview is warmed off the caller's thread`() {
+val ServeThumbWarmerTest by testSuite {
+  test("a queued preview is warmed off the caller's thread") {
     val host = WarmHost()
     val warmer = ServeThumbWarmer()
     warmer.enqueue(host, "a")
@@ -82,8 +23,7 @@ class ServeThumbWarmerTest {
     assertEquals(setOf("a", "b"), host.warmed)
   }
 
-  @Test
-  fun `the same preview is not warmed twice while it is in flight`() {
+  test("the same preview is not warmed twice while it is in flight") {
     // A catalog page reloaded while its fetches are still running must not queue them again — the
     // whole point of the miss being cheap is that every build can report it.
     val gate = CountDownLatch(1)
@@ -98,8 +38,7 @@ class ServeThumbWarmerTest {
     warmer.stop()
   }
 
-  @Test
-  fun `a failed fetch is retried on the next page build`() {
+  test("a failed fetch is retried on the next page build") {
     // `bakedPngFile` already declines to remember a failure so a transient branch blip self-heals.
     // The warmer must not undo that by keeping the preview marked in flight forever.
     val host = WarmHost(fail = true)
@@ -117,8 +56,7 @@ class ServeThumbWarmerTest {
     assertTrue(host.calls.get() >= 2, "a failure leaves the preview offerable again")
   }
 
-  @Test
-  fun `two hosts of the same catalog are warmed independently`() {
+  test("two hosts of the same catalog are warmed independently") {
     // Keyed on the host instance, like ServeHeroImages' bakes: a refresh installs a fresh host and
     // its pixels are a different question from the retired one's.
     val old = WarmHost()
@@ -136,8 +74,7 @@ class ServeThumbWarmerTest {
     assertEquals(setOf("a"), fresh.warmed)
   }
 
-  @Test
-  fun `a dropped preview is offerable again on the next page build`() {
+  test("a dropped preview is offerable again on the next page build") {
     // The bug this pins: with `DiscardPolicy` the task is silently not run, so the `finally` that
     // clears the in-flight key never fires and that preview is deduplicated out of EVERY later page
     // build — a "drop" that is really a permanent forget. The rejection handler has to release the
@@ -167,8 +104,7 @@ class ServeThumbWarmerTest {
     )
   }
 
-  @Test
-  fun `a full queue drops rather than running the fetch on the caller`() {
+  test("a full queue drops rather than running the fetch on the caller") {
     // DiscardPolicy, not CallerRuns: running here would put a delivery-branch round trip on the
     // page-build thread, which is the one thing this lane exists to avoid.
     val gate = CountDownLatch(1)
@@ -194,6 +130,63 @@ class ServeThumbWarmerTest {
   }
 }
 
+private class WarmHost(
+  override val previews: List<ServePreview> = emptyList(),
+  val gate: CountDownLatch? = null,
+  val fail: Boolean = false,
+) : ServeHost {
+  override val label: String = "warm"
+  val warmed = ConcurrentHashMap.newKeySet<String>()
+  val threads = ConcurrentHashMap.newKeySet<String>()
+  val calls = AtomicInteger()
+  /** Counts warms that have FINISHED. Entry is not completion — see [drain]. */
+  val done = AtomicInteger()
+
+  override fun warmBakedRender(previewId: String) {
+    calls.incrementAndGet()
+    warmed.add(previewId)
+    threads.add(Thread.currentThread().name)
+    gate?.await(5, TimeUnit.SECONDS)
+    try {
+      if (fail) throw IllegalStateException("branch blip")
+    } finally {
+      done.incrementAndGet()
+    }
+  }
+
+  // Unused by the warmer, which only ever calls [warmBakedRender] — that narrowness is the
+  // contract: warming must never render, and never wake a daemon.
+  override fun render(previewId: String, overrides: PreviewOverrides): RenderOutcome =
+    throw AssertionError("the warmer must never render")
+
+  override fun subscribeStream(
+    previewId: String,
+    overrides: PreviewOverrides,
+    codec: StreamCodec?,
+    maxFps: Int?,
+    onUnavailable: ((String) -> Unit)?,
+    onFrame: (StreamFrameParams) -> Unit,
+  ): StreamHandle? = throw AssertionError("the warmer must never stream")
+
+  override fun activeStreamCount(): Int = 0
+
+  override fun close() {}
+}
+
+/**
+ * Wait for [expected] warms to FINISH, then stop the pool.
+ *
+ * Deliberately on `done`, not `calls`: a worker increments `calls` on entry and populates the
+ * recorded sets after it, so waiting on entry lets `stop()` — which does not await termination —
+ * race a worker that has not written its result yet, and the assertions flake.
+ */
+private fun drain(warmer: ServeThumbWarmer, host: WarmHost, expected: Int) {
+  val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+  while (host.done.get() < expected && System.nanoTime() < deadline) Thread.sleep(5)
+  assertEquals(expected, host.done.get(), "every queued warm finished before the pool stopped")
+  warmer.stop()
+}
+
 /**
  * The staging tag behind [ServeBundleHost]'s `.partial` naming.
  *
@@ -201,15 +194,13 @@ class ServeThumbWarmerTest {
  * concurrent fills stage to different temp files and only the atomic move races. A tag that can
  * repeat puts both writers back on one file and silently undoes that.
  */
-class ServeBundleHostInstanceTagTest {
-  @Test
-  fun `every staging tag is distinct`() {
+val ServeBundleHostInstanceTagTest by testSuite {
+  test("every staging tag is distinct") {
     val tags = (1..10_000).map { ServeBundleHost.nextInstanceTag() }
     assertEquals(tags.size, tags.toSet().size, "a repeated tag would re-share one .partial file")
   }
 
-  @Test
-  fun `tags are usable as a file name segment`() {
+  test("tags are usable as a file name segment") {
     // They are interpolated straight into a path, so anything needing escaping would be a bug.
     assertTrue(ServeBundleHost.nextInstanceTag().all { it.isLetterOrDigit() || it == '-' })
   }

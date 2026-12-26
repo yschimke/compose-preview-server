@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -9,14 +9,8 @@ import kotlin.test.assertTrue
  * Catalogs discovered from a nominated GitHub project ([ServeCatalogRegistry]) — the parse, and the
  * three delegations the normaliser refuses to make. No network: the document arrives as bytes.
  */
-class ServeCatalogRegistryTest {
-
-  private fun bytesOf(json: String): (String, Long) -> ByteArray? = { _, _ -> json.toByteArray() }
-
-  private fun nomination(repo: String) = ServeCatalogRegistry.Nomination(repo)
-
-  @Test
-  fun `a registry contributes its listed catalogs, pinned to its own repo`() {
+val ServeCatalogRegistryTest by testSuite {
+  test("a registry contributes its listed catalogs, pinned to its own repo") {
     val problems = mutableListOf<String>()
     val contribution =
       ServeCatalogRegistry.fetch(
@@ -45,8 +39,7 @@ class ServeCatalogRegistryTest {
     assertEquals(emptyList(), problems)
   }
 
-  @Test
-  fun `an entry naming another repo is dropped, not served`() {
+  test("an entry naming another repo is dropped, not served") {
     val problems = mutableListOf<String>()
     val contribution =
       ServeCatalogRegistry.normalize(
@@ -67,8 +60,7 @@ class ServeCatalogRegistryTest {
     assertTrue(problems.single().contains("names someone/else"))
   }
 
-  @Test
-  fun `attribution repos are stripped, so a group claim can only cover the registry itself`() {
+  test("attribution repos are stripped, so a group claim can only cover the registry itself") {
     val contribution =
       ServeCatalogRegistry.normalize(
         "yschimke/compose-preview-imports",
@@ -91,8 +83,7 @@ class ServeCatalogRegistryTest {
     assertEquals("Imported apps", contribution.homeGroup(entry)!!.heading)
   }
 
-  @Test
-  fun `a claim on a group the registry does not declare falls back to the owner heading`() {
+  test("a claim on a group the registry does not declare falls back to the owner heading") {
     val contribution =
       ServeCatalogRegistry.normalize(
         "yschimke/compose-preview-imports",
@@ -108,8 +99,7 @@ class ServeCatalogRegistryTest {
     assertNull(contribution.homeGroup(entry))
   }
 
-  @Test
-  fun `a malformed entry is dropped with a reason and the rest still serve`() {
+  test("a malformed entry is dropped with a reason and the rest still serve") {
     val problems = mutableListOf<String>()
     val contribution =
       ServeCatalogRegistry.normalize(
@@ -129,8 +119,7 @@ class ServeCatalogRegistryTest {
     assertEquals(2, problems.size)
   }
 
-  @Test
-  fun `an unreadable or absent document contributes nothing rather than failing the boot`() {
+  test("an unreadable or absent document contributes nothing rather than failing the boot") {
     val problems = mutableListOf<String>()
     assertNull(ServeCatalogRegistry.fetch(nomination("a/b"), { _, _ -> null }, problems::add))
     // Best-effort BEHAVIOUR, but never silent: a boot read of a live registry that came back with
@@ -148,8 +137,7 @@ class ServeCatalogRegistryTest {
     assertTrue(problems.single().contains("not readable"))
   }
 
-  @Test
-  fun `only well-formed owner slash repo values are nominated`() {
+  test("only well-formed owner slash repo values are nominated") {
     val problems = mutableListOf<String>()
     assertEquals(
       listOf(nomination("yschimke/compose-preview-imports"), nomination("a/b")),
@@ -161,8 +149,7 @@ class ServeCatalogRegistryTest {
     assertTrue(problems.single().contains("not-a-repo"))
   }
 
-  @Test
-  fun `a nomination may name its own ref, and a traversal is not a ref`() {
+  test("a nomination may name its own ref, and a traversal is not a ref") {
     val problems = mutableListOf<String>()
     assertEquals(
       listOf(ServeCatalogRegistry.Nomination("a/b", "release/2.x")),
@@ -171,8 +158,7 @@ class ServeCatalogRegistryTest {
     assertTrue(problems.single().contains("usable ref"))
   }
 
-  @Test
-  fun `the document is read from the first ref that answers, HEAD first`() {
+  test("the document is read from the first ref that answers, HEAD first") {
     // HEAD is raw's alias for the default branch, which is the question being asked, so it goes
     // first. main/master follow for the case that bit once: a registry repo whose default branch
     // pointed elsewhere, so HEAD faithfully served a tree without the freshly-merged document and
@@ -202,3 +188,7 @@ class ServeCatalogRegistryTest {
     assertEquals(listOf("ok"), contribution.entries.map { it.system })
   }
 }
+
+private fun bytesOf(json: String): (String, Long) -> ByteArray? = { _, _ -> json.toByteArray() }
+
+private fun nomination(repo: String) = ServeCatalogRegistry.Nomination(repo)

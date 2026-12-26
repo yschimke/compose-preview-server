@@ -1,5 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.discovery.ExportProjectionJson
 import ee.schimke.composeai.uibuilder.export.CatalogComposeSourceExportAdapters
 import ee.schimke.composeai.uibuilder.export.CatalogScreenStructure
@@ -22,7 +23,6 @@ import ee.schimke.composeai.uibuilder.protocol.ThemeV1
 import ee.schimke.composeai.uibuilder.service.AuthenticatedUiBuilderActor
 import ee.schimke.composeai.uibuilder.service.RevisionPinnedUiBuilderExport
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -37,10 +37,8 @@ import kotlinx.serialization.json.JsonObject
  * receiver-scoped slots) or to `ScreenDocumentProjection` (the card content `Box`) surface here as
  * a red golden.
  */
-class ScreenGeneratorComposeExportExecutorTest {
-
-  @Test
-  fun `semantic loops and reusable components have identical browser and service source`() {
+val ScreenGeneratorComposeExportExecutorTest by testSuite {
+  test("semantic loops and reusable components have identical browser and service source") {
     val root =
       generateSequence(File(".").absoluteFile) { it.parentFile }
         .first { File(it, "docs/design/fixtures/ui-builder/m3-catalog-components-v1.json").isFile }
@@ -65,7 +63,7 @@ class ScreenGeneratorComposeExportExecutorTest {
         browser is ScreenExportGate.Outcome.Refused &&
           browser.reasons.any { "shared generator support" in it },
       )
-      return
+      return@test
     }
     // A second gate below the vocabulary: `ScreenDocumentProjection` refuses repetitions, component
     // instances, event bindings and state-bound properties unless
@@ -78,7 +76,7 @@ class ScreenGeneratorComposeExportExecutorTest {
         browser is ScreenExportGate.Outcome.Refused &&
           browser.reasons.any { "disabled in this build" in it },
       )
-      return
+      return@test
     }
     val artifact =
       ScreenGeneratorComposeExportExecutor(
@@ -110,47 +108,7 @@ class ScreenGeneratorComposeExportExecutorTest {
     assertTrue(artifact.content.orEmpty().contains("private fun Pair("))
   }
 
-  private val catalog =
-    CatalogCapabilityV1.Builder(
-        "compose-catalog-capabilities/v1",
-        CatalogBenchmarkV1.Builder("test", "source", "test-catalog", "candidate", "candidate")
-          .build(),
-        emptyList(),
-      )
-      .also {
-        it.exportCapabilities =
-          ExportCapabilitiesV1.Builder()
-            .also {
-              it.composeCode = true
-              it.svg = false
-              it.png = false
-            }
-            .build()
-      }
-      .build()
-
-  private fun export(
-    document: DesignDocumentV1 = ScreenGeneratorScreenFixture.document(),
-    catalog: CatalogCapabilityV1 = this.catalog,
-    components: (String) -> ComponentRecordSource.Lookup = {
-      ComponentRecordSource.Lookup.Found(ScreenGeneratorScreenFixture.components())
-    },
-  ) =
-    ScreenGeneratorComposeExportExecutor(components, ScreenGeneratorScreenFixture.PACKAGE_NAME)
-      .export(
-        RevisionPinnedUiBuilderExport(
-          actor = AuthenticatedUiBuilderActor("tester"),
-          designId = document.id,
-          revision = document.revision,
-          documentHash = "hash",
-          document = document,
-          catalog = catalog,
-          format = ExportFormatV1.COMPOSE,
-        ),
-      )
-
-  @Test
-  fun `a design document exports as the complete screen, with no diagnostic at all`() {
+  test("a design document exports as the complete screen, with no diagnostic at all") {
     val artifact = export()
     assertEquals(EXPECTED_SOURCE, artifact.content)
     assertEquals(emptyList(), artifact.diagnostics)
@@ -159,8 +117,7 @@ class ScreenGeneratorComposeExportExecutorTest {
     assertEquals(ExportEncodingV1.UTF8, artifact.encoding)
   }
 
-  @Test
-  fun `an unknown catalog source adapter refuses rather than falling back`() {
+  test("an unknown catalog source adapter refuses rather than falling back") {
     val unknownCatalog =
       catalog
         .newBuilder()
@@ -170,7 +127,7 @@ class ScreenGeneratorComposeExportExecutorTest {
         }
         .build()
 
-    val artifact = export(catalog = unknownCatalog)
+    val artifact = export(exportCatalog = unknownCatalog)
 
     assertTrue(artifact.content.orEmpty().contains("other-compose/v7"))
     assertEquals(
@@ -186,8 +143,7 @@ class ScreenGeneratorComposeExportExecutorTest {
    * writes `Text`'s `text` from a `label` property the record has no parameter for, so only the
    * projected route can produce `Text(text = "Go")`.
    */
-  @Test
-  fun `a catalog publishing export projections exports through them`() {
+  test("a catalog publishing export projections exports through them") {
     val projection =
       Json.parseToJsonElement(
         """
@@ -217,7 +173,7 @@ class ScreenGeneratorComposeExportExecutorTest {
             ),
         )
 
-    val artifact = export(document = document, catalog = recordsCatalog(semantics))
+    val artifact = export(document = document, exportCatalog = recordsCatalog(semantics))
 
     val gate =
       ScreenExportGate.export(
@@ -243,7 +199,8 @@ class ScreenGeneratorComposeExportExecutorTest {
     assertTrue(artifact.content.orEmpty().contains("Text(text = \"Go\")"), artifact.content)
     assertEquals(emptyList(), artifact.diagnostics)
     // The same design on the same adapter with no projection published takes the record path.
-    val unprojected = export(document = document, catalog = recordsCatalog(JsonObject(emptyMap())))
+    val unprojected =
+      export(document = document, exportCatalog = recordsCatalog(JsonObject(emptyMap())))
     assertFalse(unprojected.content.orEmpty().contains("Text(text = \"Go\")"), unprojected.content)
   }
 
@@ -251,8 +208,7 @@ class ScreenGeneratorComposeExportExecutorTest {
    * A projection-publishing catalog with no record refuses as the record path does, naming the flag
    * that configures one rather than a generic "no usable record".
    */
-  @Test
-  fun `a projected catalog with no record says how to configure one`() {
+  test("a projected catalog with no record says how to configure one") {
     val projection =
       Json.parseToJsonElement(
         """{ "targets": [ { "record": "test-catalog/androidx.compose.material3.TextKt.Text" } ] }""",
@@ -267,7 +223,7 @@ class ScreenGeneratorComposeExportExecutorTest {
 
     val artifact =
       export(
-        catalog = recordsCatalog(semantics),
+        exportCatalog = recordsCatalog(semantics),
         components = { ComponentRecordSource.Lookup.Unconfigured },
       )
 
@@ -280,31 +236,18 @@ class ScreenGeneratorComposeExportExecutorTest {
   }
 
   /** The same adapter with no projection published keeps the record path, byte for byte. */
-  @Test
-  fun `a component-record catalog publishing no projection keeps the record export`() {
-    assertEquals(EXPECTED_SOURCE, export(catalog = recordsCatalog(JsonObject(emptyMap()))).content)
+  test("a component-record catalog publishing no projection keeps the record export") {
+    assertEquals(
+      EXPECTED_SOURCE,
+      export(exportCatalog = recordsCatalog(JsonObject(emptyMap()))).content,
+    )
   }
-
-  private fun recordsCatalog(semantics: JsonObject): CatalogCapabilityV1 =
-    catalog
-      .newBuilder()
-      .also {
-        it.statusSemantics = semantics
-        it.composeSourceExport =
-          ComposeSourceExportCapabilityV1.Builder(
-              CatalogComposeSourceExportAdapters.COMPONENT_RECORDS,
-              CatalogComposeSourceExportAdapters.COMPONENT_RECORDS_V1,
-            )
-            .build()
-      }
-      .build()
 
   /**
    * A themed `m3/surface` exports wrapped in `MaterialTheme`; the projection's added
    * `MaterialTheme` record must reach this executor's generator call too.
    */
-  @Test
-  fun `a themed surface exports its theme, as the browser does`() {
+  test("a themed surface exports its theme, as the browser does") {
     val document = themedDocument()
     val record = ExportRecords.m3Catalog()
     val browser = ScreenExportGate.export(document, record)
@@ -336,8 +279,7 @@ class ScreenGeneratorComposeExportExecutorTest {
    * Lanes compiling against a Compose Desktop bundle ask for desktop typefaces (`GoogleFont` is
    * Android-only); this is the native preview's and `design render --local`'s generation.
    */
-  @Test
-  fun `a desktop lane writes a theme typeface as a system-font lookup and says so`() {
+  test("a desktop lane writes a theme typeface as a system-font lookup and says so") {
     val record = ExportRecords.m3Catalog()
     val executor =
       ScreenGeneratorComposeExportExecutor(
@@ -361,13 +303,11 @@ class ScreenGeneratorComposeExportExecutorTest {
     assertEquals(emptyList(), android.systemFontFamilies)
   }
 
-  @Test
-  fun `the same document exports byte-identically twice`() {
+  test("the same document exports byte-identically twice") {
     assertEquals(export().contentDigest, export().contentDigest)
   }
 
-  @Test
-  fun `a host with no component record says so, rather than refusing every node`() {
+  test("a host with no component record says so, rather than refusing every node") {
     val artifact = export(components = { ComponentRecordSource.Lookup.Unconfigured })
     val diagnostic = artifact.diagnostics.single()
     assertEquals(DiagnosticSeverityV1.ERROR, diagnostic.severity)
@@ -375,8 +315,7 @@ class ScreenGeneratorComposeExportExecutorTest {
     assertTrue(diagnostic.message.contains("catalog `test-catalog`"), diagnostic.message)
   }
 
-  @Test
-  fun `a configured record that will not load names the path, not the flag`() {
+  test("a configured record that will not load names the path, not the flag") {
     // An operator who never passed `--ui-builder-components` must be told to; one who passed a
     // mistyped path needs the path.
     val artifact =
@@ -386,8 +325,7 @@ class ScreenGeneratorComposeExportExecutorTest {
     assertFalse(message.contains("--ui-builder-components"), message)
   }
 
-  @Test
-  fun `an unexpressible value is an error naming the node, not a warning about the file`() {
+  test("an unexpressible value is an error naming the node, not a warning about the file") {
     val document = ScreenGeneratorScreenFixture.document()
     val artifact =
       export(
@@ -412,8 +350,7 @@ class ScreenGeneratorComposeExportExecutorTest {
     assertTrue(artifact.content.startsWith("// node `text`.`text` reads"), artifact.content)
   }
 
-  @Test
-  fun `a record on an unreadable schema refuses per export, naming the version`() {
+  test("a record on an unreadable schema refuses per export, naming the version") {
     // The version is checked per request, so a repaired file is seen on the next request.
     val artifact =
       export(
@@ -431,8 +368,7 @@ class ScreenGeneratorComposeExportExecutorTest {
     assertTrue(diagnostic.message.contains("is schema 99"), diagnostic.message)
   }
 
-  @Test
-  fun `a node the catalog cannot place is a separate code from one it cannot express`() {
+  test("a node the catalog cannot place is a separate code from one it cannot express") {
     val document = ScreenGeneratorScreenFixture.document()
     val artifact =
       export(
@@ -454,8 +390,7 @@ class ScreenGeneratorComposeExportExecutorTest {
     assertEquals("no component `m3/marquee` in this catalog", diagnostic.message)
   }
 
-  @Test
-  fun `the default package is the one the preview adapter imports from`() {
+  test("the default package is the one the preview adapter imports from") {
     // Must match the package `UiBuilderGeneratedPreviewAdapter` imports; the golden passes one
     // explicitly and would not catch a different default.
     val document = ScreenGeneratorScreenFixture.document()
@@ -481,8 +416,7 @@ class ScreenGeneratorComposeExportExecutorTest {
     )
   }
 
-  @Test
-  fun `a refusal keeps every physical line commented, whatever the document put in it`() {
+  test("a refusal keeps every physical line commented, whatever the document put in it") {
     // A refusal quotes document text, and a newline in it must not leave the rest uncommented.
     val document = ScreenGeneratorScreenFixture.document()
     val artifact =
@@ -509,17 +443,113 @@ class ScreenGeneratorComposeExportExecutorTest {
     assertTrue(lines.all { it.startsWith("// ") }, artifact.content)
   }
 
-  private companion object {
-    /**
-     * Long lines, deliberately unformatted.
-     *
-     * The generator prints one call per line and does not wrap, because a formatter is a better
-     * formatter than a code generator: ktfmt reads the whole file and knows where a break helps,
-     * and a generator guessing at line breaks produces output a formatter then rewrites — two
-     * layouts for one file, and a golden that drifts against whichever ran last.
-     */
-    val EXPECTED_SOURCE =
-      """
+  /**
+   * A design that named devices gets one `@Preview(device = …)` per id, plus its own frame — the
+   * size its author approved.
+   */
+  test("a named device set becomes one Preview each, beside the design's own frame") {
+    val base = ScreenGeneratorScreenFixture.document()
+    val document =
+      base.copy(
+        environment =
+          base.environment.copy(
+            theme = ThemeV1.DARK,
+            exportDevices = listOf("id:pixel_6", "id:pixel_fold"),
+          ),
+      )
+
+    val source = export(document).content
+
+    assertTrue("""device = "id:pixel_6"""" in source, source)
+    assertTrue("""device = "id:pixel_fold"""" in source, source)
+    // The frame the design was drawn at, on its own wrapper.
+    assertTrue("widthDp = 400," in source, source)
+    assertTrue("heightDp = 800," in source, source)
+    assertTrue("UI_MODE_NIGHT_YES" in source, source)
+    // …and not on the device wrappers, which supply their own geometry.
+    val fanOut = source.substringAfter("""device = "id:pixel_6"""")
+    assertFalse("widthDp" in fanOut, fanOut)
+  }
+
+  /** A design that named none gets no `@Preview`, as the golden above pins. */
+  test("a design naming no devices still carries no preview at all") {
+    val source = export().content
+
+    assertFalse("@Preview" in source, source)
+  }
+
+  test("repeated refusals collapse into one line with a count") {
+    assertEquals(
+      listOf("no component `m3/text` in this catalog (×3)", "`m3/icon` has no slot `x`"),
+      ScreenGeneratorComposeExportExecutor.summarizeUnproven(
+        listOf(
+          "no component `m3/text` in this catalog",
+          "`m3/icon` has no slot `x`",
+          "no component `m3/text` in this catalog",
+          "no component `m3/text` in this catalog",
+        ),
+        "m3-catalog",
+        designComponentIds = setOf("m3/text", "m3/icon"),
+        recordComponentIds = setOf("m3/icon"),
+      ),
+    )
+  }
+
+  test("a record that proves none of the design's components is named as the wrong file") {
+    val summary =
+      ScreenGeneratorComposeExportExecutor.summarizeUnproven(
+        listOf(
+          "no component `m3/text` in this catalog",
+          "no component `m3/icon` in this catalog",
+          "no component `m3/text` in this catalog",
+        ),
+        "m3-catalog",
+        designComponentIds = setOf("m3/text", "m3/icon", "layout/column"),
+        recordComponentIds = setOf("Button/Filled", "Card/Outlined", "layout/column"),
+      )
+
+    assertTrue(
+      summary.first().let {
+        "proves none of this design's 2 components" in it &&
+          "`Button/Filled`" in it &&
+          "`m3/icon`" in it &&
+          "discovery" in it
+      },
+      summary.first(),
+    )
+    assertEquals(
+      listOf(
+        "no component `m3/text` in this catalog (×2)",
+        "no component `m3/icon` in this catalog",
+      ),
+      summary.drop(1),
+    )
+  }
+
+  test("one missing component in an otherwise proven design is not blamed on the file") {
+    val reasons = listOf("no component `m3/navigation-suite-item` in this catalog")
+    assertEquals(
+      reasons,
+      ScreenGeneratorComposeExportExecutor.summarizeUnproven(
+        reasons,
+        "m3-catalog",
+        designComponentIds = setOf("m3/text", "m3/navigation-suite-item"),
+        recordComponentIds = setOf("m3/text"),
+      ),
+    )
+  }
+}
+
+/**
+ * Long lines, deliberately unformatted.
+ *
+ * The generator prints one call per line and does not wrap, because a formatter is a better
+ * formatter than a code generator: ktfmt reads the whole file and knows where a break helps, and a
+ * generator guessing at line breaks produces output a formatter then rewrites — two layouts for one
+ * file, and a golden that drifts against whichever ran last.
+ */
+private val EXPECTED_SOURCE =
+  """
 // Generated by compose-preview serve from a UI-builder design.
 // Design screen-generator-fixture revision 7
 // Document SHA-256: hash
@@ -558,113 +588,64 @@ fun ScheduleOperations() {
     }
 }
 """
-        .trimStart('\n')
-  }
+    .trimStart('\n')
 
-  /**
-   * A design that named devices gets one `@Preview(device = …)` per id, plus its own frame — the
-   * size its author approved.
-   */
-  @Test
-  fun `a named device set becomes one Preview each, beside the design's own frame`() {
-    val base = ScreenGeneratorScreenFixture.document()
-    val document =
-      base.copy(
-        environment =
-          base.environment.copy(
-            theme = ThemeV1.DARK,
-            exportDevices = listOf("id:pixel_6", "id:pixel_fold"),
-          ),
-      )
+private val catalog =
+  CatalogCapabilityV1.Builder(
+      "compose-catalog-capabilities/v1",
+      CatalogBenchmarkV1.Builder("test", "source", "test-catalog", "candidate", "candidate")
+        .build(),
+      emptyList(),
+    )
+    .also {
+      it.exportCapabilities =
+        ExportCapabilitiesV1.Builder()
+          .also {
+            it.composeCode = true
+            it.svg = false
+            it.png = false
+          }
+          .build()
+    }
+    .build()
 
-    val source = export(document).content
-
-    assertTrue("""device = "id:pixel_6"""" in source, source)
-    assertTrue("""device = "id:pixel_fold"""" in source, source)
-    // The frame the design was drawn at, on its own wrapper.
-    assertTrue("widthDp = 400," in source, source)
-    assertTrue("heightDp = 800," in source, source)
-    assertTrue("UI_MODE_NIGHT_YES" in source, source)
-    // …and not on the device wrappers, which supply their own geometry.
-    val fanOut = source.substringAfter("""device = "id:pixel_6"""")
-    assertFalse("widthDp" in fanOut, fanOut)
-  }
-
-  /** A design that named none gets no `@Preview`, as the golden above pins. */
-  @Test
-  fun `a design naming no devices still carries no preview at all`() {
-    val source = export().content
-
-    assertFalse("@Preview" in source, source)
-  }
-
-  @Test
-  fun `repeated refusals collapse into one line with a count`() {
-    assertEquals(
-      listOf("no component `m3/text` in this catalog (×3)", "`m3/icon` has no slot `x`"),
-      ScreenGeneratorComposeExportExecutor.summarizeUnproven(
-        listOf(
-          "no component `m3/text` in this catalog",
-          "`m3/icon` has no slot `x`",
-          "no component `m3/text` in this catalog",
-          "no component `m3/text` in this catalog",
-        ),
-        "m3-catalog",
-        designComponentIds = setOf("m3/text", "m3/icon"),
-        recordComponentIds = setOf("m3/icon"),
+private fun export(
+  document: DesignDocumentV1 = ScreenGeneratorScreenFixture.document(),
+  exportCatalog: CatalogCapabilityV1 = catalog,
+  components: (String) -> ComponentRecordSource.Lookup = {
+    ComponentRecordSource.Lookup.Found(ScreenGeneratorScreenFixture.components())
+  },
+) =
+  ScreenGeneratorComposeExportExecutor(components, ScreenGeneratorScreenFixture.PACKAGE_NAME)
+    .export(
+      RevisionPinnedUiBuilderExport(
+        actor = AuthenticatedUiBuilderActor("tester"),
+        designId = document.id,
+        revision = document.revision,
+        documentHash = "hash",
+        document = document,
+        catalog = exportCatalog,
+        format = ExportFormatV1.COMPOSE,
       ),
     )
-  }
 
-  @Test
-  fun `a record that proves none of the design's components is named as the wrong file`() {
-    val summary =
-      ScreenGeneratorComposeExportExecutor.summarizeUnproven(
-        listOf(
-          "no component `m3/text` in this catalog",
-          "no component `m3/icon` in this catalog",
-          "no component `m3/text` in this catalog",
-        ),
-        "m3-catalog",
-        designComponentIds = setOf("m3/text", "m3/icon", "layout/column"),
-        recordComponentIds = setOf("Button/Filled", "Card/Outlined", "layout/column"),
-      )
+private fun recordsCatalog(semantics: JsonObject): CatalogCapabilityV1 =
+  catalog
+    .newBuilder()
+    .also {
+      it.statusSemantics = semantics
+      it.composeSourceExport =
+        ComposeSourceExportCapabilityV1.Builder(
+            CatalogComposeSourceExportAdapters.COMPONENT_RECORDS,
+            CatalogComposeSourceExportAdapters.COMPONENT_RECORDS_V1,
+          )
+          .build()
+    }
+    .build()
 
-    assertTrue(
-      summary.first().let {
-        "proves none of this design's 2 components" in it &&
-          "`Button/Filled`" in it &&
-          "`m3/icon`" in it &&
-          "discovery" in it
-      },
-      summary.first(),
-    )
-    assertEquals(
-      listOf(
-        "no component `m3/text` in this catalog (×2)",
-        "no component `m3/icon` in this catalog",
-      ),
-      summary.drop(1),
-    )
-  }
-
-  @Test
-  fun `one missing component in an otherwise proven design is not blamed on the file`() {
-    val reasons = listOf("no component `m3/navigation-suite-item` in this catalog")
-    assertEquals(
-      reasons,
-      ScreenGeneratorComposeExportExecutor.summarizeUnproven(
-        reasons,
-        "m3-catalog",
-        designComponentIds = setOf("m3/text", "m3/navigation-suite-item"),
-        recordComponentIds = setOf("m3/text"),
-      ),
-    )
-  }
-
-  private fun themedDocument(): DesignDocumentV1 =
-    Json.decodeFromString<DesignDocumentV1>(
-      """
+private fun themedDocument(): DesignDocumentV1 =
+  Json.decodeFromString<DesignDocumentV1>(
+    """
       {
         "schema": "compose-ui-builder-document/v1-candidate",
         "id": "themed", "title": "Themed", "revision": 0,
@@ -687,5 +668,4 @@ fun ScheduleOperations() {
         }
       }
       """,
-    )
-}
+  )

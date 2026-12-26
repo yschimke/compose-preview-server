@@ -1,9 +1,9 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.previewdata.PreviewModule
 import java.io.File
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -14,9 +14,8 @@ import kotlin.test.assertNull
  * It used to construct a whole `ServeCommand` to reach a function that reads no flags. Now it calls
  * the function.
  */
-class ServeWasmDiscoveryTest {
-  @Test
-  fun `wasm discovery connects an executable app to the preview module it depends on`() {
+val ServeWasmDiscoveryTest by testSuite {
+  test("wasm discovery connects an executable app to the preview module it depends on") {
     val root = Files.createTempDirectory("browse-wasm").toFile().also { it.deleteOnExit() }
     val ui = File(root, "shared/ui").apply { mkdirs() }
     val web = File(root, "webApp").apply { mkdirs() }

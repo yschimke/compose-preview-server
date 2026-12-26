@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -10,23 +10,8 @@ import kotlin.test.assertTrue
  * URL so the page is bookmarkable, shareable and Back-navigable. Structural assertions on emitted
  * script; behaviour is driven in a browser by `preview-harness/serve-lanes.spec.mjs`.
  */
-class ServeUrlStateTest {
-
-  private val sectioned =
-    listOf(
-      ServePreview("theme-light__ideal__default__light", "Theme light", section = "Themes"),
-      ServePreview("theme-dark__ideal__default__dark", "Theme dark", section = "Themes"),
-      ServePreview("button__ideal__default__light", "Button", section = "Components"),
-      ServePreview("button__ideal__default__dark", "Button", section = "Components"),
-    )
-
-  private val CHROME_TAG = """<script src="${ServeWebAssets.href("serve-chrome.js")}"></script>"""
-
-  private fun landing() =
-    ServeWeb.landingPage("meshcore-mobile", sectioned, token = "t", basePath = "/meshcore-mobile")
-
-  @Test
-  fun `catalog landing loads the shared url-state helper`() {
+val ServeUrlStateTest by testSuite {
+  test("catalog landing loads the shared url-state helper") {
     // `window.cpUrlState` ships in the page-shell bundle, emitted ahead of the surface's scripts;
     // the landing must load it before the filter script. Its behaviour is tested in
     // `cli/serve-web/test/chrome.test.ts`.
@@ -38,8 +23,7 @@ class ServeUrlStateTest {
     )
   }
 
-  @Test
-  fun `section tab and theme pick each push a history entry`() {
+  test("section tab and theme pick each push a history entry") {
     val html = landing()
     assertTrue(html.contains("pushUrl({ tab: current });"), "a tab click must push ?tab=")
     assertTrue(html.contains("pushUrl({ theme: theme });"), "a theme chip must push ?theme=")
@@ -47,8 +31,7 @@ class ServeUrlStateTest {
     // `cli/serve-web/test/bgToggle.test.ts`.
   }
 
-  @Test
-  fun `typing in the filter replaces rather than pushes`() {
+  test("typing in the filter replaces rather than pushes") {
     val html = landing()
     assertTrue(
       html.contains("replaceUrl({ q: input.value.trim() });"),
@@ -60,8 +43,7 @@ class ServeUrlStateTest {
     )
   }
 
-  @Test
-  fun `the url outranks the remembered tab and theme`() {
+  test("the url outranks the remembered tab and theme") {
     val html = landing()
     assertTrue(html.contains("""var urlTab = urlParam("tab");"""), html)
     assertTrue(html.contains("""var urlTheme = urlParam("theme");"""), html)
@@ -72,8 +54,7 @@ class ServeUrlStateTest {
     )
   }
 
-  @Test
-  fun `back and forward restore the whole selection without reloading`() {
+  test("back and forward restore the whole selection without reloading") {
     val html = landing()
     assertTrue(html.contains("urlState.onPop(function () {"), "the grid must handle popstate")
     // An entry that names no tab/theme falls back to what THIS load resolved to, not to whatever
@@ -108,9 +89,7 @@ class ServeUrlStateTest {
 
   // "Back restores the background this load opened with" is tested in
   // `cli/serve-web/test/bgToggle.test.ts` against the real element.
-
-  @Test
-  fun `the grid and viewer share Vue but load only their surface controls`() {
+  test("the grid and viewer share Vue but load only their surface controls") {
     val runtime = """<script src="${ServeWebAssets.href("vue-runtime.js")}"></script>"""
     val catalog = """<script src="${ServeWebAssets.href("catalog-components.js")}"></script>"""
     val viewer = """<script src="${ServeWebAssets.href("viewer-components.js")}"></script>"""
@@ -128,24 +107,21 @@ class ServeUrlStateTest {
     assertFalse(html.contains(catalog), "the viewer must not pay for catalog controls")
   }
 
-  @Test
-  fun `the pre-paint background script honours the url before the sticky choice`() {
+  test("the pre-paint background script honours the url before the sticky choice") {
     assertTrue(
       landing().contains("""var b=new URLSearchParams(location.search).get("bg")"""),
       "?bg= must be applied before first paint, like the sticky value it outranks",
     )
   }
 
-  @Test
-  fun `a catalog with no previews emits no url wiring`() {
+  test("a catalog with no previews emits no url wiring") {
     // The shell bundle is unconditional (it also carries the Page theme), so "no wiring" means no
     // filter script and no reader of the global.
     val empty = ServeWeb.landingPage("empty", emptyList(), token = "t")
     assertFalse(empty.contains("cpUrlState"), "nothing to select ⇒ no state to carry")
   }
 
-  @Test
-  fun `viewer loads the helper and lets the url outrank the remembered theme`() {
+  test("viewer loads the helper and lets the url outrank the remembered theme") {
     val preview = ServePreview("plain.Button", "button")
     val html = ServeWeb.viewerPage(preview, token = "t", siblings = listOf(preview))
     assertTrue(html.contains(CHROME_TAG), html)
@@ -158,8 +134,7 @@ class ServeUrlStateTest {
     )
   }
 
-  @Test
-  fun `viewer syncs its overrides into the page url and restores them on popstate`() {
+  test("viewer syncs its overrides into the page url and restores them on popstate") {
     val script = viewerSource()
     assertTrue(
       script.contains("function ownsUrlParam(name: string)"),
@@ -216,7 +191,17 @@ class ServeUrlStateTest {
       "the viewer owns only its own override params",
     )
   }
-
-  // The `/compare` wall's push/replace rules are tested as behaviour in
-  // `compareWallElement.test.ts`.
 }
+
+private val sectioned =
+  listOf(
+    ServePreview("theme-light__ideal__default__light", "Theme light", section = "Themes"),
+    ServePreview("theme-dark__ideal__default__dark", "Theme dark", section = "Themes"),
+    ServePreview("button__ideal__default__light", "Button", section = "Components"),
+    ServePreview("button__ideal__default__dark", "Button", section = "Components"),
+  )
+
+private val CHROME_TAG = """<script src="${ServeWebAssets.href("serve-chrome.js")}"></script>"""
+
+private fun landing() =
+  ServeWeb.landingPage("meshcore-mobile", sectioned, token = "t", basePath = "/meshcore-mobile")

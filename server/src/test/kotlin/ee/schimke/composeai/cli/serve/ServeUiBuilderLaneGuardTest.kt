@@ -1,11 +1,11 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.uibuilder.service.FileUiBuilderStateStorage
 import ee.schimke.composeai.uibuilder.service.UiBuilderDesignStateStore
 import ee.schimke.composeai.uibuilder.service.UiBuilderPersistenceException
 import java.io.File
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -19,19 +19,8 @@ import kotlin.test.assertTrue
  * hand-made `RuntimeException` would prove nothing about the storage that produced the outage in
  * yschimke/compose-preview-server#568.
  */
-class ServeUiBuilderLaneGuardTest {
-  private fun stateDirectory(): File = Files.createTempDirectory("ui-builder-guard").toFile()
-
-  private fun writeState(directory: File, content: String) {
-    File(directory, FileUiBuilderStateStorage.STATE_FILE).writeText(content)
-  }
-
-  /** What the lane does today: opening the storage and reading it is what throws. */
-  private fun open(directory: File): ByteArray? =
-    FileUiBuilderStateStorage(directory.toPath()).load()
-
-  @Test
-  fun `an oversize state file is a warning, not an exit`() {
+val ServeUiBuilderLaneGuardTest by testSuite {
+  test("an oversize state file is a warning, not an exit") {
     val directory = stateDirectory()
     writeState(directory, "x".repeat(4_096))
 
@@ -46,8 +35,7 @@ class ServeUiBuilderLaneGuardTest {
     assertTrue(warning.contains("Everything else on this host is unaffected"), warning)
   }
 
-  @Test
-  fun `the warning names all three recovery paths and the files they act on`() {
+  test("the warning names all three recovery paths and the files they act on") {
     val directory = stateDirectory()
 
     val warning = uiBuilderDisabledWarning(directory, UiBuilderPersistenceException("checksum"))
@@ -60,8 +48,7 @@ class ServeUiBuilderLaneGuardTest {
     assertTrue(warning.contains("copy it first"), warning)
   }
 
-  @Test
-  fun `a migration that did not finish is named on the recovery path it fails on`() {
+  test("a migration that did not finish is named on the recovery path it fails on") {
     val directory = stateDirectory()
     writeState(directory, "{ this is not json")
     // What a migration that wrote designs and never reached its marker leaves behind.
@@ -73,8 +60,7 @@ class ServeUiBuilderLaneGuardTest {
     assertTrue(warning.contains("did not finish"), warning)
   }
 
-  @Test
-  fun `a migration that renamed the state and never reached its marker points at the rename`() {
+  test("a migration that renamed the state and never reached its marker points at the rename") {
     val directory = stateDirectory()
     // The window the migration's own ordering creates: the legacy file is renamed before the marker
     // is written, so that a rename that failed can be retried rather than half-committed. If the
@@ -98,15 +84,13 @@ class ServeUiBuilderLaneGuardTest {
     assertTrue(warning.contains("${directory.path}/designs.aside"), warning)
   }
 
-  @Test
-  fun `a failure with no message still names something an operator can search for`() {
+  test("a failure with no message still names something an operator can search for") {
     val warning = uiBuilderDisabledWarning(stateDirectory(), UiBuilderPersistenceException(""))
 
     assertTrue(warning.contains("UiBuilderPersistenceException"), warning)
   }
 
-  @Test
-  fun `a corrupt state file throws where the lane opens it, and reads back for diagnosis`() {
+  test("a corrupt state file throws where the lane opens it, and reads back for diagnosis") {
     val directory = stateDirectory()
     writeState(directory, "{ this is not json")
 
@@ -119,13 +103,11 @@ class ServeUiBuilderLaneGuardTest {
     )
   }
 
-  @Test
-  fun `an empty state directory opens to nothing rather than failing`() {
+  test("an empty state directory opens to nothing rather than failing") {
     assertEquals(null, open(stateDirectory()), "a first start has no state and is not a failure")
   }
 
-  @Test
-  fun `on the per-design store the remedies are the store's, not the old file's`() {
+  test("on the per-design store the remedies are the store's, not the old file's") {
     val directory = stateDirectory()
     UiBuilderDesignStateStore.open(directory.toPath())
     File(directory, "designs").mkdirs()
@@ -150,8 +132,7 @@ class ServeUiBuilderLaneGuardTest {
     )
   }
 
-  @Test
-  fun `a migrated store offers the file it was migrated from as the rollback`() {
+  test("a migrated store offers the file it was migrated from as the rollback") {
     val directory = stateDirectory()
     UiBuilderDesignStateStore.open(directory.toPath())
     File(directory, "designs").mkdirs()
@@ -173,8 +154,7 @@ class ServeUiBuilderLaneGuardTest {
     )
   }
 
-  @Test
-  fun `a store that has never held a design still says how to start empty`() {
+  test("a store that has never held a design still says how to start empty") {
     val directory = stateDirectory()
     // `designs/` is not created until the first commit, and `mv` on a path that is not there fails
     // — which, chained with `&&`, would stop the marker being moved at all and send the operator
@@ -195,3 +175,12 @@ class ServeUiBuilderLaneGuardTest {
     assertFalse(rollback.contains("designs.v3"), rollback)
   }
 }
+
+private fun stateDirectory(): File = Files.createTempDirectory("ui-builder-guard").toFile()
+
+private fun writeState(directory: File, content: String) {
+  File(directory, FileUiBuilderStateStorage.STATE_FILE).writeText(content)
+}
+
+/** What the lane does today: opening the storage and reading it is what throws. */
+private fun open(directory: File): ByteArray? = FileUiBuilderStateStorage(directory.toPath()).load()

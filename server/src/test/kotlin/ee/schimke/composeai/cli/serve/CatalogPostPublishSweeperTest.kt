@@ -1,19 +1,17 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class CatalogPostPublishSweeperTest {
-
-  @Test
-  fun `per-catalog publications during initial load skip sweeps until startup finishes`() {
+val CatalogPostPublishSweeperTest by testSuite {
+  test("per-catalog publications during initial load skip sweeps until startup finishes") {
     val sweeps = mutableListOf<Boolean>()
     val events = mutableListOf<String>()
     val exec = Executors.newSingleThreadExecutor()
@@ -46,8 +44,7 @@ class CatalogPostPublishSweeperTest {
     }
   }
 
-  @Test
-  fun `finishInitialLoad invokes afterUnblock without waiting for a slow background sweep`() {
+  test("finishInitialLoad invokes afterUnblock without waiting for a slow background sweep") {
     val sweepStarted = CountDownLatch(1)
     val releaseSweep = CountDownLatch(1)
     val unblocked = AtomicBoolean(false)
@@ -73,8 +70,7 @@ class CatalogPostPublishSweeperTest {
     }
   }
 
-  @Test
-  fun `bursts of post-startup publications coalesce onto the background executor`() {
+  test("bursts of post-startup publications coalesce onto the background executor") {
     val sweepStarted = CountDownLatch(1)
     val releaseFirstSweep = CountDownLatch(1)
     val allSweepsDone = CountDownLatch(2)
@@ -109,8 +105,7 @@ class CatalogPostPublishSweeperTest {
     }
   }
 
-  @Test
-  fun `cancelInitialLoad suppresses the startup sweep when the loader shuts down early`() {
+  test("cancelInitialLoad suppresses the startup sweep when the loader shuts down early") {
     val sweeps = AtomicInteger()
     val sweeper = CatalogPostPublishSweeper(sweep = { sweeps.incrementAndGet() })
 

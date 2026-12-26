@@ -1,5 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.PreviewOverrides
 import ee.schimke.composeai.daemon.protocol.RemoteComposePlayerKind
 import ee.schimke.composeai.imagecrop.ContentCrop
@@ -7,38 +8,13 @@ import ee.schimke.composeai.imagecrop.CropOffset
 import ee.schimke.composeai.imagecrop.RenderSize
 import ee.schimke.composeai.imagecrop.WindowSize
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class ServeBundleHostTest {
-
-  private fun bundle(vararg previews: Pair<String, ByteArray>): File {
-    val dir = java.nio.file.Files.createTempDirectory("bundle").toFile().also { it.deleteOnExit() }
-    File(dir, "index.html").writeText("<html></html>")
-    val previewsDir = File(dir, "previews").apply { mkdirs() }
-    previews.forEach { (id, png) ->
-      File(previewsDir, "$id.png").apply { parentFile?.mkdirs() }.writeBytes(png)
-    }
-    return dir
-  }
-
-  /** A bundle carrying `annotations/index.json` — the published typography over its baked frame. */
-  private fun annotatedBundle(previewId: String, vararg records: String): File {
-    val dir = bundle(previewId to byteArrayOf(4, 2))
-    File(dir, ServeAnnotationStore.DIRECTORY).mkdirs()
-    File(dir, "${ServeAnnotationStore.DIRECTORY}/${ServeAnnotationStore.INDEX_FILE}")
-      .writeText(
-        """{"schema":"compose-preview-annotations/v1",
-           "previews":{"$previewId":[${records.joinToString(",")}]}}""",
-      )
-    return dir
-  }
-
-  @Test
-  fun `the known-difference document a host serves is the one its generation was built on`() {
+val ServeBundleHostTest by testSuite {
+  test("the known-difference document a host serves is the one its generation was built on") {
     // A refresh swaps the staged directory before registering a rebuilt host, while everything else
     // this host serves was read at build time. Reading this file per call would pair a new document
     // with an old inventory, producing false `orphaned-target` findings; a rebuild delivers the
@@ -63,15 +39,7 @@ class ServeBundleHostTest {
     assertEquals(built, served.text, "the host serves its own generation's document")
   }
 
-  private val typographyRecord =
-    """{"kind":"typography","bounds":{"x":4,"y":6,"width":40,"height":12},
-       "label":"bodyMedium 14sp/20","role":"Label"}"""
-
-  private val layoutRecord =
-    """{"kind":"layout","bounds":{"x":0,"y":0,"width":80,"height":32},"label":"pad 16dp"}"""
-
-  @Test
-  fun `published typography answers the annotations lane without a daemon`() {
+  test("published typography answers the annotations lane without a daemon") {
     // A published catalog measured typography over the PNG this host serves, so the Typography
     // layer has a source without a semantics tree.
     val host = ServeBundleHost(annotatedBundle("button__light", typographyRecord), label = "b")
@@ -84,8 +52,7 @@ class ServeBundleHostTest {
     assertTrue(json.contains("\"tags\""), "the tag index travels with the annotations")
   }
 
-  @Test
-  fun `the annotations lane draws only the kinds the overlay has layers for`() {
+  test("the annotations lane draws only the kinds the overlay has layers for") {
     // `layout` is published for the compare page; `<cp-inspect-layers>` has no layout layer, so it
     // would land under no heading.
     val host =
@@ -102,8 +69,7 @@ class ServeBundleHostTest {
     assertFalse(json.contains("pad 16dp"))
   }
 
-  @Test
-  fun `a bundle with nothing published keeps the annotations lane unavailable`() {
+  test("a bundle with nothing published keeps the annotations lane unavailable") {
     // Layout-only, an unannotated preview, and an id this host doesn't carry: all three must report
     // NotFound so the viewer omits the control rather than offering one that draws an empty legend.
     val layoutOnly = ServeBundleHost(annotatedBundle("button__light", layoutRecord), label = "b")
@@ -128,8 +94,7 @@ class ServeBundleHostTest {
     )
   }
 
-  @Test
-  fun `a session with no staging lane is never waiting for a published comparison`() {
+  test("a session with no staging lane is never waiting for a published comparison") {
     // `pending` gates cacheability. A plain uploaded bundle has no comparison lane, so a missing
     // `rc-compare/index.json` must not mark it pending forever.
     val host = ServeBundleHost(bundle("com.example.Red" to byteArrayOf(4, 2)), label = "b")
@@ -145,8 +110,7 @@ class ServeBundleHostTest {
     assertTrue(staging.rcComparePending())
   }
 
-  @Test
-  fun `the no-admission fast path serves real local pixels`() {
+  test("the no-admission fast path serves real local pixels") {
     // Against the real host: a fake returning bytes regardless would hide a fast path that never
     // finds the file.
     val host = ServeBundleHost(bundle("com.example.Red" to byteArrayOf(4, 2)), label = "b")
@@ -162,8 +126,7 @@ class ServeBundleHostTest {
     assertNull(host.bakedRender("com.example.Missing", PreviewOverrides()))
   }
 
-  @Test
-  fun `nested preview ids (with slashes) are discovered and rendered`() {
+  test("nested preview ids (with slashes) are discovered and rendered") {
     val host = ServeBundleHost(bundle("group/com.example.Red" to byteArrayOf(4, 2)), label = "b")
     assertEquals(listOf("group/com.example.Red"), host.previews.map { it.id })
     val ok = host.render("group/com.example.Red", PreviewOverrides()) as RenderOutcome.Ok
@@ -175,8 +138,7 @@ class ServeBundleHostTest {
    * embedded player (`RemoteOverridablePreview`'s default), except previews pinning
    * `RemoteViewPreviewWrapper`, for which androidx-embedded is a genuine re-render.
    */
-  @Test
-  fun `the baked player is read from a preview's pinned wrapper`() {
+  test("the baked player is read from a preview's pinned wrapper") {
     val dir = bundle("com.example.Card" to byteArrayOf(1), "com.example.Pinned" to byteArrayOf(2))
     // Both are Remote Compose previews — a captured `ir/<id>.rc` is what makes "which player drew
     // the baked PNG" a question with an answer at all.
@@ -212,8 +174,7 @@ class ServeBundleHostTest {
    * A session with no manifest (published catalogs stage no `previews.json`) answers unknown rather
    * than inferring the default, which would be confidently wrong for a view-pinned preview.
    */
-  @Test
-  fun `a catalog that records no capture player is unknown, not assumed embedded`() {
+  test("a catalog that records no capture player is unknown, not assumed embedded") {
     val dir = bundle("com.example.Card" to byteArrayOf(1))
     File(dir, "ir").mkdirs()
     File(dir, "ir/com.example.Card.rc").writeBytes(byteArrayOf(9))
@@ -221,8 +182,7 @@ class ServeBundleHostTest {
   }
 
   /** …and one that DOES record it is believed, which is the channel that closes the gap above. */
-  @Test
-  fun `a catalog's recorded capture player is read back`() {
+  test("a catalog's recorded capture player is read back") {
     val dir = bundle("com.example.Card" to byteArrayOf(1), "com.example.Pinned" to byteArrayOf(2))
     File(dir, "ir").mkdirs()
     File(dir, "ir/com.example.Card.rc").writeBytes(byteArrayOf(9))
@@ -263,8 +223,7 @@ class ServeBundleHostTest {
    * Newer daemons record players by implementation name; older ones used `cmp-android` for
    * embedded. Both read back the same.
    */
-  @Test
-  fun `a capture player recorded by its implementation name is read back`() {
+  test("a capture player recorded by its implementation name is read back") {
     val dir = bundle("com.example.Card" to byteArrayOf(1), "com.example.Pinned" to byteArrayOf(2))
     File(dir, "ir").mkdirs()
     File(dir, "ir/com.example.Card.rc").writeBytes(byteArrayOf(9))
@@ -285,8 +244,7 @@ class ServeBundleHostTest {
     assertEquals(RemoteComposePlayerKind.VIEW, host.bakedRcPlayer("com.example.Pinned"))
   }
 
-  @Test
-  fun `declared themes are read from the bundle's previews_json when present`() {
+  test("declared themes are read from the bundle's previews_json when present") {
     val dir = bundle("com.example.Card" to byteArrayOf(1))
     // A previews.json carrying two synthetic THEME_CATALOG entries (the shape discovery emits) plus
     // an ordinary preview that must NOT be mistaken for a theme.
@@ -322,14 +280,12 @@ class ServeBundleHostTest {
     assertEquals(listOf("Brand", "Brand"), host.declaredThemes.map { it.group })
   }
 
-  @Test
-  fun `no declared themes without a previews_json (a bare WebEmbed)`() {
+  test("no declared themes without a previews_json (a bare WebEmbed)") {
     val host = ServeBundleHost(bundle("com.example.Red" to byteArrayOf(1)), label = "b")
     assertTrue(host.declaredThemes.isEmpty())
   }
 
-  @Test
-  fun `preview uiMode is read from the bundle's previews_json`() {
+  test("preview uiMode is read from the bundle's previews_json") {
     val dir = bundle("com.example.NightCard" to byteArrayOf(1))
     File(dir, "previews.json")
       .writeText(
@@ -349,8 +305,7 @@ class ServeBundleHostTest {
     assertEquals(0x20, ServeBundleHost(dir, label = "b").previews.single().uiMode)
   }
 
-  @Test
-  fun `previews are discovered from the bundle's png files, sorted`() {
+  test("previews are discovered from the bundle's png files, sorted") {
     val host =
       ServeBundleHost(
         bundle("com.example.Red" to byteArrayOf(1), "com.example.Blue" to byteArrayOf(2)),
@@ -360,8 +315,7 @@ class ServeBundleHostTest {
     assertEquals("demo@abc", host.label)
   }
 
-  @Test
-  fun `previews are tagged with state and theme from the variants manifest`() {
+  test("previews are tagged with state and theme from the variants manifest") {
     val dir =
       bundle(
         "checkbox__ideal__default__light" to byteArrayOf(1),
@@ -389,16 +343,14 @@ class ServeBundleHostTest {
     )
   }
 
-  @Test
-  fun `a plain bundle without a variants manifest keeps null state and theme`() {
+  test("a plain bundle without a variants manifest keeps null state and theme") {
     val host = ServeBundleHost(bundle("com.example.Red" to byteArrayOf(1)), label = "b")
     val p = host.previews.single()
     assertNull(p.state)
     assertNull(p.theme)
   }
 
-  @Test
-  fun `render returns the baked png and NotFound for unknown ids`() {
+  test("render returns the baked png and NotFound for unknown ids") {
     val host = ServeBundleHost(bundle("com.example.Red" to byteArrayOf(9, 8, 7)), label = "b")
 
     val ok = host.render("com.example.Red", PreviewOverrides()) as RenderOutcome.Ok
@@ -406,8 +358,7 @@ class ServeBundleHostTest {
     assertEquals(RenderOutcome.NotFound, host.render("com.example.Missing", PreviewOverrides()))
   }
 
-  @Test
-  fun `renderSvg serves the baked figma svg with hybrid rasters inlined`() {
+  test("renderSvg serves the baked figma svg with hybrid rasters inlined") {
     val dir = bundle("button-filled__ideal__default__dark" to byteArrayOf(1))
     val figma = File(dir, "figma").apply { mkdirs() }
     File(figma, "button-filled.svg")
@@ -424,8 +375,7 @@ class ServeBundleHostTest {
     assertFalse(svg.contains("figma-raster/"), "no dangling external ref: $svg")
   }
 
-  @Test
-  fun `renderSvg prefers the per-variant vector over the light-preferred slug svg`() {
+  test("renderSvg prefers the per-variant vector over the light-preferred slug svg") {
     // The catalog ships both the slug `figma/<slug>.svg` (light-preferred) and per-variant
     // `figma/<slug>/<variant>.svg`; a `…__dark` id must not get the light slug vector.
     val dir =
@@ -460,8 +410,7 @@ class ServeBundleHostTest {
     assertTrue(light.svg.decodeToString().contains("data-variant=\"slug-light\""))
   }
 
-  @Test
-  fun `renderSvgForWeb links rasters to the catalog branch instead of embedding`() {
+  test("renderSvgForWeb links rasters to the catalog branch instead of embedding") {
     val dir = bundle("speakerdetails__ideal__default__dark__compact" to byteArrayOf(1))
     val figma = File(dir, "figma").apply { mkdirs() }
     val slugDir = File(figma, "speakerdetails").apply { mkdirs() }
@@ -495,8 +444,7 @@ class ServeBundleHostTest {
     assertFalse(svg.contains("data:image/png"), "web mode must not embed the crop: $svg")
   }
 
-  @Test
-  fun `renderSvgForWeb without provenance falls back to the self-contained embed`() {
+  test("renderSvgForWeb without provenance falls back to the self-contained embed") {
     val dir = bundle("button-filled__ideal__default__dark" to byteArrayOf(1))
     val figma = File(dir, "figma").apply { mkdirs() }
     File(figma, "button-filled.svg")
@@ -515,8 +463,7 @@ class ServeBundleHostTest {
     )
   }
 
-  @Test
-  fun `renderSvg is NotFound without a figma dir, for unknown ids, and for missing svgs`() {
+  test("renderSvg is NotFound without a figma dir, for unknown ids, and for missing svgs") {
     val dir =
       bundle("button-filled__ideal__default__dark" to byteArrayOf(1), "badge__x" to byteArrayOf(2))
     val overrides = PreviewOverrides()
@@ -536,8 +483,7 @@ class ServeBundleHostTest {
     assertEquals(SvgOutcome.NotFound, host.renderSvg("nope__x", overrides)) // unknown id
   }
 
-  @Test
-  fun `hasSvgExportFor gates the SVG control on the preview's own baked vector`() {
+  test("hasSvgExportFor gates the SVG control on the preview's own baked vector") {
     val dir =
       bundle("button-filled__ideal__default__dark" to byteArrayOf(1), "badge__x" to byteArrayOf(2))
 
@@ -556,8 +502,7 @@ class ServeBundleHostTest {
     assertFalse(host.hasSvgExportFor("nope__x"), "unknown id")
   }
 
-  @Test
-  fun `renderSvg does not inline a raster href that escapes the figma dir`() {
+  test("renderSvg does not inline a raster href that escapes the figma dir") {
     val dir = bundle("button-filled__ideal__default__dark" to byteArrayOf(1))
     val figma = File(dir, "figma").apply { mkdirs() }
     // A secret file OUTSIDE the figma dir; a traversal href must not read it.
@@ -574,23 +519,20 @@ class ServeBundleHostTest {
     assertTrue(svg.contains("../../secret.png"), "the escaping href is left as a plain ref: $svg")
   }
 
-  @Test
-  fun `a bundle host has no live lane`() {
+  test("a bundle host has no live lane") {
     val host = ServeBundleHost(bundle("p" to byteArrayOf(1)), label = "b")
     assertNull(host.subscribeStream("p", PreviewOverrides(), null, null) {})
     assertEquals(0, host.activeStreamCount())
     host.close() // no-op, must not throw
   }
 
-  @Test
-  fun `looksLikeBundle detects a previews directory with pngs`() {
+  test("looksLikeBundle detects a previews directory with pngs") {
     assertTrue(ServeBundleHost.looksLikeBundle(bundle("p" to byteArrayOf(1))))
     val empty = java.nio.file.Files.createTempDirectory("empty").toFile().also { it.deleteOnExit() }
     assertFalse(ServeBundleHost.looksLikeBundle(empty))
   }
 
-  @Test
-  fun `a throttled published document is transient, then staged once it arrives`() {
+  test("a throttled published document is transient, then staged once it arrives") {
     // A declared document the delivery branch refuses right now must not read as unpublished (the
     // route turns that into a 404), and the retry must actually ask again.
     val id = "com.example.Card"
@@ -616,8 +558,7 @@ class ServeBundleHostTest {
     assertEquals(2, calls)
   }
 
-  @Test
-  fun `a throttled pinned read is not remembered as a missing file`() {
+  test("a throttled pinned read is not remembered as a missing file") {
     // `pinnedMisses` is permanent only for real 404s (`(commit, path)` is immutable); a throttle
     // says nothing about the revision and must not be memoised.
     val commit = "1".repeat(40)
@@ -650,8 +591,7 @@ class ServeBundleHostTest {
     assertEquals(2, calls)
   }
 
-  @Test
-  fun `a genuinely missing pinned asset is still only asked for once`() {
+  test("a genuinely missing pinned asset is still only asked for once") {
     // The other half of the same property: the permanent negative cache is worth keeping, and this
     // is the case it was built for.
     val commit = "2".repeat(40)
@@ -678,17 +618,7 @@ class ServeBundleHostTest {
     assertEquals(1, calls, "a known-absent asset is refused from memory")
   }
 
-  /** A real PNG, so the host can read its IHDR dimensions the way it does in production. */
-  private fun pngOf(width: Int, height: Int): ByteArray {
-    val image =
-      java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-    val out = java.io.ByteArrayOutputStream()
-    javax.imageio.ImageIO.write(image, "png", out)
-    return out.toByteArray()
-  }
-
-  @Test
-  fun `a declared capture gutter is trimmed off a card's thumbnail`() {
+  test("a declared capture gutter is trimmed off a card's thumbnail") {
     // A button captured with `@CaptureGutter(all = 4, bottom = 5)` at 2.625 (PNG 271x150): fitting
     // whole canvases drew it smaller than its gutter-less siblings. The renderer recorded the
     // gutter, so the crop is exact.
@@ -723,8 +653,7 @@ class ServeBundleHostTest {
     )
   }
 
-  @Test
-  fun `a preview with no capture gutter keeps the plain uncropped image`() {
+  test("a preview with no capture gutter keeps the plain uncropped image") {
     val dir = bundle("button-filled__ideal__default__light" to pngOf(249, 126))
     File(dir, "previews.json")
       .writeText(
@@ -742,8 +671,7 @@ class ServeBundleHostTest {
     )
   }
 
-  @Test
-  fun `an RTL capture's leading gutter is published as the right-hand margin`() {
+  test("an RTL capture's leading gutter is published as the right-hand margin") {
     // The renderer placed `start` per layout direction, so an RTL capture's leading margin is on
     // the right; the crop must be told.
     val dir = bundle("sticker__ideal__rtl" to pngOf(200, 100))
@@ -768,8 +696,7 @@ class ServeBundleHostTest {
     assertEquals(-1, crop?.offset?.top)
   }
 
-  @Test
-  fun `a gutter crop served while a vector is still landing is not memoised`() {
+  test("a gutter crop served while a vector is still landing is not memoised") {
     // Vectors fill in the background; answer with the gutter meanwhile, but don't cache it.
     val dir = bundle("sticker__ideal__default" to pngOf(200, 100))
     File(dir, "previews.json")
@@ -800,8 +727,7 @@ class ServeBundleHostTest {
     assertEquals(false, second?.clip)
   }
 
-  @Test
-  fun `a rebuilt host reuses the crops computed over the same files`() {
+  test("a rebuilt host reuses the crops computed over the same files") {
     // Rebuilding a host on every resume used to decode every card's PNG again on the request
     // thread; the answer depends only on the files.
     val dir = bundle("sticker__ideal__default" to pngOf(200, 100))
@@ -839,4 +765,42 @@ class ServeBundleHostTest {
       ServeBundleHost(dir, label = "b").contentCrop("sticker__ideal__default")?.window?.w,
     )
   }
+}
+
+private fun bundle(vararg previews: Pair<String, ByteArray>): File {
+  val dir = java.nio.file.Files.createTempDirectory("bundle").toFile().also { it.deleteOnExit() }
+  File(dir, "index.html").writeText("<html></html>")
+  val previewsDir = File(dir, "previews").apply { mkdirs() }
+  previews.forEach { (id, png) ->
+    File(previewsDir, "$id.png").apply { parentFile?.mkdirs() }.writeBytes(png)
+  }
+  return dir
+}
+
+/** A bundle carrying `annotations/index.json` — the published typography over its baked frame. */
+private fun annotatedBundle(previewId: String, vararg records: String): File {
+  val dir = bundle(previewId to byteArrayOf(4, 2))
+  File(dir, ServeAnnotationStore.DIRECTORY).mkdirs()
+  File(dir, "${ServeAnnotationStore.DIRECTORY}/${ServeAnnotationStore.INDEX_FILE}")
+    .writeText(
+      """{"schema":"compose-preview-annotations/v1",
+           "previews":{"$previewId":[${records.joinToString(",")}]}}""",
+    )
+  return dir
+}
+
+private val typographyRecord =
+  """{"kind":"typography","bounds":{"x":4,"y":6,"width":40,"height":12},
+       "label":"bodyMedium 14sp/20","role":"Label"}"""
+
+private val layoutRecord =
+  """{"kind":"layout","bounds":{"x":0,"y":0,"width":80,"height":32},"label":"pad 16dp"}"""
+
+/** A real PNG, so the host can read its IHDR dimensions the way it does in production. */
+private fun pngOf(width: Int, height: Int): ByteArray {
+  val image =
+    java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+  val out = java.io.ByteArrayOutputStream()
+  javax.imageio.ImageIO.write(image, "png", out)
+  return out.toByteArray()
 }

@@ -1,5 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.discovery.ComponentRecordFile
 import ee.schimke.composeai.uibuilder.protocol.AssetKeyValueV1
 import ee.schimke.composeai.uibuilder.protocol.BooleanValueV1
@@ -17,7 +18,6 @@ import ee.schimke.composeai.uibuilder.service.AuthenticatedUiBuilderActor
 import ee.schimke.composeai.uibuilder.service.CurrentM3UiBuilderCatalogExecutor
 import ee.schimke.composeai.uibuilder.service.RevisionPinnedUiBuilderExport
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
@@ -54,94 +54,14 @@ import kotlinx.serialization.json.jsonPrimitive
  * }`); the generator checks one against the other. `LazyVerticalGrid`'s call needs `TODO()` for
  * `columns` (no `GridCells` placeholder); the projection supplies `GridCells.Adaptive(…)`.
  */
-class M3CatalogComponentRecordTest {
+val M3CatalogComponentRecordTest by testSuite {
+  val record: ComponentRecordFile = ExportRecords.m3Catalog()
 
-  private val json = Json { ignoreUnknownKeys = true }
-
-  private val catalog =
-    CatalogCapabilityV1.Builder(
-        "compose-catalog-capabilities/v1",
-        CatalogBenchmarkV1.Builder("m3", "source", "m3-catalog", "candidate", "candidate").build(),
-        emptyList(),
-      )
-      .also {
-        it.exportCapabilities =
-          ExportCapabilitiesV1.Builder()
-            .also {
-              it.composeCode = true
-              it.svg = false
-              it.png = false
-            }
-            .build()
-      }
-      .build()
-
-  private val record: ComponentRecordFile = ExportRecords.m3Catalog()
-
-  /** Capability ids the record deliberately does not cover yet, each with the reason. */
-  private val uncovered =
-    mapOf(
-      // Not a scope DSL: the content is a trailing composable slot taking an item index, so
-      // `slotItems` doesn't reach it. Both blockers are lambdas: `rememberCarouselState { n }` and
-      // the per-index slot.
-      "layout/horizontal-carousel" to
-        "takes a CarouselState from rememberCarouselState { n }, whose argument is a lambda, and its content slot is called per item index rather than per child (compose-ai-tools#5218)",
-      // Not a component: a loop over the design's rows becomes a `forEach` the exporter writes, not
-      // a symbol discovery could find.
-      "layout/for-each" to
-        "a loop over the design's rows, generated as a forEach around its template rather than as a call to any component",
-      // Not the factory (`rememberDatePickerState` has a `$default` bridge): `selectedDate` is an
-      // ISO-8601 string while the factory takes `initialSelectedDateMillis: Long?`, a conversion
-      // this projection refuses to guess.
-      "m3/date-picker" to
-        "selectedDate is an ISO-8601 YYYY-MM-DD string and rememberDatePickerState takes " +
-          "initialSelectedDateMillis: Long?; converting between them is a computation this " +
-          "projection will not invent",
-      "m3/dialog" to
-        "AlertDialog is a window and needs an onDismissRequest a design cannot write; the builder draws and emits its surface inline instead",
-      "m3/snackbar-host" to "takes a SnackbarHostState, which no ScreenValue expresses",
-      // Nothing about the component blocks it (`hour`, `minute`, `is24Hour` map onto
-      // `rememberTimePickerState`, and `mode` picks `TimePicker` / `TimeInput` like `m3/card`'s
-      // variant), but the record carries neither callable yet, so a variant entry would resolve to
-      // nothing.
-      "m3/time-picker" to
-        "the record carries neither TimePicker nor TimeInput, so no variant entry could name a " +
-          "callable that resolves",
-      // The call is to a declaration flexpress generates at export, which the projection records
-      // itself (`VariableFontTextRecord`).
-      "m3/variable-font-text" to
-        "calls a declaration flexpress generates at export; the projection records it, no catalog record could name it",
-      "remote-compose/document" to "typed embed, kept out of the Compose exporter by design",
-      "remote-compose/inline" to
-        "the vocabulary switch: its subtree is @RemoteComposable and InlineRemoteContentExporter writes it, not the Compose exporter",
-      "remote-compose/custom" to
-        "a Remote Compose custom operation naming a host renderer; no published creation API writes one, so no record could back it",
-      "shape/radial-gradient" to "a Modifier, not a component",
-    )
-
-  // Use the vocabulary packaged with the builder code, including composite checkout changes.
-  private fun capabilityIds(): Set<String> =
-    json
-      .parseToJsonElement(
-        checkNotNull(
-            CurrentM3UiBuilderCatalogExecutor::class
-              .java
-              .getResourceAsStream("/ee/schimke/composeai/uibuilder/catalogs/m3-catalog-v1.json"),
-          )
-          .bufferedReader()
-          .use { it.readText() },
-      )
-      .jsonObject
-      .getValue("components")
-      .jsonArray
-      .map { it.jsonObject.getValue("componentId").jsonPrimitive.content }
-      .toSet()
-
-  @Test
-  fun `every record answers to a capability id the catalog declares`() {
+  test("every record answers to a capability id the catalog declares") {
     val declared = capabilityIds()
     val claimed = record.components.flatMap { it.componentIds }
-    // A typo here is the worst failure this file can have: the record would look complete and the
+    // A typo here is the worst failure this file can have: the record would look complete and
+    // the
     // export would refuse the one id nobody thought to try.
     claimed.forEach {
       assertTrue(it in declared, "record claims `$it`, which the catalog does not")
@@ -149,8 +69,7 @@ class M3CatalogComponentRecordTest {
     assertEquals(claimed.size, claimed.toSet().size, "two records claim one capability id")
   }
 
-  @Test
-  fun `covered plus uncovered accounts for the whole catalog`() {
+  test("covered plus uncovered accounts for the whole catalog") {
     val declared = capabilityIds()
     val covered = record.components.flatMap { it.componentIds }.toSet()
     assertEquals(
@@ -174,8 +93,7 @@ class M3CatalogComponentRecordTest {
    * `symbol.callable`; `m3-catalog-generated-record-v1.json` comes from discovery reading class
    * files, so it is the check.
    */
-  @Test
-  fun `the authored record names the facade discovery found`() {
+  test("the authored record names the facade discovery found") {
     val discovered =
       json
         .decodeFromString<ComponentRecordFile>(
@@ -199,11 +117,12 @@ class M3CatalogComponentRecordTest {
     )
   }
 
-  @Test
-  fun `every covered record can print a call site`() {
-    // `code.call` is the generator's licence to call at all: a record without one refuses, so a
-    // record that claims coverage and cannot print is worse than one that never claimed it.
-    record.components.forEach { component ->
+  // `code.call` is the generator's licence to call at all: a record without one refuses, so a
+  // record that claims coverage and cannot print is worse than one that never claimed it.
+  record.components.forEach { component ->
+    test(
+      "every covered record can print a call site: ${component.componentIds.joinToString()}",
+    ) {
       assertTrue(
         component.code?.call != null,
         "${component.componentIds} has no call site: ${component.code?.refusedReason}",
@@ -212,9 +131,9 @@ class M3CatalogComponentRecordTest {
     }
   }
 
-  @Test
-  fun `a screen built from covered ids generates against this record`() {
-    // End to end: a design using the authored ids becomes Kotlin through `ScreenDocumentProjection`
+  test("a screen built from covered ids generates against this record") {
+    // End to end: a design using the authored ids becomes Kotlin through
+    // `ScreenDocumentProjection`
     // and the real `ScreenGenerator`. `layout/column` is filled through its catalog slot name
     // (`children`), the case the slot mapping exists for.
     val document =
@@ -247,7 +166,8 @@ class M3CatalogComponentRecordTest {
                     ),
                 ),
               "divider" to DesignNodeV1(id = "divider", componentId = "m3/horizontal-divider"),
-              // A picture: its bytes live in the design's asset store, so the record lane writes
+              // A picture: its bytes live in the design's asset store, so the record lane
+              // writes
               // `Image(...)` with a placeholder painter and a warning.
               "photo" to
                 DesignNodeV1(
@@ -260,7 +180,8 @@ class M3CatalogComponentRecordTest {
                       "contentScale" to EnumValueV1("crop"),
                     ),
                 ),
-              // A selection control: its required `onCheckedChange` is nullable (written as `null`)
+              // A selection control: its required `onCheckedChange` is nullable (written as
+              // `null`)
               // and `checked` is a boolean from the document.
               "agree" to
                 DesignNodeV1(
@@ -302,7 +223,10 @@ class M3CatalogComponentRecordTest {
     assertTrue(source.contains("ColorPainter("), source)
     assertTrue(source.contains("ContentScale.Crop"), source)
     assertTrue(source.contains("contentDescription = \"lain\""), source)
-    assertTrue(source.contains("Asset placeholder: node photo draws asset 'avatar-lain'"), source)
+    assertTrue(
+      source.contains("Asset placeholder: node photo draws asset 'avatar-lain'"),
+      source,
+    )
     val placeholder =
       artifact.diagnostics.single {
         it.code == ScreenGeneratorComposeExportExecutor.ASSET_PLACEHOLDER
@@ -314,3 +238,82 @@ class M3CatalogComponentRecordTest {
     assertTrue(!source.contains("children ="), source)
   }
 }
+
+private val json = Json { ignoreUnknownKeys = true }
+
+private val catalog =
+  CatalogCapabilityV1.Builder(
+      "compose-catalog-capabilities/v1",
+      CatalogBenchmarkV1.Builder("m3", "source", "m3-catalog", "candidate", "candidate").build(),
+      emptyList(),
+    )
+    .also {
+      it.exportCapabilities =
+        ExportCapabilitiesV1.Builder()
+          .also {
+            it.composeCode = true
+            it.svg = false
+            it.png = false
+          }
+          .build()
+    }
+    .build()
+
+/** Capability ids the record deliberately does not cover yet, each with the reason. */
+private val uncovered =
+  mapOf(
+    // Not a scope DSL: the content is a trailing composable slot taking an item index, so
+    // `slotItems` doesn't reach it. Both blockers are lambdas: `rememberCarouselState { n }` and
+    // the per-index slot.
+    "layout/horizontal-carousel" to
+      "takes a CarouselState from rememberCarouselState { n }, whose argument is a lambda, and its content slot is called per item index rather than per child (compose-ai-tools#5218)",
+    // Not a component: a loop over the design's rows becomes a `forEach` the exporter writes, not
+    // a symbol discovery could find.
+    "layout/for-each" to
+      "a loop over the design's rows, generated as a forEach around its template rather than as a call to any component",
+    // Not the factory (`rememberDatePickerState` has a `$default` bridge): `selectedDate` is an
+    // ISO-8601 string while the factory takes `initialSelectedDateMillis: Long?`, a conversion
+    // this projection refuses to guess.
+    "m3/date-picker" to
+      "selectedDate is an ISO-8601 YYYY-MM-DD string and rememberDatePickerState takes " +
+        "initialSelectedDateMillis: Long?; converting between them is a computation this " +
+        "projection will not invent",
+    "m3/dialog" to
+      "AlertDialog is a window and needs an onDismissRequest a design cannot write; the builder draws and emits its surface inline instead",
+    "m3/snackbar-host" to "takes a SnackbarHostState, which no ScreenValue expresses",
+    // Nothing about the component blocks it (`hour`, `minute`, `is24Hour` map onto
+    // `rememberTimePickerState`, and `mode` picks `TimePicker` / `TimeInput` like `m3/card`'s
+    // variant), but the record carries neither callable yet, so a variant entry would resolve to
+    // nothing.
+    "m3/time-picker" to
+      "the record carries neither TimePicker nor TimeInput, so no variant entry could name a " +
+        "callable that resolves",
+    // The call is to a declaration flexpress generates at export, which the projection records
+    // itself (`VariableFontTextRecord`).
+    "m3/variable-font-text" to
+      "calls a declaration flexpress generates at export; the projection records it, no catalog record could name it",
+    "remote-compose/document" to "typed embed, kept out of the Compose exporter by design",
+    "remote-compose/inline" to
+      "the vocabulary switch: its subtree is @RemoteComposable and InlineRemoteContentExporter writes it, not the Compose exporter",
+    "remote-compose/custom" to
+      "a Remote Compose custom operation naming a host renderer; no published creation API writes one, so no record could back it",
+    "shape/radial-gradient" to "a Modifier, not a component",
+  )
+
+// Use the vocabulary packaged with the builder code, including composite checkout changes.
+private fun capabilityIds(): Set<String> =
+  json
+    .parseToJsonElement(
+      checkNotNull(
+          CurrentM3UiBuilderCatalogExecutor::class
+            .java
+            .getResourceAsStream("/ee/schimke/composeai/uibuilder/catalogs/m3-catalog-v1.json"),
+        )
+        .bufferedReader()
+        .use { it.readText() },
+    )
+    .jsonObject
+    .getValue("components")
+    .jsonArray
+    .map { it.jsonObject.getValue("componentId").jsonPrimitive.content }
+    .toSet()

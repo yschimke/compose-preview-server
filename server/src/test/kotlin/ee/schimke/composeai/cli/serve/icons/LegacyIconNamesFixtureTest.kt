@@ -1,8 +1,8 @@
 package ee.schimke.composeai.cli.serve.icons
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.security.MessageDigest
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -31,32 +31,8 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
  * Regeneration goes through [MaterialSymbolsLegacyKeys] itself rather than restating its rules, so
  * the fixture cannot drift from the code by being produced by a second implementation of it.
  */
-class LegacyIconNamesFixtureTest {
-
-  private val resources = File("src/test/resources/material-symbols")
-
-  private companion object {
-    const val CODE_POINTS_PROPERTY = "composeai.materialSymbols.codePoints"
-    const val INVENTORY_PROPERTY = "composeai.materialIcons.inventory"
-  }
-
-  /**
-   * The file a system property names, or null when the property is absent.
-   *
-   * A property that is set but does not resolve throws rather than returning null: that is the
-   * difference between "CI, which passes neither" and "somebody ran the documented command with a
-   * path relative to the wrong directory", and the second must not look like the first.
-   */
-  private fun property(name: String): File? =
-    System.getProperty(name)?.let(::File)?.also {
-      check(it.isFile) {
-        "-D$name=$it does not resolve; the working directory is ${File("").absolutePath}, " +
-          "so pass an absolute path"
-      }
-    }
-
-  @Test
-  fun `regenerates the fixtures when both pinned inputs are named`() {
+val LegacyIconNamesFixtureTest by testSuite {
+  test("regenerates the fixtures when both pinned inputs are named") {
     val codePoints = property(CODE_POINTS_PROPERTY)
     val inventory = property(INVENTORY_PROPERTY)
     // Both or neither. One of the two is somebody running the documented command with a typo in
@@ -137,8 +113,7 @@ class LegacyIconNamesFixtureTest {
       )
   }
 
-  @Test
-  fun `the fixtures agree with each other`() {
+  test("the fixtures agree with each other") {
     // Cheap, and it catches the way these go wrong: a regeneration that half-ran, or a hand edit.
     fun rows(name: String) =
       File(resources, name).readLines().filter { it.isNotBlank() && !it.startsWith("#") }
@@ -163,3 +138,24 @@ class LegacyIconNamesFixtureTest {
     )
   }
 }
+
+private const val CODE_POINTS_PROPERTY = "composeai.materialSymbols.codePoints"
+
+private const val INVENTORY_PROPERTY = "composeai.materialIcons.inventory"
+
+private val resources = File("src/test/resources/material-symbols")
+
+/**
+ * The file a system property names, or null when the property is absent.
+ *
+ * A property that is set but does not resolve throws rather than returning null: that is the
+ * difference between "CI, which passes neither" and "somebody ran the documented command with a
+ * path relative to the wrong directory", and the second must not look like the first.
+ */
+private fun property(name: String): File? =
+  System.getProperty(name)?.let(::File)?.also {
+    check(it.isFile) {
+      "-D$name=$it does not resolve; the working directory is ${File("").absolutePath}, " +
+        "so pass an absolute path"
+    }
+  }

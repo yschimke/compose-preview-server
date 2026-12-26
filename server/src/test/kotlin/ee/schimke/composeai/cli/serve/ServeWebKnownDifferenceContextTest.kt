@@ -1,23 +1,11 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class ServeWebKnownDifferenceContextTest {
-
-  private fun issue(number: Int, previewIds: List<String>) =
-    ParityIssue(
-      repository = "example/catalog",
-      number = number,
-      title = "Issue $number",
-      url = "https://github.com/example/catalog/issues/$number",
-      state = "closed",
-      previewIds = previewIds,
-    )
-
-  @Test
-  fun `acceptance lifecycle receives the full issue index while the panel stays filtered`() {
+val ServeWebKnownDifferenceContextTest by testSuite {
+  test("acceptance lifecycle receives the full issue index while the panel stays filtered") {
     val preview = ServePreview(id = "preview", label = "Preview")
     val reference =
       DesignReference(
@@ -53,3 +41,13 @@ class ServeWebKnownDifferenceContextTest {
     assertFalse("#99 Issue 99" in html, "stale locators must not leak into the filtered panel")
   }
 }
+
+private fun issue(number: Int, previewIds: List<String>) =
+  ParityIssue(
+    repository = "example/catalog",
+    number = number,
+    title = "Issue $number",
+    url = "https://github.com/example/catalog/issues/$number",
+    state = "closed",
+    previewIds = previewIds,
+  )

@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -10,10 +10,8 @@ import kotlin.test.assertTrue
  * reach the generator) is in [ServeHttpRoutingTest]; this file pins the generation rules that are
  * easy to get subtly wrong and impossible to notice afterwards — a crawler never reports back.
  */
-class ServeSiteIndexTest {
-
-  @Test
-  fun `a token-gated server disallows everything`() {
+val ServeSiteIndexTest by testSuite {
+  test("a token-gated server disallows everything") {
     val robots = ServeSiteIndex.robotsTxt(isPublic = false, sitemapUrl = null)
     assertTrue(robots.contains("User-agent: *"), robots)
     assertTrue(robots.contains("Disallow: /"), robots)
@@ -37,8 +35,7 @@ class ServeSiteIndexTest {
    * walks a page will find them. Blocking only `.svg` and `.rc` left three that execute exactly the
    * work this policy exists to suppress.
    */
-  @Test
-  fun `every made-on-request render product is closed to crawlers`() {
+  test("every made-on-request render product is closed to crawlers") {
     val robots = ServeSiteIndex.robotsTxt(isPublic = true, sitemapUrl = null)
     for (suffix in listOf("svg", "slots", "a11y", "annotations", "rc")) {
       assertTrue(robots.contains("Disallow: /*.$suffix$"), "closes .$suffix: $robots")
@@ -47,8 +44,7 @@ class ServeSiteIndexTest {
     assertFalse(robots.contains("Disallow: /*.png"), "the bake stays crawlable: $robots")
   }
 
-  @Test
-  fun `query strings are closed on the render lane only`() {
+  test("query strings are closed on the render lane only") {
     val robots = ServeSiteIndex.robotsTxt(isPublic = true, sitemapUrl = null)
     assertTrue(robots.contains("Disallow: /*/render/*?"), robots)
     assertTrue(robots.contains("Disallow: /render/*?"), robots)
@@ -70,8 +66,7 @@ class ServeSiteIndexTest {
    * variant beginning `Disallow: /`, as "block the entire site" — which is the exact bug this whole
    * change exists to fix, reintroduced by the file meant to fix it.
    */
-  @Test
-  fun `the link-preview group carries no wildcard rules`() {
+  test("the link-preview group carries no wildcard rules") {
     val robots = ServeSiteIndex.robotsTxt(isPublic = true, sitemapUrl = null)
     val previewGroup = robots.substringAfter("User-agent: Slackbot-LinkExpanding")
     val rules = previewGroup.lines().filter { it.startsWith("Disallow:") }
@@ -93,8 +88,7 @@ class ServeSiteIndexTest {
    * Google's previews don't need the exemption — the general group already leaves pages and their
    * `og:image` open.
    */
-  @Test
-  fun `general-purpose crawlers stay in the restricted group`() {
+  test("general-purpose crawlers stay in the restricted group") {
     val robots = ServeSiteIndex.robotsTxt(isPublic = true, sitemapUrl = null)
     val previewGroup = robots.substringAfter("User-agent: Slackbot-LinkExpanding")
     for (indexer in listOf("Googlebot", "GoogleOther", "Applebot", "Bingbot", "DuckDuckBot")) {
@@ -107,8 +101,7 @@ class ServeSiteIndexTest {
     assertTrue(robots.substringBefore("User-agent: Slackbot").contains("Crawl-delay:"), robots)
   }
 
-  @Test
-  fun `sitemap stamps each URL with its catalog's generation date`() {
+  test("sitemap stamps each URL with its catalog's generation date") {
     val xml =
       ServeSiteIndex.sitemapXml(
         "https://preview.example",
@@ -137,8 +130,7 @@ class ServeSiteIndexTest {
    * `generatedAt` is read out of a third-party delivery branch's `catalog.json`, and a crawler that
    * fails to parse a sitemap discards the whole document.
    */
-  @Test
-  fun `an unparseable generation date drops only the timestamp`() {
+  test("an unparseable generation date drops only the timestamp") {
     val xml =
       ServeSiteIndex.sitemapXml(
         "https://preview.example",
@@ -155,8 +147,7 @@ class ServeSiteIndexTest {
    * validation exists to prevent, so the value has to be a real instant and not merely look like
    * one.
    */
-  @Test
-  fun `a well-shaped but impossible date is rejected too`() {
+  test("a well-shaped but impossible date is rejected too") {
     fun lastmodOf(raw: String): String? =
       ServeSiteIndex.sitemapXml(
           "https://preview.example",
@@ -174,8 +165,7 @@ class ServeSiteIndexTest {
   }
 
   /** A preview id can carry `&`, `?` and spaces; both the URL and the XML have to survive it. */
-  @Test
-  fun `ids that need encoding are escaped for both URL and XML`() {
+  test("ids that need encoding are escaped for both URL and XML") {
     val xml =
       ServeSiteIndex.sitemapXml(
         "https://preview.example",
@@ -185,8 +175,7 @@ class ServeSiteIndexTest {
     assertFalse(xml.contains("Chip & Co"), "no raw ampersand in the XML: $xml")
   }
 
-  @Test
-  fun `an empty catalog set still yields a valid sitemap with just the front door`() {
+  test("an empty catalog set still yields a valid sitemap with just the front door") {
     val xml = ServeSiteIndex.sitemapXml("https://preview.example", emptyList())
     assertTrue(xml.contains("<loc>https://preview.example/</loc>"), xml)
     assertEquals(1, Regex("<loc>").findAll(xml).count(), xml)

@@ -1,10 +1,10 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.random.Random
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -16,13 +16,12 @@ import kotlin.test.assertTrue
  * document must be refused rather than parked on the host's origin, so the "rejects" cases below
  * matter as much as the happy paths.
  */
-class ServeDocFormatsTest {
+val ServeDocFormatsTest by testSuite {
 
   /** The vendored Lottie player is the light build: SVG only, without the expression engine. */
-  @Test
-  fun `the vendored Lottie player is the light build`() {
+  test("the vendored Lottie player is the light build") {
     val player =
-      checkNotNull(javaClass.getResourceAsStream(ServeDocFormats.LOTTIE.playerResource)) {
+      checkNotNull(object {}.javaClass.getResourceAsStream(ServeDocFormats.LOTTIE.playerResource)) {
           "missing ${ServeDocFormats.LOTTIE.playerResource}"
         }
         .use { it.readBytes().decodeToString() }
@@ -31,8 +30,7 @@ class ServeDocFormatsTest {
     assertTrue("expression_function" !in player, "expected the light Lottie build")
   }
 
-  @Test
-  fun `a Lottie document that uses expressions is refused with a reason`() {
+  test("a Lottie document that uses expressions is refused with a reason") {
     val withExpression =
       """
       {"v":"5.7.4","fr":30,"ip":0,"op":60,"w":100,"h":100,
@@ -59,8 +57,7 @@ class ServeDocFormatsTest {
    * `DOC_DENSITY_AT_GENERATION` (key 7, a float) is what a replay is scaled by when nothing else
    * speaks for the document; a document without it, or in the untagged form, declares none.
    */
-  @Test
-  fun `remote compose generation density is read from the header when declared`() {
+  test("remote compose generation density is read from the header when declared") {
     val declared =
       ServeDocFixtures.remoteComposeDoc(width = 300, height = 200, densityAtGeneration = 2f)
     assertEquals(2f, ServeDocFormats.remoteComposeDensityAtGeneration(declared))
@@ -82,8 +79,7 @@ class ServeDocFormatsTest {
     assertNull(ServeDocFormats.remoteComposeDensityAtGeneration(byteArrayOf(0x52, 0x43, 0x01)))
   }
 
-  @Test
-  fun `remote compose document is detected and summarised from its header`() {
+  test("remote compose document is detected and summarised from its header") {
     val doc =
       ServeDocFixtures.remoteComposeDoc(major = 1, minor = 2, patch = 3, width = 480, height = 240)
 
@@ -94,8 +90,7 @@ class ServeDocFormatsTest {
     assertEquals("480 × 240", facts.first { it.key == "Document size" }.value)
   }
 
-  @Test
-  fun `a truncated remote compose header still yields what it could read`() {
+  test("a truncated remote compose header still yields what it could read") {
     val full = ServeDocFixtures.remoteComposeDoc(width = 100, height = 100)
     val truncated = full.copyOf(16)
 
@@ -108,8 +103,7 @@ class ServeDocFormatsTest {
     )
   }
 
-  @Test
-  fun `untagged AndroidX remote compose header is detected and summarised`() {
+  test("untagged AndroidX remote compose header is detected and summarised") {
     // The leading bytes of rc-players' compat-test fixture `androidx-layout.rc`, written by the
     // AndroidX writer: Header opcode, major 1 with no magic in its high half, minor 1, patch 0,
     // width 320, height 180, capabilities 0 — then the first operation (0x65) of the body.
@@ -122,8 +116,7 @@ class ServeDocFormatsTest {
     assertEquals("320 × 180", facts["Document size"])
   }
 
-  @Test
-  fun `implausible or short untagged headers are refused`() {
+  test("implausible or short untagged headers are refused") {
     val doc = ServeDocFixtures.androidxUntaggedRemoteComposePrefix()
 
     // Missing the fixed width/height/capabilities tail: no magic, so the whole layout is required.
@@ -140,8 +133,7 @@ class ServeDocFormatsTest {
     assertNull(ServeDocFormats.detect(doc.copyOf().also { it[0] = 0x65 }))
   }
 
-  @Test
-  fun `random and short buffers are not remote compose`() {
+  test("random and short buffers are not remote compose") {
     val random = Random(0x5EED)
     repeat(2_000) {
       val bytes = random.nextBytes(random.nextInt(0, 128))
@@ -153,8 +145,7 @@ class ServeDocFormatsTest {
     }
   }
 
-  @Test
-  fun `lottie animation is detected and summarised`() {
+  test("lottie animation is detected and summarised") {
     val doc = ServeDocFixtures.lottieDoc()
 
     assertEquals(ServeDocFormats.LOTTIE, ServeDocFormats.detect(doc))
@@ -168,8 +159,7 @@ class ServeDocFormatsTest {
     assertEquals("2", facts["Layers"])
   }
 
-  @Test
-  fun `json that is not an animation is not a document`() {
+  test("json that is not an animation is not a document") {
     // A `layers`-carrying object without the frame-rate / in-out trio isn't a playable animation.
     val notAnimation = """{"layers":[],"hello":"world"}""".toByteArray()
     assertNull(ServeDocFormats.detect(notAnimation))
@@ -177,8 +167,7 @@ class ServeDocFormatsTest {
     assertNull(ServeDocFormats.detect("not json at all".toByteArray()))
   }
 
-  @Test
-  fun `binary uploads that are not documents are refused`() {
+  test("binary uploads that are not documents are refused") {
     val zip =
       ByteArrayOutputStream()
         .also { out ->
@@ -201,8 +190,7 @@ class ServeDocFormatsTest {
     assertNull(ServeDocFormats.detect(ByteArray(64)))
   }
 
-  @Test
-  fun `every format resolves by id and mounts its player under a distinct path`() {
+  test("every format resolves by id and mounts its player under a distinct path") {
     for (format in ServeDocFormats.ALL) {
       assertEquals(format, ServeDocFormats.byId(format.id))
       assertEquals("/doc-player/${format.id}/bundle.js", format.playerPath)

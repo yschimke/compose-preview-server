@@ -1,9 +1,9 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -16,15 +16,8 @@ import kotlin.test.assertTrue
  * load-bearing properties: a hit is returned only once its bytes hash to its name, and a pool
  * reopened over the same directory reads what the previous one wrote.
  */
-class CatalogBlobPoolTest {
-
-  private fun root(): File =
-    Files.createTempDirectory("blob-pool").toFile().also { it.deleteOnExit() }
-
-  private fun sha(bytes: ByteArray) = CatalogBlobPool.sha256Hex(bytes)
-
-  @Test
-  fun `a content-addressed blob is fetched once and served from disk after that`() {
+val CatalogBlobPoolTest by testSuite {
+  test("a content-addressed blob is fetched once and served from disk after that") {
     val pool = CatalogBlobPool(root())
     val bytes = "a font".toByteArray()
     val fetches = AtomicLong()
@@ -43,8 +36,7 @@ class CatalogBlobPoolTest {
     assertEquals(1, pool.snapshot().misses)
   }
 
-  @Test
-  fun `bytes that do not hash to the declared digest are refused`() {
+  test("bytes that do not hash to the declared digest are refused") {
     // Fail-closed: bytes not matching the declared sha256 are not returned at all, since that hash
     // is what makes a classpath entry safe to load.
     val pool = CatalogBlobPool(root())
@@ -56,8 +48,7 @@ class CatalogBlobPoolTest {
     assertFalse(pool.contentFile(declared).exists())
   }
 
-  @Test
-  fun `a corrupt cached entry is refetched rather than trusted by size`() {
+  test("a corrupt cached entry is refetched rather than trusted by size") {
     // The whole point of a content-addressed store: a same-length but wrong-content entry (a
     // partial write, a disk fault) must never be served. Verifying on read is what catches it.
     val root = root()
@@ -83,8 +74,7 @@ class CatalogBlobPoolTest {
     assertEquals(1, pool.snapshot().corrupt)
   }
 
-  @Test
-  fun `a keyed blob is produced once and read back by key`() {
+  test("a keyed blob is produced once and read back by key") {
     val pool = CatalogBlobPool(root())
     val url = "https://raw.githubusercontent.com/o/r/$COMMIT/bundle/app-bundle.png"
     val produced = AtomicLong()
@@ -102,8 +92,7 @@ class CatalogBlobPoolTest {
     assertEquals(1, produced.get())
   }
 
-  @Test
-  fun `a keyed blob written by one pool is read by the next over the same root`() {
+  test("a keyed blob written by one pool is read by the next over the same root") {
     // The restart case, stated directly: a rolled container is a new process over the same volume,
     // and the point of the whole feature is that it does not pull the bundle again.
     val root = root()
@@ -132,8 +121,7 @@ class CatalogBlobPoolTest {
     assertEquals(1, reopened.snapshot().hits)
   }
 
-  @Test
-  fun `a producer that fails leaves nothing behind and does not poison the key`() {
+  test("a producer that fails leaves nothing behind and does not poison the key") {
     val pool = CatalogBlobPool(root())
     val url = "https://raw.githubusercontent.com/o/r/$COMMIT/bundle/missing.png"
 
@@ -153,8 +141,7 @@ class CatalogBlobPoolTest {
     assertTrue(pool.holds(url))
   }
 
-  @Test
-  fun `a pointer whose blob was reclaimed re-produces instead of returning a missing file`() {
+  test("a pointer whose blob was reclaimed re-produces instead of returning a missing file") {
     val pool = CatalogBlobPool(root())
     val url = "https://raw.githubusercontent.com/o/r/$COMMIT/bundle/app-bundle.png"
     val bytes = "bundle".toByteArray()
@@ -181,8 +168,7 @@ class CatalogBlobPoolTest {
     assertContentEquals(bytes, blob.readBytes())
   }
 
-  @Test
-  fun `both addressing modes share one blob space`() {
+  test("both addressing modes share one blob space") {
     // A bundle fetched by URL and the same bytes declared by sha are one file, because the name is
     // the digest either way. Two spaces would double the disk for no gain.
     val pool = CatalogBlobPool(root())
@@ -203,8 +189,7 @@ class CatalogBlobPoolTest {
     assertEquals(1, pool.snapshot().blobs)
   }
 
-  @Test
-  fun `written bytes are read back by key and a stranger key is a miss`() {
+  test("written bytes are read back by key and a stranger key is a miss") {
     val pool = CatalogBlobPool(root())
     val url = "https://raw.githubusercontent.com/o/r/$COMMIT/images/button/ideal.png"
     val bytes = "a baked png".toByteArray()
@@ -216,8 +201,7 @@ class CatalogBlobPoolTest {
     assertNull(pool.read("https://raw.githubusercontent.com/o/r/$COMMIT/images/other.png"))
   }
 
-  @Test
-  fun `a read whose blob was corrupted on disk is a miss, not wrong bytes`() {
+  test("a read whose blob was corrupted on disk is a miss, not wrong bytes") {
     // The request-path lane gets the same guarantee: bytes no longer hashing to their name are
     // dropped.
     val pool = CatalogBlobPool(root())
@@ -230,8 +214,7 @@ class CatalogBlobPoolTest {
     assertEquals(1, pool.snapshot().corrupt)
   }
 
-  @Test
-  fun `a written blob survives into a pool reopened over the same root`() {
+  test("a written blob survives into a pool reopened over the same root") {
     val root = root()
     val url = "https://raw.githubusercontent.com/o/r/$COMMIT/images/button/ideal.png"
     val bytes = "carried over".toByteArray()
@@ -240,8 +223,7 @@ class CatalogBlobPoolTest {
     assertContentEquals(bytes, assertNotNull(CatalogBlobPool(root).read(url)))
   }
 
-  @Test
-  fun `a hit does not re-stamp a blob that was already touched recently`() {
+  test("a hit does not re-stamp a blob that was already touched recently") {
     // Touch-on-hit is a metadata write on the request path, so re-stamping is throttled below what
     // the sweeper's hour-wide grace window can distinguish.
     val now = AtomicLong(1_000_000L)
@@ -261,8 +243,7 @@ class CatalogBlobPoolTest {
     assertEquals(now.get(), blob.lastModified(), "once it is stale enough, the hit refreshes it")
   }
 
-  @Test
-  fun `re-keying bytes that are already held refreshes them against the sweeper`() {
+  test("re-keying bytes that are already held refreshes them against the sweeper") {
     // A republish dedupes unchanged assets onto existing blobs; without a fresh stamp the next
     // sweep would evict exactly the current assets.
     val now = AtomicLong(1_000_000L)
@@ -282,8 +263,7 @@ class CatalogBlobPoolTest {
     assertContentEquals(bytes, assertNotNull(pool.read(fresh)))
   }
 
-  @Test
-  fun `occupancy is published by the last census, not measured per read`() {
+  test("occupancy is published by the last census, not measured per read") {
     // `/status.json` is polled, so a snapshot must not walk the pool; the count is corrected by the
     // next sweep.
     val pool = CatalogBlobPool(root(), graceMillis = 0)
@@ -298,8 +278,7 @@ class CatalogBlobPoolTest {
     assertEquals(0, pool.snapshot().blobs)
   }
 
-  @Test
-  fun `clearing counts blobs as evicted and not the pointers naming them`() {
+  test("clearing counts blobs as evicted and not the pointers naming them") {
     // Deduplication means many keys can name one blob. Counting pointers too would let a clear
     // report more reclaimed than ever existed, in the metric an operator reads to check it worked.
     val pool = CatalogBlobPool(root())
@@ -316,8 +295,7 @@ class CatalogBlobPoolTest {
     assertEquals(1, after.evicted, "one blob went, not three")
   }
 
-  @Test
-  fun `clearing reclaims abandoned scratch files too`() {
+  test("clearing reclaims abandoned scratch files too") {
     // A process killed mid-produce leaves a large file under tmp/; the census must count it.
     val root = root()
     val pool = CatalogBlobPool(root)
@@ -333,8 +311,7 @@ class CatalogBlobPoolTest {
     assertFalse(scratch.exists(), "an abandoned scratch file is not left behind by a clear")
   }
 
-  @Test
-  fun `sweeping reclaims scratch older than the grace window and spares the rest`() {
+  test("sweeping reclaims scratch older than the grace window and spares the rest") {
     // Same reasoning as the clear, but bounded: this runs on a timer while writers are live, so a
     // scratch file younger than the grace window may be one of theirs.
     val now = AtomicLong(1_000_000L)
@@ -352,8 +329,7 @@ class CatalogBlobPoolTest {
     assertTrue(live.exists(), "scratch a live writer may still be filling")
   }
 
-  @Test
-  fun `a pool reports whether persistence was configured and what it adopted`() {
+  test("a pool reports whether persistence was configured and what it adopted") {
     // `persistenceConfigured` reports a decision; `adopted` is the evidence that the pool actually
     // persists.
     val root = root()
@@ -373,8 +349,7 @@ class CatalogBlobPoolTest {
     assertEquals(0, first.snapshot().adopted, "adopted is fixed at open, not a running total")
   }
 
-  @Test
-  fun `occupancy is right from the first poll, before any sweep`() {
+  test("occupancy is right from the first poll, before any sweep") {
     // The census at construction seeds the published occupancy too, so a freshly opened pool over a
     // warm volume does not report an empty cache until its first sweep.
     val root = root()
@@ -390,8 +365,7 @@ class CatalogBlobPoolTest {
     assertTrue(snapshot.bytes > 0)
   }
 
-  @Test
-  fun `the audit catches a key filed against the wrong content`() {
+  test("the audit catches a key filed against the wrong content") {
     // A mis-filed pointer (key K naming sha S that K doesn't hold) passes every self-verification;
     // only an audit against what the branch serves catches it.
     val pool = CatalogBlobPool(root())
@@ -405,8 +379,7 @@ class CatalogBlobPoolTest {
     assertNull(pool.read(url), "a mismatched entry is dropped so the next read re-fetches")
   }
 
-  @Test
-  fun `an audit that agrees leaves the entry alone`() {
+  test("an audit that agrees leaves the entry alone") {
     val pool = CatalogBlobPool(root())
     val url = "https://raw.githubusercontent.com/o/r/$COMMIT/images/button.png"
     val bytes = "the right asset".toByteArray()
@@ -418,8 +391,7 @@ class CatalogBlobPoolTest {
     assertContentEquals(bytes, assertNotNull(pool.read(url)))
   }
 
-  @Test
-  fun `auditing a key the pool does not hold checks nothing`() {
+  test("auditing a key the pool does not hold checks nothing") {
     // Not a pass and not a failure — there was nothing to compare. Counting it as audited would
     // make the audit look like it is doing more work than it is.
     val pool = CatalogBlobPool(root())
@@ -434,8 +406,7 @@ class CatalogBlobPoolTest {
     assertEquals(0, pool.snapshot().audited)
   }
 
-  @Test
-  fun `sweep reclaims oldest-first down to the cap`() {
+  test("sweep reclaims oldest-first down to the cap") {
     val now = AtomicLong(1_000_000L)
     val pool = CatalogBlobPool(root(), maxBytes = 200, graceMillis = 0, clock = { now.get() })
     val blobs =
@@ -461,8 +432,7 @@ class CatalogBlobPoolTest {
     assertTrue(blobs[3].exists())
   }
 
-  @Test
-  fun `sweep spares blobs younger than the grace window`() {
+  test("sweep spares blobs younger than the grace window") {
     // The overlapping-replica case: a booting replica shares this volume with the one still
     // serving, and knows nothing about what it just wrote. Without the window it would reclaim it.
     val now = AtomicLong(1_000_000L)
@@ -482,8 +452,7 @@ class CatalogBlobPoolTest {
     assertEquals(100, snapshot.bytes, "over the cap, and reported rather than acted on")
   }
 
-  @Test
-  fun `sweep drops pointers whose blob is gone`() {
+  test("sweep drops pointers whose blob is gone") {
     val root = root()
     val pool = CatalogBlobPool(root, graceMillis = 0)
     val url = "https://raw.githubusercontent.com/o/r/$COMMIT/b.png"
@@ -502,8 +471,7 @@ class CatalogBlobPoolTest {
     assertTrue(pointers.isEmpty(), "a pointer to nothing is not worth keeping")
   }
 
-  @Test
-  fun `sweep drops a pointer nothing has resolved for the idle window and keeps its blob`() {
+  test("sweep drops a pointer nothing has resolved for the idle window and keeps its blob") {
     // Pointers outnumber blobs by orders of magnitude (every key of every revision, deduplicated
     // blobs), and only went when their blob did, so the pointer directory grew without bound.
     val now = AtomicLong(1_000_000L)
@@ -521,8 +489,7 @@ class CatalogBlobPoolTest {
     assertTrue(pool.contentFile(sha(bytes)).isFile, "its blob is the size cap's to reclaim")
   }
 
-  @Test
-  fun `a pointer that keeps being resolved outlives the idle window`() {
+  test("a pointer that keeps being resolved outlives the idle window") {
     val now = AtomicLong(1_000_000L)
     val idle = 24L * 60 * 60 * 1000
     val pool = CatalogBlobPool(root(), pointerIdleMillis = idle, clock = { now.get() })
@@ -538,8 +505,7 @@ class CatalogBlobPoolTest {
     assertContentEquals(bytes, pool.read(url), "read within the window, so kept")
   }
 
-  @Test
-  fun `a zero idle window keeps pointers until their blob goes`() {
+  test("a zero idle window keeps pointers until their blob goes") {
     val now = AtomicLong(1_000_000L)
     val pool = CatalogBlobPool(root(), pointerIdleMillis = 0, clock = { now.get() })
     val url = "https://raw.githubusercontent.com/o/r/$COMMIT/kept.png"
@@ -551,8 +517,7 @@ class CatalogBlobPoolTest {
     assertTrue(pool.holds(url))
   }
 
-  @Test
-  fun `sweep and clear walk a large pointer directory entry by entry`() {
+  test("sweep and clear walk a large pointer directory entry by entry") {
     // The pass streams the directory rather than listing it, so what it decides per entry has to
     // hold across many entries, deleting as it goes, in one walk.
     val root = root()
@@ -575,8 +540,7 @@ class CatalogBlobPoolTest {
     assertFalse(pool.holds(liveUrl))
   }
 
-  @Test
-  fun `an unwritable root degrades to no caching rather than failing the load`() {
+  test("an unwritable root degrades to no caching rather than failing the load") {
     // Persistence is an optimisation: an unwritable disk must yield null or refetches, never
     // throws.
     val root = File(root(), "nested").apply { writeText("not a directory") }
@@ -589,12 +553,7 @@ class CatalogBlobPoolTest {
     assertNotNull(pool.snapshot().lastFailure)
   }
 
-  private companion object {
-    const val COMMIT = "0123456789abcdef0123456789abcdef01234567"
-  }
-
-  @Test
-  fun `a remembered miss is trusted until its ttl, then forgotten`() {
+  test("a remembered miss is trusted until its ttl, then forgotten") {
     var now = 1_000_000L
     val ttl = 60_000L
     val root = root()
@@ -616,8 +575,7 @@ class CatalogBlobPoolTest {
     assertFalse(pool.knownMissing(url), "and stays forgotten")
   }
 
-  @Test
-  fun `a miss costs no bytes, and sweep and clear drop the markers`() {
+  test("a miss costs no bytes, and sweep and clear drop the markers") {
     var now = 1_000_000L
     val ttl = 60_000L
     val root = root()
@@ -638,10 +596,16 @@ class CatalogBlobPoolTest {
     assertFalse(pool.knownMissing("https://example.test/b"), "clear forgets every miss")
   }
 
-  @Test
-  fun `a zero ttl turns the miss lane off`() {
+  test("a zero ttl turns the miss lane off") {
     val pool = CatalogBlobPool(root(), missingTtlMillis = 0)
     pool.recordMissing("https://example.test/a")
     assertFalse(pool.knownMissing("https://example.test/a"))
   }
 }
+
+private const val COMMIT = "0123456789abcdef0123456789abcdef01234567"
+
+private fun root(): File =
+  Files.createTempDirectory("blob-pool").toFile().also { it.deleteOnExit() }
+
+private fun sha(bytes: ByteArray) = CatalogBlobPool.sha256Hex(bytes)

@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -14,17 +14,14 @@ import kotlin.test.assertTrue
  * only be answered by reproducing it by hand. The assertions below are all about keeping those two
  * answers separable on a status page.
  */
-class BranchFetchStatsTest {
-
-  @Test
-  fun `a quiet server advertises nothing`() {
+val BranchFetchStatsTest by testSuite {
+  test("a quiet server advertises nothing") {
     // Not a block of zeros: the same choice the render roll-up makes. "Nothing has been read" and
     // "everything read succeeded" are different, and a status page should not blur them.
     assertNull(BranchFetchStats().snapshot())
   }
 
-  @Test
-  fun `a throttle is counted apart from a missing file`() {
+  test("a throttle is counted apart from a missing file") {
     // The whole point. A rate limit and a genuinely absent asset were the same `null` before
     // BranchFetch; if they were the same counter here, the status page would be back to useless.
     val stats = BranchFetchStats(clock = { 1_000L })
@@ -42,8 +39,7 @@ class BranchFetchStatsTest {
     assertEquals(1_000L, snap.lastThrottleAtEpochMillis)
   }
 
-  @Test
-  fun `a missing file is not recorded as a failure`() {
+  test("a missing file is not recorded as a failure") {
     // A catalog legitimately declares assets a given revision never published. Folding those into
     // the failure fields would keep the alert-worthy numbers permanently non-zero, which is the
     // same as having no alert.
@@ -56,8 +52,7 @@ class BranchFetchStatsTest {
     assertNull(snap.lastFailureReason)
   }
 
-  @Test
-  fun `a size refusal is counted but not alarmed on`() {
+  test("a size refusal is counted but not alarmed on") {
     // `tooLarge`'s own documentation says it is "not a fault of the branch host the way `throttled`
     // and `unavailable` are", and names those three as the ones to alert on — but the
     // `lastFailure*`
@@ -76,8 +71,7 @@ class BranchFetchStatsTest {
     assertNull(snap.lastFailureReason)
   }
 
-  @Test
-  fun `the branch host's own failures carry a reason and a time`() {
+  test("the branch host's own failures carry a reason and a time") {
     val stats = BranchFetchStats(clock = { 42L })
     stats.record(BranchFetch.Unavailable(503))
 
@@ -89,8 +83,7 @@ class BranchFetchStatsTest {
     assertNull(snap.lastThrottleAtEpochMillis, "a 503 is not a rate limit")
   }
 
-  @Test
-  fun `a read counts once, by how it ended`() {
+  test("a read counts once, by how it ended") {
     // The counters sit above the transport's retry loop — which is what lets them count an injected
     // transport at all — so a throttle the retry rescued arrives here as `ok`. Asserted rather than
     // left implicit, because `throttled: 0` means "none we could not ride out", not "none met".
@@ -102,8 +95,7 @@ class BranchFetchStatsTest {
     assertEquals(0, snap.throttled)
   }
 
-  @Test
-  fun `a failure reason is bounded before it reaches a status page`() {
+  test("a failure reason is bounded before it reaches a status page") {
     val stats = BranchFetchStats()
     stats.record(BranchFetch.Transport("x".repeat(BranchFetchStats.MAX_REASON_CHARS * 3)))
     val reason = stats.snapshot()!!.lastFailureReason!!

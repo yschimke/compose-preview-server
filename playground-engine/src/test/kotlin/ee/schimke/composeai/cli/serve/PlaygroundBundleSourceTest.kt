@@ -1,8 +1,8 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -15,10 +15,8 @@ import okio.Path.Companion.toOkioPath
  * like `compose-m3` are both plain strings, and reading one as the other either disables the lane
  * or hunts for a file that was never meant to exist.
  */
-class PlaygroundBundleSourceTest {
-
-  @Test
-  fun `anything with a path separator is a path`() {
+val PlaygroundBundleSourceTest by testSuite {
+  test("anything with a path separator is a path") {
     assertEquals(
       PlaygroundBundleSource.LocalPath("/config/playground-cmp.bundle"),
       PlaygroundBundleSource.parse("/config/playground-cmp.bundle") { false },
@@ -33,8 +31,7 @@ class PlaygroundBundleSourceTest {
     )
   }
 
-  @Test
-  fun `a bare token is a served catalog system`() {
+  test("a bare token is a served catalog system") {
     assertEquals(
       PlaygroundBundleSource.ServedCatalog("compose-m3"),
       PlaygroundBundleSource.parse("compose-m3") { false },
@@ -46,8 +43,7 @@ class PlaygroundBundleSourceTest {
     )
   }
 
-  @Test
-  fun `a bare token that is a bundle file is a path, by suffix or by existing`() {
+  test("a bare token that is a bundle file is a path, by suffix or by existing") {
     // A catalog liveBundle is a packed .png, so a bare `bundle.png` is a file, not a system.
     assertEquals(
       PlaygroundBundleSource.LocalPath("compose-m3-bundle.png"),
@@ -64,8 +60,7 @@ class PlaygroundBundleSourceTest {
     )
   }
 
-  @Test
-  fun `describe names the served catalog so a startup log is not ambiguous`() {
+  test("describe names the served catalog so a startup log is not ambiguous") {
     assertTrue("compose-m3" in PlaygroundBundleSource.ServedCatalog("compose-m3").describe())
     assertEquals(
       "/config/x.bundle",
@@ -80,143 +75,144 @@ class PlaygroundBundleSourceTest {
  * the supplier must keep answering "not yet" without poisoning the mode, then resolve once the
  * bundle lands.
  */
-class PlaygroundClasspathSupplierTest {
-
-  private val classpath =
-    PlaygroundCompileService.Classpath(
-      moduleName = "compose-m3",
-      entries = listOf(File("/cache/m3.jar").toOkioPath()),
-    )
-
-  private fun bundleFile(): File =
-    Files.createTempDirectory("pg-supplier").resolve("bundle.png").toFile().apply {
-      writeBytes(byteArrayOf(1, 2, 3))
+val PlaygroundClasspathSupplierTest by testSuite {
+  testFixture {
+    object {
+      val classpath =
+        PlaygroundCompileService.Classpath(
+          moduleName = "compose-m3",
+          entries = listOf(File("/cache/m3.jar").toOkioPath()),
+        )
     }
-
-  @Test
-  fun `the startup source classification remains available without reparsing`() {
-    val served =
-      PlaygroundClasspathSupplier(
-        source = PlaygroundBundleSource.ServedCatalog("compose-m3"),
-        locateServedBundle = { null },
-        resolve = { classpath },
-      )
-    val local =
-      PlaygroundClasspathSupplier(
-        source = PlaygroundBundleSource.LocalPath("compose-m3"),
-        locateServedBundle = { null },
-        resolve = { classpath },
-      )
-
-    assertEquals("compose-m3", served.servedCatalogSystem)
-    assertNull(local.servedCatalogSystem)
   }
+    .asContextForEach {
+      test("the startup source classification remains available without reparsing") {
+        val served =
+          PlaygroundClasspathSupplier(
+            source = PlaygroundBundleSource.ServedCatalog("compose-m3"),
+            locateServedBundle = { null },
+            resolve = { classpath },
+          )
+        val local =
+          PlaygroundClasspathSupplier(
+            source = PlaygroundBundleSource.LocalPath("compose-m3"),
+            locateServedBundle = { null },
+            resolve = { classpath },
+          )
 
-  @Test
-  fun `a served catalog resolves on first use, not at construction`() {
-    val bundle = bundleFile()
-    var located: File? = null
-    var resolves = 0
-    val supplier =
-      PlaygroundClasspathSupplier(
-        source = PlaygroundBundleSource.ServedCatalog("compose-m3"),
-        locateServedBundle = { if (it == "compose-m3") located else null },
-        resolve = {
-          resolves++
-          classpath
-        },
-      )
+        assertEquals("compose-m3", served.servedCatalogSystem)
+        assertNull(local.servedCatalogSystem)
+      }
 
-    // Startup: the catalog has not loaded, so the mode reports unavailable — and nothing is cached.
-    assertNull(supplier.classpath())
-    assertEquals(0, resolves)
+      test("a served catalog resolves on first use, not at construction") {
+        val bundle = bundleFile()
+        var located: File? = null
+        var resolves = 0
+        val supplier =
+          PlaygroundClasspathSupplier(
+            source = PlaygroundBundleSource.ServedCatalog("compose-m3"),
+            locateServedBundle = { if (it == "compose-m3") located else null },
+            resolve = {
+              resolves++
+              classpath
+            },
+          )
 
-    // The catalog lands…
-    located = bundle
-    assertSame(classpath, supplier.classpath())
-    assertEquals(1, resolves)
+        // Startup: the catalog has not loaded, so the mode reports unavailable — and nothing is
+        // cached.
+        assertNull(supplier.classpath())
+        assertEquals(0, resolves)
 
-    // …and the second read is the memoized one, not a second unpack.
-    assertSame(classpath, supplier.classpath())
-    assertEquals(1, resolves)
-  }
+        // The catalog lands…
+        located = bundle
+        assertSame(classpath, supplier.classpath())
+        assertEquals(1, resolves)
 
-  @Test
-  fun `a resolved classpath is pinned even when the catalog's bundle moves underneath it`() {
-    // Auto-refresh re-points a catalog at a new bundle while snippet JVMs hold the old jars open.
-    // Following that is explicitly out of scope for #3212; this asserts the safe behaviour rather
-    // than leaving it to chance.
-    val first = bundleFile()
-    var current = first
-    var resolves = 0
-    val supplier =
-      PlaygroundClasspathSupplier(
-        source = PlaygroundBundleSource.ServedCatalog("compose-m3"),
-        locateServedBundle = { current },
-        resolve = {
-          resolves++
-          classpath
-        },
-      )
+        // …and the second read is the memoized one, not a second unpack.
+        assertSame(classpath, supplier.classpath())
+        assertEquals(1, resolves)
+      }
 
-    assertSame(classpath, supplier.classpath())
-    current = bundleFile()
+      test("a resolved classpath is pinned even when the catalog's bundle moves underneath it") {
+        // Auto-refresh re-points a catalog at a new bundle while snippet JVMs hold the old jars
+        // open.
+        // Following that is explicitly out of scope for #3212; this asserts the safe behaviour
+        // rather
+        // than leaving it to chance.
+        val first = bundleFile()
+        var current = first
+        var resolves = 0
+        val supplier =
+          PlaygroundClasspathSupplier(
+            source = PlaygroundBundleSource.ServedCatalog("compose-m3"),
+            locateServedBundle = { current },
+            resolve = {
+              resolves++
+              classpath
+            },
+          )
 
-    assertSame(classpath, supplier.classpath())
-    assertEquals(1, resolves, "a refreshed branch head must not re-resolve under live snippets")
-  }
+        assertSame(classpath, supplier.classpath())
+        current = bundleFile()
 
-  @Test
-  fun `a missing local path stays unresolved and is retried, not cached as a failure`() {
-    var resolves = 0
-    val supplier =
-      PlaygroundClasspathSupplier(
-        source = PlaygroundBundleSource.LocalPath("/does/not/exist.bundle"),
-        locateServedBundle = { null },
-        resolve = {
-          resolves++
-          classpath
-        },
-      )
+        assertSame(classpath, supplier.classpath())
+        assertEquals(1, resolves, "a refreshed branch head must not re-resolve under live snippets")
+      }
 
-    assertNull(supplier.classpath())
-    assertNull(supplier.classpath())
-    assertEquals(0, resolves, "a file that isn't there never reaches the resolver")
-  }
+      test("a missing local path stays unresolved and is retried, not cached as a failure") {
+        var resolves = 0
+        val supplier =
+          PlaygroundClasspathSupplier(
+            source = PlaygroundBundleSource.LocalPath("/does/not/exist.bundle"),
+            locateServedBundle = { null },
+            resolve = {
+              resolves++
+              classpath
+            },
+          )
 
-  @Test
-  fun `a bundle that will not resolve is retried rather than latched`() {
-    val bundle = bundleFile()
-    var fails = 2
-    var resolves = 0
-    val supplier =
-      PlaygroundClasspathSupplier(
-        source = PlaygroundBundleSource.LocalPath(bundle.absolutePath),
-        locateServedBundle = { null },
-        resolve = {
-          resolves++
-          if (fails-- > 0) null else classpath
-        },
-      )
+        assertNull(supplier.classpath())
+        assertNull(supplier.classpath())
+        assertEquals(0, resolves, "a file that isn't there never reaches the resolver")
+      }
 
-    assertNull(supplier.classpath())
-    assertNull(supplier.classpath())
-    assertSame(classpath, supplier.classpath())
-    assertEquals(3, resolves)
-    assertTrue(supplier.isResolved)
-  }
+      test("a bundle that will not resolve is retried rather than latched") {
+        val bundle = bundleFile()
+        var fails = 2
+        var resolves = 0
+        val supplier =
+          PlaygroundClasspathSupplier(
+            source = PlaygroundBundleSource.LocalPath(bundle.absolutePath),
+            locateServedBundle = { null },
+            resolve = {
+              resolves++
+              if (fails-- > 0) null else classpath
+            },
+          )
 
-  @Test
-  fun `the reason a served catalog is not ready reaches the log`() {
-    val logs = mutableListOf<String>()
-    PlaygroundClasspathSupplier(
-        source = PlaygroundBundleSource.ServedCatalog("wear-m3"),
-        locateServedBundle = { null },
-        resolve = { classpath },
-        onLog = { logs += it },
-      )
-      .classpath()
+        assertNull(supplier.classpath())
+        assertNull(supplier.classpath())
+        assertSame(classpath, supplier.classpath())
+        assertEquals(3, resolves)
+        assertTrue(supplier.isResolved)
+      }
 
-    assertTrue(logs.any { "wear-m3" in it }, logs.toString())
-  }
+      test("the reason a served catalog is not ready reaches the log") {
+        val logs = mutableListOf<String>()
+        PlaygroundClasspathSupplier(
+            source = PlaygroundBundleSource.ServedCatalog("wear-m3"),
+            locateServedBundle = { null },
+            resolve = { classpath },
+            onLog = { logs += it },
+          )
+          .classpath()
+
+        assertTrue(logs.any { "wear-m3" in it }, logs.toString())
+      }
+    }
 }
+
+private fun bundleFile(): File =
+  Files.createTempDirectory("pg-supplier").resolve("bundle.png").toFile().apply {
+    writeBytes(byteArrayOf(1, 2, 3))
+  }

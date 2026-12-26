@@ -1,14 +1,12 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** The projection of our flat diagnostics into the stock kotlin-compiler-server `errors` map. */
-class PlaygroundErrorsWireTest {
-
-  @Test
-  fun `diagnostics are grouped by file into the stock map shape`() {
+val PlaygroundErrorsWireTest by testSuite {
+  test("diagnostics are grouped by file into the stock map shape") {
     val errors =
       PlaygroundErrorsWire.project(
         listOf(
@@ -41,8 +39,7 @@ class PlaygroundErrorsWireTest {
     assertEquals(1, errors.getValue("B.kt").size)
   }
 
-  @Test
-  fun `position nests under interval and severity uses the upstream spelling`() {
+  test("position nests under interval and severity uses the upstream spelling") {
     val error =
       PlaygroundErrorsWire.project(
           listOf(
@@ -67,8 +64,7 @@ class PlaygroundErrorsWireTest {
     assertEquals("unresolved reference", error.message)
   }
 
-  @Test
-  fun `a diagnostic with no end collapses to a zero-width caret at the start`() {
+  test("a diagnostic with no end collapses to a zero-width caret at the start") {
     val error =
       PlaygroundErrorsWire.project(
           listOf(
@@ -83,8 +79,7 @@ class PlaygroundErrorsWireTest {
     assertEquals("yellow_wavy_line", error.className)
   }
 
-  @Test
-  fun `a file-less diagnostic lands under the default file key at the origin`() {
+  test("a file-less diagnostic lands under the default file key at the origin") {
     val errors =
       PlaygroundErrorsWire.project(
         listOf(PlaygroundDiagnostic(PlaygroundSeverity.ERROR, "module-level failure")),
@@ -95,8 +90,7 @@ class PlaygroundErrorsWireTest {
     assertEquals(PlaygroundPosition(0, 0), error.interval.end)
   }
 
-  @Test
-  fun `no diagnostics projects to an empty map`() {
+  test("no diagnostics projects to an empty map") {
     assertTrue(PlaygroundErrorsWire.project(emptyList()).isEmpty())
   }
 }

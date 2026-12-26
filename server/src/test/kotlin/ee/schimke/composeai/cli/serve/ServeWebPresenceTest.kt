@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -11,22 +11,8 @@ import kotlin.test.assertTrue
  * This matters more the better the page caches. A grid of prebaked thumbnails repaints from cache
  * and makes no requests at all, so "no requests for ten minutes" stopped meaning "nobody is here".
  */
-class ServeWebPresenceTest {
-
-  private val previews = listOf(ServePreview(id = "filled-button", label = "Filled"))
-
-  private fun page(presenceUrl: String = "") =
-    ServeWeb.landingPage(
-      "compose-m3",
-      previews,
-      token = "t",
-      isPublic = true,
-      basePath = "/compose-m3",
-      presenceUrl = presenceUrl,
-    )
-
-  @Test
-  fun `a catalog page pings the server well inside the idle window`() {
+val ServeWebPresenceTest by testSuite {
+  test("a catalog page pings the server well inside the idle window") {
     val html = page("/compose-m3/api/presence")
     assertTrue(
       html.contains("fetch(presenceUrl, { method: \"POST\", credentials: \"same-origin\""),
@@ -46,8 +32,7 @@ class ServeWebPresenceTest {
     )
   }
 
-  @Test
-  fun `a backgrounded tab is not a visitor`() {
+  test("a backgrounded tab is not a visitor") {
     // Holding a daemon resident for a tab nobody is looking at is precisely the waste the reaper
     // exists to prevent — so the ping is skipped while hidden, and fires on the way back.
     val html = page("/compose-m3/api/presence")
@@ -61,15 +46,13 @@ class ServeWebPresenceTest {
     )
   }
 
-  @Test
-  fun `a page with no presence URL emits no heartbeat at all`() {
+  test("a page with no presence URL emits no heartbeat at all") {
     val html = page()
     assertFalse(html.contains("presenceUrl"), "no heartbeat for a plain-module landing")
     assertFalse(html.contains("visibilitychange"), "and none of its wiring")
   }
 
-  @Test
-  fun `the viewer beats too — it is where a visitor actually settles`() {
+  test("the viewer beats too — it is where a visitor actually settles") {
     // Following a card into the viewer must not drop the heartbeat. The viewer is where someone
     // stops and reads one preview (making no further requests), and where the theme and knob
     // actions that want a warm daemon are taken — so losing presence here would reintroduce
@@ -93,8 +76,7 @@ class ServeWebPresenceTest {
     )
   }
 
-  @Test
-  fun `a viewer with no presence URL emits no heartbeat tag at all`() {
+  test("a viewer with no presence URL emits no heartbeat tag at all") {
     val html =
       ServeWeb.viewerPage(
         ServePreview(id = "filled-button", label = "Filled"),
@@ -105,3 +87,15 @@ class ServeWebPresenceTest {
     assertFalse(html.contains("presenceUrl"), "no heartbeat, and no empty script tag either")
   }
 }
+
+private val previews = listOf(ServePreview(id = "filled-button", label = "Filled"))
+
+private fun page(presenceUrl: String = "") =
+  ServeWeb.landingPage(
+    "compose-m3",
+    previews,
+    token = "t",
+    isPublic = true,
+    basePath = "/compose-m3",
+    presenceUrl = presenceUrl,
+  )

@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -12,14 +12,8 @@ import kotlin.test.assertTrue
  * class served the composable one. They are not stylistic preferences: drop one and the viewer goes
  * back to publishing dead reference links, silently, because a wrong page still looks like a link.
  */
-class ApiDocLinksTest {
-
-  private fun urls(source: String) = ApiDocLinks.of(source).associate { it.name to it.url }
-
-  private fun ref(path: String) = "https://developer.android.com/reference/kotlin/$path"
-
-  @Test
-  fun `composable call and its defaults object take different page shapes`() {
+val ApiDocLinksTest by testSuite {
+  test("composable call and its defaults object take different page shapes") {
     val links =
       urls(
         """
@@ -52,8 +46,7 @@ class ApiDocLinksTest {
     assertTrue("Sticker" !in links)
   }
 
-  @Test
-  fun `composables lead the list, in the order the code names them`() {
+  test("composables lead the list, in the order the code names them") {
     val names =
       ApiDocLinks.of(
           """
@@ -73,8 +66,7 @@ class ApiDocLinksTest {
     assertEquals(listOf("Button", "Text", "Composable", "MaterialTheme"), names)
   }
 
-  @Test
-  fun `a value constructed as an argument is never a composable`() {
+  test("a value constructed as an argument is never a composable") {
     val links =
       urls(
         """
@@ -95,8 +87,7 @@ class ApiDocLinksTest {
     assertTrue("PaddingValues" !in links)
   }
 
-  @Test
-  fun `a wrapped argument is not a statement`() {
+  test("a wrapped argument is not a statement") {
     // The call lands at the start of a line, but the line before it ends in `=`: this is the
     // continuation of an argument, not a new statement. Reading line starts alone got it wrong.
     val links =
@@ -118,8 +109,7 @@ class ApiDocLinksTest {
     assertEquals(ref("androidx/wear/compose/material3/Button.composable"), links["Button"])
   }
 
-  @Test
-  fun `an expression-bodied composable is a statement`() {
+  test("an expression-bodied composable is a statement") {
     val links =
       urls(
         """
@@ -133,8 +123,7 @@ class ApiDocLinksTest {
     assertEquals(ref("androidx/wear/compose/material3/Icon.composable"), links["Icon"])
   }
 
-  @Test
-  fun `a value-producing lambda is not a composition`() {
+  test("a value-producing lambda is not a composition") {
     val links =
       urls(
         """
@@ -155,8 +144,7 @@ class ApiDocLinksTest {
     )
   }
 
-  @Test
-  fun `comments and strings never decide a symbol's page`() {
+  test("comments and strings never decide a symbol's page") {
     val links =
       urls(
         """
@@ -180,8 +168,7 @@ class ApiDocLinksTest {
     assertTrue("Add" !in links)
   }
 
-  @Test
-  fun `properties and extensions are left out rather than linked to a page that does not exist`() {
+  test("properties and extensions are left out rather than linked to a page that does not exist") {
     val links =
       urls(
         """
@@ -207,8 +194,7 @@ class ApiDocLinksTest {
     assertTrue("LocalDensity" !in links)
   }
 
-  @Test
-  fun `an alias links the symbol it renames`() {
+  test("an alias links the symbol it renames") {
     val links =
       urls(
         """
@@ -223,8 +209,7 @@ class ApiDocLinksTest {
     assertEquals(ref("androidx/wear/compose/material3/Text.composable"), links["WearText"])
   }
 
-  @Test
-  fun `a line break ends the statement before a composable call`() {
+  test("a line break ends the statement before a composable call") {
     // Kotlin has no statement terminator, so the character before `Button(` is the `e` of `true`.
     // Reading only that dropped the component the card is about — the most visible way this can
     // be wrong, and invisible in a 404 count because a missing link 404s nothing.
@@ -243,8 +228,7 @@ class ApiDocLinksTest {
     assertEquals(ref("androidx/wear/compose/material3/Button.composable"), links["Button"])
   }
 
-  @Test
-  fun `a constructor in a callback lambda is not a composable`() {
+  test("a constructor in a callback lambda is not a composable") {
     // `onClick = { … }` and `label = { … }` are the same shape and opposite kinds, so the braces
     // cannot decide this. The namespace can: nothing outside Compose has a `.composable` page.
     val links =
@@ -263,8 +247,7 @@ class ApiDocLinksTest {
     assertEquals(ref("androidx/wear/compose/material3/Button.composable"), links["Button"])
   }
 
-  @Test
-  fun `a nested type keeps its dot`() {
+  test("a nested type keeps its dot") {
     val links =
       urls(
         """
@@ -280,8 +263,7 @@ class ApiDocLinksTest {
     assertEquals(ref("androidx/wear/protolayout/LayoutElementBuilders.Box"), links["Box"])
   }
 
-  @Test
-  fun `an API written out in full is linked even with no import`() {
+  test("an API written out in full is linked even with no import") {
     // The cleaner's `MATERIAL3_SYSTEM_THEME` rewrite emits exactly this and prunes the import, so
     // reading import lines alone missed the most prominent API on the card.
     val links =
@@ -301,8 +283,7 @@ class ApiDocLinksTest {
     assertEquals(ref("androidx/compose/material3/MaterialTheme.composable"), links["MaterialTheme"])
   }
 
-  @Test
-  fun `a qualified use stops at the type, and a constant is not one`() {
+  test("a qualified use stops at the type, and a constant is not one") {
     val links =
       urls(
         """
@@ -320,8 +301,7 @@ class ApiDocLinksTest {
     assertTrue("BLUETOOTH_CONNECT" !in links)
   }
 
-  @Test
-  fun `a raw string is blanked whole`() {
+  test("a raw string is blanked whole") {
     // Toggling per quote hands back alternating slices of a raw string as though they were code —
     // and `Button.foo` inside one reads as a qualifier, demoting the real composable call.
     val links =
@@ -339,13 +319,11 @@ class ApiDocLinksTest {
     assertEquals(ref("androidx/compose/material3/Button.composable"), links["Button"])
   }
 
-  @Test
-  fun `a snippet with no platform imports contributes nothing`() {
+  test("a snippet with no platform imports contributes nothing") {
     assertEquals(emptyList(), ApiDocLinks.of("fun demo() { println(\"hi\") }"))
   }
 
-  @Test
-  fun `the list is capped`() {
+  test("the list is capped") {
     val source = buildString {
       repeat(40) { appendLine("import androidx.compose.material3.Comp$it") }
       appendLine("fun demo() {")
@@ -355,3 +333,7 @@ class ApiDocLinksTest {
     assertEquals(24, ApiDocLinks.of(source).size)
   }
 }
+
+private fun urls(source: String) = ApiDocLinks.of(source).associate { it.name to it.url }
+
+private fun ref(path: String) = "https://developer.android.com/reference/kotlin/$path"

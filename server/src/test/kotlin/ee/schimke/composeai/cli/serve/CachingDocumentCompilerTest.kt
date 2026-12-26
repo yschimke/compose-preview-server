@@ -1,17 +1,16 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-class CachingDocumentCompilerTest {
-  @Test
-  fun `the same content is compiled once and different content again`() {
+val CachingDocumentCompilerTest by testSuite {
+  test("the same content is compiled once and different content again") {
     val calls = mutableListOf<String>()
     val compiler =
       CachingDocumentCompiler({ content ->
@@ -26,8 +25,7 @@ class CachingDocumentCompilerTest {
     assertEquals(listOf("a", "b"), calls)
   }
 
-  @Test
-  fun `a failure is not kept, so the next request asks again`() {
+  test("a failure is not kept, so the next request asks again") {
     var fail = true
     val calls = AtomicInteger()
     val compiler =
@@ -43,8 +41,7 @@ class CachingDocumentCompilerTest {
     assertEquals(2, calls.get())
   }
 
-  @Test
-  fun `a refusal of the content is kept like an answer, until it expires`() {
+  test("a refusal of the content is kept like an answer, until it expires") {
     var now = 0L
     val calls = AtomicInteger()
     val compiler =
@@ -67,8 +64,7 @@ class CachingDocumentCompilerTest {
     assertEquals(2, calls.get())
   }
 
-  @Test
-  fun `an entry expires and the least recently used leaves first`() {
+  test("an entry expires and the least recently used leaves first") {
     var now = 0L
     val calls = mutableListOf<String>()
     val compiler =
@@ -94,8 +90,7 @@ class CachingDocumentCompilerTest {
     assertEquals(listOf("a", "b", "c", "b", "a"), calls)
   }
 
-  @Test
-  fun `concurrent requests for the same content share one call`() {
+  test("concurrent requests for the same content share one call") {
     val calls = AtomicInteger()
     val release = CountDownLatch(1)
     val compiler =
@@ -116,8 +111,7 @@ class CachingDocumentCompilerTest {
     assertEquals(1, calls.get())
   }
 
-  @Test
-  fun `a request that misses just before another caches the result does not compile again`() {
+  test("a request that misses just before another caches the result does not compile again") {
     val calls = AtomicInteger()
     lateinit var compiler: CachingDocumentCompiler
     var raced = false

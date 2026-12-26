@@ -1,9 +1,9 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.previewdata.PreviewManifest
 import ee.schimke.composeai.previewdata.PreviewModule
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -18,20 +18,8 @@ import kotlin.test.assertNull
  * discovered; narrow with --module <path>", naming the flag the caller already passed, into either
  * the one module or a message that says the module was not found.
  */
-class ServeDiscoverySelectionTest {
-
-  private fun module(path: String) = PreviewModule(path, File("/tmp/$path"))
-
-  private fun manifest(module: String) = PreviewManifest(module, "debug", emptyList())
-
-  private fun discovery(vararg paths: String) =
-    ServeDiscovery(
-      buildOk = true,
-      manifests = paths.map { module(it) to manifest(it) },
-    )
-
-  @Test
-  fun `a leading colon matches the bare gradle path`() {
+val ServeDiscoverySelectionTest by testSuite {
+  test("a leading colon matches the bare gradle path") {
     // `PreviewModule.gradlePath` carries no leading colon (`project.path.removePrefix(":")`), so
     // both spellings a caller may type have to resolve to the same module.
     val selected =
@@ -39,15 +27,13 @@ class ServeDiscoverySelectionTest {
     assertEquals(listOf("remote-catalog"), selected.manifests.map { it.first.gradlePath })
   }
 
-  @Test
-  fun `a bare path matches too`() {
+  test("a bare path matches too") {
     val selected =
       assertNotNull(selectRequestedModule(discovery(":remote-catalog"), "remote-catalog"))
     assertEquals(listOf(":remote-catalog"), selected.manifests.map { it.first.gradlePath })
   }
 
-  @Test
-  fun `a multi-module discovery narrows to the requested one`() {
+  test("a multi-module discovery narrows to the requested one") {
     // The failure this replaces: a build host that ignored `--module` reports every module, the
     // server counts them, and the run aborts asking for the flag the caller already passed.
     val selected =
@@ -61,8 +47,7 @@ class ServeDiscoverySelectionTest {
     assertEquals(true, selected.buildOk, "the build result is carried through, not re-decided")
   }
 
-  @Test
-  fun `a nested gradle path matches colon-separated`() {
+  test("a nested gradle path matches colon-separated") {
     val selected =
       assertNotNull(
         selectRequestedModule(discovery("auth:composables", "auth:ui"), "auth:composables"),
@@ -70,11 +55,20 @@ class ServeDiscoverySelectionTest {
     assertEquals(listOf("auth:composables"), selected.manifests.map { it.first.gradlePath })
   }
 
-  @Test
-  fun `a module the discovery does not contain selects nothing`() {
+  test("a module the discovery does not contain selects nothing") {
     // Null, not the whole list: serving a different module than the one asked for is the silent
     // substitution this flag exists to prevent. The caller turns null into a named error.
     assertNull(selectRequestedModule(discovery("catalog-desktop"), ":remote-catalog"))
     assertNull(selectRequestedModule(discovery(), ":remote-catalog"))
   }
 }
+
+private fun module(path: String) = PreviewModule(path, File("/tmp/$path"))
+
+private fun manifest(module: String) = PreviewManifest(module, "debug", emptyList())
+
+private fun discovery(vararg paths: String) =
+  ServeDiscovery(
+    buildOk = true,
+    manifests = paths.map { module(it) to manifest(it) },
+  )

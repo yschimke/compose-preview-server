@@ -1,6 +1,6 @@
 package ee.schimke.composeai.servewasm
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -11,12 +11,8 @@ import kotlinx.serialization.json.JsonObject
  * The failure this guards is quiet by construction: a dropped seed does not error, it renders the
  * composable's author default. The preview still looks like a preview — just not like the catalog.
  */
-class OverrideSeedsTest {
-  private fun parse(json: String): Map<String, String> =
-    overrideSeedsOf(Json.parseToJsonElement(json) as JsonObject)
-
-  @Test
-  fun `reads a colour declaration, which spells its value argb`() {
+val OverrideSeedsTest by testSuite {
+  test("reads a colour declaration, which spells its value argb") {
     // `PreviewOverrideValue` serialises each case under its own property name. Every other kind
     // uses `value`; colour uses `argb`. Reading only the first dropped every colour override.
     assertEquals(
@@ -27,8 +23,7 @@ class OverrideSeedsTest {
     )
   }
 
-  @Test
-  fun `still reads the kinds that spell it value`() {
+  test("still reads the kinds that spell it value") {
     assertEquals(
       mapOf("enabled" to "true", "count" to "3"),
       parse(
@@ -39,8 +34,7 @@ class OverrideSeedsTest {
     )
   }
 
-  @Test
-  fun `prefers the current value over the declared default`() {
+  test("prefers the current value over the declared default") {
     assertEquals(
       mapOf("iconColor" to "#FF001122"),
       parse(
@@ -51,8 +45,7 @@ class OverrideSeedsTest {
     )
   }
 
-  @Test
-  fun `keys an indexed declaration by its position`() {
+  test("keys an indexed declaration by its position") {
     assertEquals(
       mapOf("rowColor[1]" to "#FF7DE2FF"),
       parse(
@@ -61,11 +54,13 @@ class OverrideSeedsTest {
     )
   }
 
-  @Test
-  fun `skips a declaration with no value of either spelling`() {
+  test("skips a declaration with no value of either spelling") {
     assertEquals(
       emptyMap(),
       parse("""{"overrides":[{"key":"mystery","current":{"kind":"future"}}]}"""),
     )
   }
 }
+
+private fun parse(json: String): Map<String, String> =
+  overrideSeedsOf(Json.parseToJsonElement(json) as JsonObject)

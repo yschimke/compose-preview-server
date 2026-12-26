@@ -1,13 +1,12 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class CatalogLoadTrackerTest {
-  @Test
-  fun `visitor promotes pending catalog after the current fetch without moving front page order`() {
+val CatalogLoadTrackerTest by testSuite {
+  test("visitor promotes pending catalog after the current fetch without moving front page order") {
     val tracker =
       CatalogLoadTracker(
         listOf("first", "second", "third").map {
@@ -25,27 +24,7 @@ class CatalogLoadTrackerTest {
     assertEquals(listOf("first", "second", "third"), tracker.snapshot().map { it.config.system })
   }
 
-  private fun tracker() =
-    CatalogLoadTracker(
-      listOf(
-        CatalogLoadTracker.Config(
-          system = "jetnews",
-          listed = true,
-          repo = "yschimke/compose-samples",
-          branch = "design-artifacts/jetnews",
-        ),
-        CatalogLoadTracker.Config(
-          system = "reply",
-          listed = true,
-          repo = "yschimke/compose-samples",
-          branch = "design-artifacts/reply",
-        ),
-      ),
-      clock = { 123L },
-    )
-
-  @Test
-  fun `initial failures remain visible and block completeness`() {
+  test("initial failures remain visible and block completeness") {
     val tracker = tracker()
     tracker.recordSuccess("jetnews")
     tracker.recordFailure("reply", "could not parse catalog.json\nstack trace")
@@ -59,8 +38,7 @@ class CatalogLoadTrackerTest {
     assertEquals(123L, reply.lastAttemptEpochMillis)
   }
 
-  @Test
-  fun `configured catalogs start pending before the first async load records an attempt`() {
+  test("configured catalogs start pending before the first async load records an attempt") {
     val tracker = tracker()
 
     assertFalse(tracker.allAvailable())
@@ -69,8 +47,7 @@ class CatalogLoadTrackerTest {
     assertEquals(listOf(null, null), tracker.snapshot().map { it.lastAttemptEpochMillis })
   }
 
-  @Test
-  fun `a later success clears the error and satisfies completeness`() {
+  test("a later success clears the error and satisfies completeness") {
     val tracker = tracker()
     tracker.recordSuccess("jetnews")
     tracker.recordFailure("reply", "network unavailable")
@@ -83,8 +60,7 @@ class CatalogLoadTrackerTest {
     assertEquals(null, reply.error)
   }
 
-  @Test
-  fun `a refresh failure keeps the last good copy available but reports stale`() {
+  test("a refresh failure keeps the last good copy available but reports stale") {
     val tracker = tracker()
     tracker.recordSuccess("jetnews")
     tracker.recordSuccess("reply")
@@ -97,8 +73,7 @@ class CatalogLoadTrackerTest {
     assertEquals("new branch content is malformed", reply.error)
   }
 
-  @Test
-  fun `load order is by priority, leaving configured order to the front page`() {
+  test("load order is by priority, leaving configured order to the front page") {
     val tracker = tracker()
     tracker.add(
       CatalogLoadTracker.Config(
@@ -136,15 +111,13 @@ class CatalogLoadTrackerTest {
     assertEquals("jetnews", tracker.firstAvailableSystem())
   }
 
-  @Test
-  fun `equal priorities keep configured order`() {
+  test("equal priorities keep configured order") {
     val tracker = tracker()
 
     assertEquals(listOf("jetnews", "reply"), tracker.loadOrder().map { it.config.system })
   }
 
-  @Test
-  fun `re-pointing swaps provenance in place, keeping position and load state`() {
+  test("re-pointing swaps provenance in place, keeping position and load state") {
     val tracker = tracker()
     tracker.recordSuccess("jetnews")
 
@@ -161,16 +134,14 @@ class CatalogLoadTrackerTest {
     assertEquals(listOf("jetnews", "reply"), tracker.snapshot().map { it.config.system })
   }
 
-  @Test
-  fun `re-pointing a system that is not tracked reports it rather than adding one`() {
+  test("re-pointing a system that is not tracked reports it rather than adding one") {
     val tracker = tracker()
 
     assertFalse(tracker.repoint("nope", repo = "someorg/nope", branch = "design-artifacts/nope"))
     assertEquals(listOf("jetnews", "reply"), tracker.snapshot().map { it.config.system })
   }
 
-  @Test
-  fun `relisting carries the new load priority without touching load state`() {
+  test("relisting carries the new load priority without touching load state") {
     val tracker = tracker()
     tracker.recordSuccess("reply")
 
@@ -193,8 +164,7 @@ class CatalogLoadTrackerTest {
     assertEquals(listOf("reply", "jetnews"), tracker.loadOrder().map { it.config.system })
   }
 
-  @Test
-  fun `design systems load ahead of everything, whatever the priority numbers say`() {
+  test("design systems load ahead of everything, whatever the priority numbers say") {
     val tracker = tracker()
     tracker.add(
       CatalogLoadTracker.Config(
@@ -235,8 +205,7 @@ class CatalogLoadTrackerTest {
     )
   }
 
-  @Test
-  fun `the design-system set is what is configured, not what has loaded`() {
+  test("the design-system set is what is configured, not what has loaded") {
     val tracker = tracker()
     tracker.add(
       CatalogLoadTracker.Config(
@@ -254,8 +223,7 @@ class CatalogLoadTrackerTest {
     assertFalse(tracker.snapshot().single { it.config.system == "glimmer-catalog" }.available)
   }
 
-  @Test
-  fun `a relist can move a catalog into and out of the design systems`() {
+  test("a relist can move a catalog into and out of the design systems") {
     val tracker = tracker()
     assertEquals(emptyList(), tracker.designSystemSystems())
 
@@ -289,3 +257,22 @@ class CatalogLoadTrackerTest {
     assertEquals(emptyList(), tracker.designSystemSystems())
   }
 }
+
+private fun tracker() =
+  CatalogLoadTracker(
+    listOf(
+      CatalogLoadTracker.Config(
+        system = "jetnews",
+        listed = true,
+        repo = "yschimke/compose-samples",
+        branch = "design-artifacts/jetnews",
+      ),
+      CatalogLoadTracker.Config(
+        system = "reply",
+        listed = true,
+        repo = "yschimke/compose-samples",
+        branch = "design-artifacts/reply",
+      ),
+    ),
+    clock = { 123L },
+  )

@@ -1,11 +1,11 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import javax.imageio.ImageIO
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -25,28 +25,8 @@ import kotlin.test.assertTrue
  * with baked PNGs and a `variants.json`, no `previews.json` anywhere — because a test that handed
  * the host a bundle manifest would pass without the feature under test existing.
  */
-class ServeBakedCatalogPreviewParamsTest {
-
-  private fun png(): ByteArray =
-    ByteArrayOutputStream()
-      .also { ImageIO.write(BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB), "png", it) }
-      .toByteArray()
-
-  /** A published catalog staged the way the store writes it: baked pixels + `variants.json`. */
-  private fun bakedCatalog(variantsJson: String): ServeBundleHost {
-    val dir = Files.createTempDirectory("baked-catalog").toFile().also { it.deleteOnExit() }
-    File(dir, "previews").mkdirs()
-    File(dir, "previews/timetext.png").writeBytes(png())
-    File(dir, "previews/sticker.png").writeBytes(png())
-    File(dir, "previews/variants.json").writeText(variantsJson)
-    return ServeBundleHost(dir, label = "wear-m3", title = "Wear M3")
-  }
-
-  private fun previewOf(host: ServeBundleHost, id: String): ServePreview =
-    host.previews.first { it.id == id }
-
-  @Test
-  fun `a baked catalog preview keeps the ground and frame its annotation stated`() {
+val ServeBakedCatalogPreviewParamsTest by testSuite {
+  test("a baked catalog preview keeps the ground and frame its annotation stated") {
     val host =
       bakedCatalog(
         """
@@ -74,8 +54,7 @@ class ServeBakedCatalogPreviewParamsTest {
    * field at all, so the only thing that can answer is the `@Preview(device = …)` the entry does
    * carry, resolved through the same catalog the renderer resolves it through.
    */
-  @Test
-  fun `a published catalog resolves its render density from the device it names`() {
+  test("a published catalog resolves its render density from the device it names") {
     val host =
       bakedCatalog(
         """
@@ -92,8 +71,7 @@ class ServeBakedCatalogPreviewParamsTest {
     assertEquals(2.75f, host.renderDensityFor("sticker"))
   }
 
-  @Test
-  fun `a preview naming no device leaves the density to the page's fallback`() {
+  test("a preview naming no device leaves the density to the page's fallback") {
     val host =
       bakedCatalog(
         """{"timetext":{"componentId":"Template/TimeText","previewParams":{"widthDp":227}}}""",
@@ -105,8 +83,7 @@ class ServeBakedCatalogPreviewParamsTest {
     assertNull(host.renderDensityFor("no-such-preview"))
   }
 
-  @Test
-  fun `the attribute keeps a whole density short and a fractional one exact`() {
+  test("the attribute keeps a whole density short and a fractional one exact") {
     // The viewer reads it with `parseFloat`, which takes either — but the attribute is also what a
     // reader inspecting the page sees when they ask why a dp box became the px it did.
     assertEquals("2", ServeWeb.renderDensityAttr(null), "the documented fallback")
@@ -125,8 +102,7 @@ class ServeBakedCatalogPreviewParamsTest {
    * `window.devicePixelRatio` — a 2.75 phone widget drew at 1 on a desktop screen, and a
    * document-only catalog authored at 1 drew magnified on a retina one.
    */
-  @Test
-  fun `the browser rc lanes take the preview's density, else the host's document fallback`() {
+  test("the browser rc lanes take the preview's density, else the host's document fallback") {
     val catalog =
       bakedCatalog(
         """
@@ -148,8 +124,7 @@ class ServeBakedCatalogPreviewParamsTest {
     assertEquals(1f, docOnly.rcLaneDensityFor("game"), "a document-only catalog's fallback")
   }
 
-  @Test
-  fun `the rc density attribute is omitted when nothing knows the density`() {
+  test("the rc density attribute is omitted when nothing knows the density") {
     assertEquals("", ServeWeb.rcDensityAttr(null))
     assertEquals("", ServeWeb.rcDensityAttr(0f))
     assertEquals("", ServeWeb.rcDensityAttr(Float.NaN))
@@ -157,8 +132,7 @@ class ServeBakedCatalogPreviewParamsTest {
     assertEquals(" data-rc-density=\"2.75\"", ServeWeb.rcDensityAttr(2.75f))
   }
 
-  @Test
-  fun `the viewer page publishes the rc density only alongside an rc lane`() {
+  test("the viewer page publishes the rc density only alongside an rc lane") {
     val preview = ServePreview("w", "Widget")
     val withDoc =
       ServeWeb.viewerPage(
@@ -176,8 +150,7 @@ class ServeBakedCatalogPreviewParamsTest {
     assertTrue(!noDoc.contains("data-rc-density"), "a page with no RC lane has no use for it")
   }
 
-  @Test
-  fun `the stated ground reaches the comparison stage, rather than the catalog's default`() {
+  test("the stated ground reaches the comparison stage, rather than the catalog's default") {
     // The point of the whole change, asserted where a reader would see it. `PreviewBackdrop` would
     // otherwise answer from `declaredSurface` — the catalog's dark plate `#1C1B1F` — for a preview
     // that explicitly named opaque black, and the stage would be the wrong colour on every card.
@@ -197,8 +170,7 @@ class ServeBakedCatalogPreviewParamsTest {
     assertEquals("circle(50% at 50% 50%)", ServeWeb.stageClipFor(preview))
   }
 
-  @Test
-  fun `a catalog published before this existed keeps exactly its old behaviour`() {
+  test("a catalog published before this existed keeps exactly its old behaviour") {
     // Every field defaults and the record is absent, so an older delivery branch must still parse
     // and must not gain an invented ground or a clip. This is the state of every published catalog
     // until `design-artifacts.yml` regenerates it, so it is the common case for a while.
@@ -212,17 +184,32 @@ class ServeBakedCatalogPreviewParamsTest {
     assertNull(ServeWeb.stageClipFor(preview))
   }
 
-  @Test
-  fun `a preview with no variant entry at all is unaffected`() {
+  test("a preview with no variant entry at all is unaffected") {
     // `sticker` is staged as pixels but named by no manifest entry — a flat catalog's ordinary
     // shape. It must not throw and must not acquire params from its neighbour.
     val host = bakedCatalog("""{"timetext":{"previewParams":{"device":"id:wearos_large_round"}}}""")
     assertNull(previewOf(host, "sticker").deviceFrame)
     assertTrue(previewOf(host, "timetext").deviceFrame?.isRound == true)
   }
-
-  private companion object {
-    /** `PreviewBackdrop.Source.PREVIEW_BACKGROUND_COLOR`'s wire form. */
-    const val PreviewBackdropSourceOfTest = "preview.backgroundColor"
-  }
 }
+
+/** `PreviewBackdrop.Source.PREVIEW_BACKGROUND_COLOR`'s wire form. */
+private const val PreviewBackdropSourceOfTest = "preview.backgroundColor"
+
+private fun png(): ByteArray =
+  ByteArrayOutputStream()
+    .also { ImageIO.write(BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB), "png", it) }
+    .toByteArray()
+
+/** A published catalog staged the way the store writes it: baked pixels + `variants.json`. */
+private fun bakedCatalog(variantsJson: String): ServeBundleHost {
+  val dir = Files.createTempDirectory("baked-catalog").toFile().also { it.deleteOnExit() }
+  File(dir, "previews").mkdirs()
+  File(dir, "previews/timetext.png").writeBytes(png())
+  File(dir, "previews/sticker.png").writeBytes(png())
+  File(dir, "previews/variants.json").writeText(variantsJson)
+  return ServeBundleHost(dir, label = "wear-m3", title = "Wear M3")
+}
+
+private fun previewOf(host: ServeBundleHost, id: String): ServePreview =
+  host.previews.first { it.id == id }

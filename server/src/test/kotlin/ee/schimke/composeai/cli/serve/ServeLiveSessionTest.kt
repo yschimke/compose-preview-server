@@ -1,11 +1,11 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.InteractiveInputKind
 import ee.schimke.composeai.daemon.protocol.StreamCodec
 import java.io.File
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -14,24 +14,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-class ServeLiveSessionTest {
-
-  /** A `setOverrides` message, as the viewer sends one when a knob changes. */
-  private val SET_DARK_OVERRIDES = """{"type":"setOverrides","overrides":{"uiMode":"dark"}}"""
-
-  private val previewId = "com.example.Red"
-
-  private fun newRenderRoot(): File =
-    java.nio.file.Files.createTempDirectory("serve-live").toFile().also { it.deleteOnExit() }
-
-  private fun host(session: FakeRenderSession): ServeRenderHost =
-    ServeRenderHost(session, listOf(ServePreview(previewId, "Red")), renderTimeoutSeconds = 30)
-
-  private fun typeOf(text: String): String =
-    Json.parseToJsonElement(text).jsonObject.getValue("type").jsonPrimitive.content
-
-  @Test
-  fun `tryStart returns null when streaming is unsupported`() {
+val ServeLiveSessionTest by testSuite {
+  test("tryStart returns null when streaming is unsupported") {
     val session = FakeRenderSession(newRenderRoot()) // streaming = false
     host(session).use { h ->
       assertNull(
@@ -40,8 +24,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `tryStart forwards the daemon's original failure to onUnavailable`() {
+  test("tryStart forwards the daemon's original failure to onUnavailable") {
     val session = FakeRenderSession(newRenderRoot()) // streaming = false → streamStart throws
     host(session).use { h ->
       var reason: String? = null
@@ -60,8 +43,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `tryStart forwards the generic no-held-session reason when the daemon sent none`() {
+  test("tryStart forwards the generic no-held-session reason when the daemon sent none") {
     val session = FakeRenderSession(newRenderRoot(), streaming = true, heldSession = false)
     host(session).use { h ->
       var reason: String? = null
@@ -82,8 +64,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `tryStart prefers the daemon's fallbackReason for a non-held session`() {
+  test("tryStart prefers the daemon's fallbackReason for a non-held session") {
     // The daemon accepted stream/start but couldn't hold the session AND told us why — surface it
     // rather than the generic text (Codex #2515 review).
     val session =
@@ -109,8 +90,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `tryStart refuses an undeclared themeProvider in the opening query`() {
+  test("tryStart refuses an undeclared themeProvider in the opening query") {
     // The socket's *initial* overrides are validated too, not just later setOverrides / switch
     // messages — otherwise a direct WebSocket client asking for a theme this catalog never
     // declared would be silently subscribed to a default-themed stream, and a later frame would
@@ -143,8 +123,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `tryStart accepts a declared themeProvider in the opening query`() {
+  test("tryStart accepts a declared themeProvider in the opening query") {
     val session = FakeRenderSession(newRenderRoot(), streaming = true)
     val themed =
       ServeRenderHost(
@@ -167,8 +146,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `daemon-pushed frames are forwarded as frame messages`() {
+  test("daemon-pushed frames are forwarded as frame messages") {
     val session = FakeRenderSession(newRenderRoot(), streaming = true)
     host(session).use { h ->
       val sent = CopyOnWriteArrayList<String>()
@@ -196,8 +174,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `frame seq keeps climbing across a stream restart`() {
+  test("frame seq keeps climbing across a stream restart") {
     // Issue #4285. Every `setOverrides` closes the held daemon stream and opens a replacement whose
     // own `seq` counts from zero. Relaying that made the socket's sequence jump BACKWARDS on any
     // knob change — harmless while the browser painted whatever it received, and fatal once the
@@ -234,8 +211,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `requested codec is forwarded to stream start and webp frames keep their codec`() {
+  test("requested codec is forwarded to stream start and webp frames keep their codec") {
     val session = FakeRenderSession(newRenderRoot(), streaming = true)
     host(session).use { h ->
       val sent = CopyOnWriteArrayList<String>()
@@ -262,8 +238,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `unchanged heartbeat frames (no payload) are not forwarded`() {
+  test("unchanged heartbeat frames (no payload) are not forwarded") {
     val session = FakeRenderSession(newRenderRoot(), streaming = true)
     host(session).use { h ->
       val sent = CopyOnWriteArrayList<String>()
@@ -285,8 +260,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `frames and heartbeats are recorded for the status lane`() {
+  test("frames and heartbeats are recorded for the status lane") {
     // #4281 — `/status.json` could say how many sockets were open and nothing about what they were
     // achieving, because streamed frames never pass through the render host's own perf counters.
     val session = FakeRenderSession(newRenderRoot(), streaming = true)
@@ -323,8 +297,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `a socket that never opened a stream is not counted as live`() {
+  test("a socket that never opened a stream is not counted as live") {
     val session = FakeRenderSession(newRenderRoot()) // streaming = false
     host(session).use { h ->
       val stats = LiveFramePerfStats()
@@ -342,8 +315,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `input messages dispatch interactive input`() {
+  test("input messages dispatch interactive input") {
     val session = FakeRenderSession(newRenderRoot(), streaming = true)
     host(session).use { h ->
       val live =
@@ -359,8 +331,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `pointer drag, scroll and key inputs are forwarded with their fields`() {
+  test("pointer drag, scroll and key inputs are forwarded with their fields") {
     val session = FakeRenderSession(newRenderRoot(), streaming = true)
     host(session).use { h ->
       val live =
@@ -396,8 +367,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `an unknown input kind yields an error and dispatches nothing`() {
+  test("an unknown input kind yields an error and dispatches nothing") {
     val session = FakeRenderSession(newRenderRoot(), streaming = true)
     host(session).use { h ->
       val sent = CopyOnWriteArrayList<String>()
@@ -417,8 +387,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `setOverrides restarts the held stream`() {
+  test("setOverrides restarts the held stream") {
     val session = FakeRenderSession(newRenderRoot(), streaming = true)
     host(session).use { h ->
       val live =
@@ -447,8 +416,7 @@ class ServeLiveSessionTest {
    * the box ticked. That is the shape reported in yschimke/wear-m3-catalog#66, and this pins the
    * serve half of it.
    */
-  @Test
-  fun `a declared knob reaches the daemon typed, on connect and on setOverrides`() {
+  test("a declared knob reaches the daemon typed, on connect and on setOverrides") {
     val session = FakeRenderSession(newRenderRoot(), streaming = true)
     val preview =
       ServePreview(
@@ -498,8 +466,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `a dark-first system drops uiMode from live setOverrides and switch messages`() {
+  test("a dark-first system drops uiMode from live setOverrides and switch messages") {
     val session = FakeRenderSession(newRenderRoot(), streaming = true)
     host(session).use { h ->
       val sent = CopyOnWriteArrayList<String>()
@@ -526,8 +493,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `a light-capable system keeps uiMode on the live lane`() {
+  test("a light-capable system keeps uiMode on the live lane") {
     val session = FakeRenderSession(newRenderRoot(), streaming = true)
     host(session).use { h ->
       val sent = CopyOnWriteArrayList<String>()
@@ -551,8 +517,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `two live sessions for the same preview share one daemon stream`() {
+  test("two live sessions for the same preview share one daemon stream") {
     val session = FakeRenderSession(newRenderRoot(), streaming = true)
     host(session).use { h ->
       val a = CopyOnWriteArrayList<String>()
@@ -578,8 +543,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `switch moves the connection to another preview`() {
+  test("switch moves the connection to another preview") {
     val session = FakeRenderSession(newRenderRoot(), streaming = true)
     val blue = "com.example.Blue"
     ServeRenderHost(
@@ -606,8 +570,7 @@ class ServeLiveSessionTest {
       }
   }
 
-  @Test
-  fun `switching to an unknown preview errors and keeps the current stream`() {
+  test("switching to an unknown preview errors and keeps the current stream") {
     val session = FakeRenderSession(newRenderRoot(), streaming = true)
     host(session).use { h ->
       val sent = CopyOnWriteArrayList<String>()
@@ -633,8 +596,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `a visibility message reaches the daemon stream`() {
+  test("a visibility message reaches the daemon stream") {
     val session = FakeRenderSession(newRenderRoot(), streaming = true)
     host(session).use { h ->
       val live =
@@ -653,8 +615,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `a hidden socket re-states its visibility on the stream an override change opens`() {
+  test("a hidden socket re-states its visibility on the stream an override change opens") {
     val session = FakeRenderSession(newRenderRoot(), streaming = true)
     host(session).use { h ->
       val live =
@@ -677,8 +638,7 @@ class ServeLiveSessionTest {
     }
   }
 
-  @Test
-  fun `closing the live session stops the stream`() {
+  test("closing the live session stops the stream") {
     val session = FakeRenderSession(newRenderRoot(), streaming = true)
     host(session).use { h ->
       val live =
@@ -691,3 +651,17 @@ class ServeLiveSessionTest {
     }
   }
 }
+
+/** A `setOverrides` message, as the viewer sends one when a knob changes. */
+private val SET_DARK_OVERRIDES = """{"type":"setOverrides","overrides":{"uiMode":"dark"}}"""
+
+private val previewId = "com.example.Red"
+
+private fun newRenderRoot(): File =
+  java.nio.file.Files.createTempDirectory("serve-live").toFile().also { it.deleteOnExit() }
+
+private fun host(session: FakeRenderSession): ServeRenderHost =
+  ServeRenderHost(session, listOf(ServePreview(previewId, "Red")), renderTimeoutSeconds = 30)
+
+private fun typeOf(text: String): String =
+  Json.parseToJsonElement(text).jsonObject.getValue("type").jsonPrimitive.content

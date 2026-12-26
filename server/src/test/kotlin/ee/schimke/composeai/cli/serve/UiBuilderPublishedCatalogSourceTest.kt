@@ -1,14 +1,12 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-class UiBuilderPublishedCatalogSourceTest {
-
-  @Test
-  fun `Wear Builder identity loads policy from its delivery catalog`() {
+val UiBuilderPublishedCatalogSourceTest by testSuite {
+  test("Wear Builder identity loads policy from its delivery catalog") {
     assertEquals(
       "wear-m3-catalog",
       uiBuilderPublishedSourceSystem(
@@ -18,13 +16,11 @@ class UiBuilderPublishedCatalogSourceTest {
     )
   }
 
-  @Test
-  fun `an unmapped Builder catalog loads policy from itself`() {
+  test("an unmapped Builder catalog loads policy from itself") {
     assertEquals("remote-m3", uiBuilderPublishedSourceSystem("remote-m3", emptyMap()))
   }
 
-  @Test
-  fun `Wear's record comes from its delivery catalog, not the served catalog sharing its id`() {
+  test("Wear's record comes from its delivery catalog, not the served catalog sharing its id") {
     // The box serves both: compose-ai-tools' Wear harness as the catalog `wear-m3`, and the Builder
     // catalog `wear-m3` delivered as `wear-m3-catalog`. Asking the store for `wear-m3` returned the
     // harness record, the published policy would not compose against it, and owned wear-m3 offered
@@ -43,8 +39,7 @@ class UiBuilderPublishedCatalogSourceTest {
     )
   }
 
-  @Test
-  fun `before its delivery catalog loads, the record fetched at startup is used`() {
+  test("before its delivery catalog loads, the record fetched at startup is used") {
     val fetched = File("fetched.json")
     assertEquals(
       fetched,
@@ -58,8 +53,7 @@ class UiBuilderPublishedCatalogSourceTest {
     )
   }
 
-  @Test
-  fun `an unmapped Builder catalog's record is its own`() {
+  test("an unmapped Builder catalog's record is its own") {
     val own = File("remote-m3.json")
     assertEquals(
       own,

@@ -1,13 +1,12 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.PreviewOverrides
 import ee.schimke.composeai.daemon.protocol.StreamCodec
 import ee.schimke.composeai.daemon.protocol.StreamFrameParams
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
-import kotlin.test.AfterTest
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -32,100 +31,107 @@ import okhttp3.Request
  * was the wiring: the viewer had already been taught this fact (`data-ir-replay`,
  * [ServeViewerIrReplayControlsTest]) while the landing was still passing renderability alone.
  */
-class ServeLandingIrReplayThemeTest {
+val ServeLandingIrReplayThemeTest by testSuite {
+  testFixture {
+    object {
+      /**
+       * A live catalog host declaring one theme. [rcDoc] non-null makes every preview IR-replayed —
+       * the single axis under test.
+       */
+      inner class ThemedHost(private val name: String, private val rcDoc: ByteArray?) : ServeHost {
+        override val previews =
+          listOf(ServePreview("$name-one", "One"), ServePreview("$name-two", "Two"))
+        override val label = name
+        override val declaredThemes =
+          listOf(ServeTheme("Google Sans Flex", "com.example.GoogleSansFlexTheme", "Typeface"))
 
-  private val themeChoice = "data-theme-choice=\"theme:com.example.GoogleSansFlexTheme\""
+        // Live: a daemon twin exists for every preview, which is what made the old gate pass.
+        override val canRenderOverrides = true
 
-  private fun png(): ByteArray =
-    ByteArrayOutputStream()
-      .also { ImageIO.write(BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB), "png", it) }
-      .toByteArray()
+        override fun render(previewId: String, overrides: PreviewOverrides): RenderOutcome =
+          RenderOutcome.Ok(png())
 
-  /**
-   * A live catalog host declaring one theme. [rcDoc] non-null makes every preview IR-replayed — the
-   * single axis under test.
-   */
-  private inner class ThemedHost(private val name: String, private val rcDoc: ByteArray?) :
-    ServeHost {
-    override val previews =
-      listOf(ServePreview("$name-one", "One"), ServePreview("$name-two", "Two"))
-    override val label = name
-    override val declaredThemes =
-      listOf(ServeTheme("Google Sans Flex", "com.example.GoogleSansFlexTheme", "Typeface"))
+        override fun remoteComposeDoc(previewId: String): ByteArray? = rcDoc
 
-    // Live: a daemon twin exists for every preview, which is what made the old gate pass.
-    override val canRenderOverrides = true
+        override fun subscribeStream(
+          previewId: String,
+          overrides: PreviewOverrides,
+          codec: StreamCodec?,
+          maxFps: Int?,
+          onUnavailable: ((String) -> Unit)?,
+          onFrame: (StreamFrameParams) -> Unit,
+        ): StreamHandle? = null
 
-    override fun render(previewId: String, overrides: PreviewOverrides): RenderOutcome =
-      RenderOutcome.Ok(png())
+        override fun activeStreamCount(): Int = 0
 
-    override fun remoteComposeDoc(previewId: String): ByteArray? = rcDoc
+        override fun close() {}
+      }
 
-    override fun subscribeStream(
-      previewId: String,
-      overrides: PreviewOverrides,
-      codec: StreamCodec?,
-      maxFps: Int?,
-      onUnavailable: ((String) -> Unit)?,
-      onFrame: (StreamFrameParams) -> Unit,
-    ): StreamHandle? = null
+      val registry = ServeSessionRegistry(open = { null })
 
-    override fun activeStreamCount(): Int = 0
+      val client = OkHttpClient()
 
-    override fun close() {}
-  }
+      val server: ServeHttpServer by lazy {
+        registry.register(
+          "replayed",
+          host = ThemedHost("replayed", rcDoc = byteArrayOf(1, 2, 3)),
+          pinned = true,
+        )
+        registry.register(
+          "recomposed",
+          host = ThemedHost("recomposed", rcDoc = null),
+          pinned = true,
+        )
+        ServeHttpServer(
+            host = "127.0.0.1",
+            requestedPort = 0,
+            token = "unused-in-public",
+            sessions = registry,
+            defaultSessionId = "recomposed",
+            isPublic = true,
+          )
+          .also { it.start() }
+      }
 
-  private val registry = ServeSessionRegistry(open = { null })
-  private val client = OkHttpClient()
+      fun tearDown() {
+        server.stop()
+      }
 
-  private val server: ServeHttpServer by lazy {
-    registry.register(
-      "replayed",
-      host = ThemedHost("replayed", rcDoc = byteArrayOf(1, 2, 3)),
-      pinned = true,
-    )
-    registry.register("recomposed", host = ThemedHost("recomposed", rcDoc = null), pinned = true)
-    ServeHttpServer(
-        host = "127.0.0.1",
-        requestedPort = 0,
-        token = "unused-in-public",
-        sessions = registry,
-        defaultSessionId = "recomposed",
-        isPublic = true,
-      )
-      .also { it.start() }
-  }
-
-  @AfterTest
-  fun tearDown() {
-    server.stop()
-  }
-
-  private fun landing(system: String): String {
-    val request = Request.Builder().url("http://127.0.0.1:${server.port}/$system/").build()
-    return client.newCall(request).execute().use { response ->
-      assertEquals(200, response.code, "landing for $system")
-      response.body.string().orEmpty()
+      fun landing(system: String): String {
+        val request = Request.Builder().url("http://127.0.0.1:${server.port}/$system/").build()
+        return client.newCall(request).execute().use { response ->
+          assertEquals(200, response.code, "landing for $system")
+          response.body.string().orEmpty()
+        }
+      }
     }
   }
+    .closeWith { tearDown() }
+    .asContextForEach {
+      test("an IR-replayed catalog offers no declared-theme chips") {
+        val html = landing("replayed")
+        assertFalse(
+          html.contains(themeChoice),
+          "a themeProvider render of a replayed preview is refused 409, so the chip only produces an " +
+            "error card",
+        )
+        // …and the grid ships none of the machinery behind them: no per-card themed-render base, so
+        // a
+        // stale `?theme=` on the URL can't drive a render either.
+        assertFalse(html.contains("var themeBase = ["), "no themed-render URLs to fetch")
+      }
 
-  @Test
-  fun `an IR-replayed catalog offers no declared-theme chips`() {
-    val html = landing("replayed")
-    assertFalse(
-      html.contains(themeChoice),
-      "a themeProvider render of a replayed preview is refused 409, so the chip only produces an " +
-        "error card",
-    )
-    // …and the grid ships none of the machinery behind them: no per-card themed-render base, so a
-    // stale `?theme=` on the URL can't drive a render either.
-    assertFalse(html.contains("var themeBase = ["), "no themed-render URLs to fetch")
-  }
-
-  @Test
-  fun `a recomposing catalog still offers them`() {
-    val html = landing("recomposed")
-    assertTrue(html.contains(themeChoice), "re-running the composable applies the theme")
-    assertTrue(html.contains("var themeBase = ["), "and each card carries a themed-render URL")
-  }
+      test("a recomposing catalog still offers them") {
+        val html = landing("recomposed")
+        assertTrue(html.contains(themeChoice), "re-running the composable applies the theme")
+        assertTrue(html.contains("var themeBase = ["), "and each card carries a themed-render URL")
+      }
+    }
 }
+
+private val themeChoice = "data-theme-choice=\"theme:com.example.GoogleSansFlexTheme\""
+
+private fun png(): ByteArray =
+  ByteArrayOutputStream()
+    .also { ImageIO.write(BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB), "png", it) }
+    .toByteArray()

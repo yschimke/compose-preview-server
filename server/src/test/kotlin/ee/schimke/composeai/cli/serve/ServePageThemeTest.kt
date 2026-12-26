@@ -1,8 +1,8 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.previewdata.PreviewInfo
 import ee.schimke.composeai.previewdata.PreviewParams
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -13,20 +13,8 @@ import kotlin.test.assertTrue
  * server emits; the behaviour is captured in a browser by `serve-landing-catalog-palette`'s
  * `theme-sync`, `theme-sync-menu` and `theme-sync-off` states in `preview-harness`.
  */
-class ServePageThemeTest {
-
-  private val previews =
-    listOf(
-      ServePreview("button__ideal__default__light", "Button (light)", theme = "light"),
-      ServePreview("button__ideal__default__dark", "Button (dark)", theme = "dark"),
-    )
-
-  private fun landing() =
-    ServeWeb.landingPage("wear-m3", previews, token = "t", basePath = "/wear-m3")
-
-  private fun viewer() = ServeWeb.viewerPage(previews.first(), token = "t", basePath = "/wear-m3")
-
-  private val status =
+val ServePageThemeTest by testSuite {
+  val status =
     ServeWeb.StatusView(
       version = "0",
       public = true,
@@ -39,8 +27,7 @@ class ServePageThemeTest {
       failures = emptyList(),
     )
 
-  @Test
-  fun `Wear themes infer explicit modes before falling back to dark`() {
+  test("Wear themes infer explicit modes before falling back to dark") {
     fun wearTheme(name: String, fqn: String) =
       PreviewInfo(
         id = name,
@@ -66,8 +53,7 @@ class ServePageThemeTest {
    * alone offered `remote-m3` (dark-only documents, no `wear` token) a Light chip nothing could
    * honour.
    */
-  @Test
-  fun `a catalog declaring a dark surface offers no day-night choice`() {
+  test("a catalog declaring a dark surface offers no day-night choice") {
     val darkOnly =
       ServeWeb.viewerPage(
         ServePreview("appcard__ideal__default__compact", "AppCard"),
@@ -102,8 +88,7 @@ class ServePageThemeTest {
    * publish light/dark pairs on a dark ground. Only a declared-dark catalog with no light render is
    * dark-only.
    */
-  @Test
-  fun `a declared dark stage keeps the pair when the catalog bakes a light render`() {
+  test("a declared dark stage keeps the pair when the catalog bakes a light render") {
     val html =
       ServeWeb.viewerPage(
         previews[1],
@@ -122,8 +107,7 @@ class ServePageThemeTest {
    * A declaration can add an always-dark catalog but can't remove a Wear id's: `uiMode` is dropped
    * for Wear/watch ids on every lane, so a Light choice would change nothing.
    */
-  @Test
-  fun `a Wear id keeps its veto over a declared light surface`() {
+  test("a Wear id keeps its veto over a declared light surface") {
     val wearLight =
       ServeWeb.viewerPage(
         ServePreview("button__ideal__default__light", "Button", theme = "light"),
@@ -148,9 +132,9 @@ class ServePageThemeTest {
     )
   }
 
-  @Test
-  fun `the resolved scheme is pinned before first paint, not after the page loads`() {
-    // Inline in the head, ahead of the body; deferring to the shell bundle would flash the wrong
+  test("the resolved scheme is pinned before first paint, not after the page loads") {
+    // Inline in the head, ahead of the body; deferring to the shell bundle would flash the
+    // wrong
     // mode.
     val html = landing()
     val script = html.substringAfter("<script>try{var p=new URLSearchParams").substringBefore("\n")
@@ -166,7 +150,8 @@ class ServePageThemeTest {
       ),
       script,
     )
-    // Per tab, and above the baked id: the viewer applies this tab's choice to a `__light` preview
+    // Per tab, and above the baked id: the viewer applies this tab's choice to a `__light`
+    // preview
     // too, so the chrome follows it. The baked theme is `r`'s fallback.
     assertTrue(script.contains("r(sessionStorage.getItem(\"cp-theme:wear-m3\"))"), script)
     assertFalse(
@@ -186,8 +171,7 @@ class ServePageThemeTest {
    * A remembered value the mode table can't resolve (e.g. a provider no longer declared) must not
    * shadow the baked theme; each candidate is resolved in turn.
    */
-  @Test
-  fun `an unresolvable remembered theme falls through to the baked one`() {
+  test("an unresolvable remembered theme falls through to the baked one") {
     val script = landing().substringAfter("<script>try{var p=new URLSearchParams")
     assertTrue(
       script.contains("r(sessionStorage.getItem(\"cp-theme:wear-m3\"))"),
@@ -202,8 +186,7 @@ class ServePageThemeTest {
   }
 
   /** A viewer that can't re-render ignores the memory: the stage keeps its baked image. */
-  @Test
-  fun `a viewer that cannot apply a theme resolves the chrome from its baked one`() {
+  test("a viewer that cannot apply a theme resolves the chrome from its baked one") {
     val html = viewer()
     val script = html.substringAfter("<script>try{var p=new URLSearchParams").substringBefore("\n")
     assertTrue(
@@ -224,8 +207,7 @@ class ServePageThemeTest {
    * A remembered choice the destination doesn't offer gives way to its baked theme (one key serves
    * a catalog's viewer, landing and wall).
    */
-  @Test
-  fun `the pre-paint script checks a remembered theme against what the viewer offers`() {
+  test("the pre-paint script checks a remembered theme against what the viewer offers") {
     val dark = ServePreview("watch__ideal__default__dark", "Watch", theme = "dark")
     val html =
       ServeWeb.viewerPage(
@@ -248,8 +230,7 @@ class ServePageThemeTest {
     )
   }
 
-  @Test
-  fun `the setting can turn the whole thing off`() {
+  test("the setting can turn the whole thing off") {
     val script = landing().substringAfter("<script>try{var p=new URLSearchParams")
     assertTrue(
       script.contains("localStorage.getItem(\"cp-page-theme\")===\"system\"?\"\""),
@@ -257,15 +238,14 @@ class ServePageThemeTest {
     )
   }
 
-  @Test
-  fun `every page carries the Settings menu and the script that wires it`() {
-    for ((name, html) in
-      mapOf(
-        "landing" to landing(),
-        "viewer" to viewer(),
-        "front door" to ServeWeb.homeIndexPage(emptyList(), token = "t", version = "0"),
-        "status" to ServeWeb.statusPage(status, token = "t"),
-      )) {
+  for ((name, html) in
+    mapOf(
+      "landing" to landing(),
+      "viewer" to viewer(),
+      "front door" to ServeWeb.homeIndexPage(emptyList(), token = "t", version = "0"),
+      "status" to ServeWeb.statusPage(status, token = "t"),
+    )) {
+    test("every page carries the Settings menu and the script that wires it: $name") {
       assertTrue(html.contains("class=\"cp-settings\""), "$name has no Settings menu")
       val hasPreview = name == "landing" || name == "viewer"
       assertEquals(
@@ -274,8 +254,10 @@ class ServePageThemeTest {
           html.contains("value=\"match\" data-cp-page-theme"),
         "$name Page theme setting visibility",
       )
-      // The setting ships in the page-shell bundle now (`cli/serve-web/src/chrome/pageTheme.ts`),
-      // which every page emits; its behaviour is covered in `cli/serve-web/test/chrome.test.ts`.
+      // The setting ships in the page-shell bundle now
+      // (`cli/serve-web/src/chrome/pageTheme.ts`),
+      // which every page emits; its behaviour is covered in
+      // `cli/serve-web/test/chrome.test.ts`.
       assertTrue(
         html.contains("""<script src="${ServeWebAssets.href("serve-chrome.js")}"></script>"""),
         "$name never loads the shell bundle",
@@ -293,8 +275,7 @@ class ServePageThemeTest {
     }
   }
 
-  @Test
-  fun `only a page with a theme control publishes a theme key to resolve from`() {
+  test("only a page with a theme control publishes a theme key to resolve from") {
     assertTrue(landing().contains("data-cp-theme-key=\"cp-theme:wear-m3\""))
     assertTrue(viewer().contains("data-cp-theme-key=\"cp-theme:wear-m3\""))
     // The front door has no theme control, so there is nothing to follow and no key to read.
@@ -303,8 +284,7 @@ class ServePageThemeTest {
     )
   }
 
-  @Test
-  fun `picking a theme turns the page over with the previews`() {
+  test("picking a theme turns the page over with the previews") {
     assertTrue(
       landing().contains("if (window.cpPageTheme) window.cpPageTheme.follow(theme);"),
       "the grid's theme apply must hand the choice to page-theme.js",
@@ -317,12 +297,13 @@ class ServePageThemeTest {
       landing().contains("c.setAttribute(\"aria-label\", lbl);"),
       "a swapped card's accessible name must follow its visible theme variant",
     )
-    // The comparison page's Theme control is tested as behaviour in `compareWallElement.test.ts`.
+    // The comparison page's Theme control is tested as behaviour in
+    // `compareWallElement.test.ts`.
   }
 
-  @Test
-  fun `Back and Forward repaint the chrome with the entry they restore`() {
-    // Every pop path restores its theme by assigning the value (no `change`), so it must hand over
+  test("Back and Forward repaint the chrome with the entry they restore") {
+    // Every pop path restores its theme by assigning the value (no `change`), so it must hand
+    // over
     // the active choice itself, not the displayed one (which would pin a baked default nobody
     // picked).
     val viewerJs = viewerSource()
@@ -335,9 +316,9 @@ class ServePageThemeTest {
     // The comparison page's pop path is driven by the element test too.
   }
 
-  @Test
-  fun `theme chips with a resolved mode are painted in their own theme`() {
-    // Each chip pins its own `color-scheme`, re-resolving every `light-dark()` pair (including a
+  test("theme chips with a resolved mode are painted in their own theme") {
+    // Each chip pins its own `color-scheme`, re-resolving every `light-dark()` pair (including
+    // a
     // catalog's palette) in that chip's mode.
     val sheet = ServeWebAssets.load("serve.css")!!.bytes.decodeToString()
     assertTrue(
@@ -358,8 +339,7 @@ class ServePageThemeTest {
     assertTrue(pressed.contains("--md-sys-color-surface-container-low"), pressed)
   }
 
-  @Test
-  fun `a named declared theme paints the page and card stage in its mode`() {
+  test("a named declared theme paints the page and card stage in its mode") {
     val darkTheme = ServeTheme("Dark Medium Contrast", "com.example.DarkMediumContrastTheme")
     val html =
       ServeWeb.landingPage(
@@ -381,19 +361,24 @@ class ServePageThemeTest {
       "the pre-paint script must resolve a shared declared-theme URL before first paint",
     )
     assertTrue(
-      html.contains("if (selectedThemeMode) c.setAttribute(\"data-bg-theme\", selectedThemeMode)"),
+      html.contains(
+        "if (selectedThemeMode) c.setAttribute(\"data-bg-theme\", selectedThemeMode)",
+      ),
       "a themed render's card stage must follow that theme's mode",
     )
   }
 
-  @Test
-  fun `a disabled chip is dimmed inside its own scheme, not against the page`() {
-    // A disabled chip keeps its own surface under the dimmed label and its scheme pin, so it reads
+  test("a disabled chip is dimmed inside its own scheme, not against the page") {
+    // A disabled chip keeps its own surface under the dimmed label and its scheme pin, so it
+    // reads
     // as unavailable rather than vanishing against the page.
     val sheet = ServeWebAssets.load("serve.css")!!.bytes.decodeToString()
     val disabled =
       sheet.substringAfter("""[data-compare-theme="dark"]):disabled {""").substringBefore("}")
-    assertTrue(disabled.contains("background: var(--md-sys-color-surface-container-low)"), disabled)
+    assertTrue(
+      disabled.contains("background: var(--md-sys-color-surface-container-low)"),
+      disabled,
+    )
     assertTrue(disabled.contains("--md-sys-color-on-surface) 38%"), disabled)
     assertFalse(
       sheet.contains("""[data-theme-choice="dark"]:not(:disabled) { color-scheme"""),
@@ -401,9 +386,9 @@ class ServePageThemeTest {
     )
   }
 
-  @Test
-  fun `the stylesheet resolves both modes from color-scheme alone`() {
-    // The setting works via `color-scheme` on <html>, which only re-resolves `light-dark()` pairs;
+  test("the stylesheet resolves both modes from color-scheme alone") {
+    // The setting works via `color-scheme` on <html>, which only re-resolves `light-dark()`
+    // pairs;
     // a `prefers-color-scheme` block would be immune to the pin.
     val sheet = ServeWebAssets.load("serve.css")!!.bytes.decodeToString()
     assertFalse(
@@ -419,3 +404,14 @@ class ServePageThemeTest {
     )
   }
 }
+
+private val previews =
+  listOf(
+    ServePreview("button__ideal__default__light", "Button (light)", theme = "light"),
+    ServePreview("button__ideal__default__dark", "Button (dark)", theme = "dark"),
+  )
+
+private fun landing() =
+  ServeWeb.landingPage("wear-m3", previews, token = "t", basePath = "/wear-m3")
+
+private fun viewer() = ServeWeb.viewerPage(previews.first(), token = "t", basePath = "/wear-m3")

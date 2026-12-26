@@ -1,5 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.discovery.ComponentRecordFile
 import ee.schimke.composeai.uibuilder.protocol.AlignModifierV1
 import ee.schimke.composeai.uibuilder.protocol.AlignmentV1
@@ -10,7 +11,6 @@ import ee.schimke.composeai.uibuilder.protocol.FillMaxWidthModifierV1
 import ee.schimke.composeai.uibuilder.protocol.HeightModifierV1
 import ee.schimke.composeai.uibuilder.protocol.MatchParentSizeModifierV1
 import ee.schimke.composeai.uibuilder.protocol.StringValueV1
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -29,85 +29,89 @@ import kotlinx.serialization.json.JsonPrimitive
  * what the real catalog's `Box` attests, and `matchParentSize` is the modifier that only compiles
  * once the projection knows the children sit in a `BoxScope`.
  */
-class CardContentBoxExportTest {
+val CardContentBoxExportTest by testSuite {
+  testFixture {
+    object {
+      val record: ComponentRecordFile = ExportRecords.m3Catalog()
 
-  private val record: ComponentRecordFile = ExportRecords.m3Catalog()
+      val executor =
+        ScreenGeneratorComposeExportExecutor(
+          { ComponentRecordSource.Lookup.Found(record) },
+          ScreenGeneratorScreenFixture.PACKAGE_NAME,
+        )
 
-  private val executor =
-    ScreenGeneratorComposeExportExecutor(
-      { ComponentRecordSource.Lookup.Found(record) },
-      ScreenGeneratorScreenFixture.PACKAGE_NAME,
-    )
-
-  @Test
-  fun `a card's children are composed inside a Box, where matchParentSize and align resolve`() {
-    val source = generate(card(FillMaxWidthModifierV1))
-
-    assertTrue("Card(" in source, source)
-    assertTrue("Box(modifier = Modifier.fillMaxWidth()) {" in source, source)
-    assertTrue("Modifier.matchParentSize()" in source, source)
-    assertTrue("Modifier.align(Alignment.BottomStart)" in source, source)
-    assertTrue("androidx.compose.foundation.layout.Box" in source, source)
-    // The box is the card's own content, not a node of the design: it carries no test tag.
-    assertEquals(1, Regex("""Box\(""").findAll(source).count(), source)
+      fun generate(document: DesignDocumentV1): String {
+        val generated = executor.generate(document)
+        return assertIs<ScreenGeneratorComposeExportExecutor.Generated.Emitted>(
+            generated,
+            generated.toString(),
+          )
+          .source
+      }
+    }
   }
+    .asContextForEach {
+      test("a card's children are composed inside a Box, where matchParentSize and align resolve") {
+        val source = generate(card(FillMaxWidthModifierV1))
 
-  /** The same rule the canvas and the capability exporter apply — see `cardContentFill` (#483). */
-  @Test
-  fun `the box fills only the axes the card was sized on`() {
-    assertTrue(
-      "Box(modifier = Modifier.fillMaxWidth()) {" in generate(card(FillMaxWidthModifierV1)),
-    )
-    assertTrue(
-      "Box(modifier = Modifier.fillMaxSize()) {" in
-        generate(card(FillMaxWidthModifierV1, HeightModifierV1(heightDp = JsonPrimitive(200)))),
-    )
-    assertTrue(
-      "Box(modifier = Modifier.fillMaxHeight()) {" in
-        generate(card(HeightModifierV1(heightDp = JsonPrimitive(200)))),
-    )
-    assertTrue("Box {" in generate(card()))
-  }
+        assertTrue("Card(" in source, source)
+        assertTrue("Box(modifier = Modifier.fillMaxWidth()) {" in source, source)
+        assertTrue("Modifier.matchParentSize()" in source, source)
+        assertTrue("Modifier.align(Alignment.BottomStart)" in source, source)
+        assertTrue("androidx.compose.foundation.layout.Box" in source, source)
+        // The box is the card's own content, not a node of the design: it carries no test tag.
+        assertEquals(1, Regex("""Box\(""").findAll(source).count(), source)
+      }
 
-  private fun generate(document: DesignDocumentV1): String {
-    val generated = executor.generate(document)
-    return assertIs<ScreenGeneratorComposeExportExecutor.Generated.Emitted>(
-        generated,
-        generated.toString(),
-      )
-      .source
-  }
+      /**
+       * The same rule the canvas and the capability exporter apply — see `cardContentFill` (#483).
+       */
+      test("the box fills only the axes the card was sized on") {
+        assertTrue(
+          "Box(modifier = Modifier.fillMaxWidth()) {" in generate(card(FillMaxWidthModifierV1)),
+        )
+        assertTrue(
+          "Box(modifier = Modifier.fillMaxSize()) {" in
+            generate(card(FillMaxWidthModifierV1, HeightModifierV1(heightDp = JsonPrimitive(200)))),
+        )
+        assertTrue(
+          "Box(modifier = Modifier.fillMaxHeight()) {" in
+            generate(card(HeightModifierV1(heightDp = JsonPrimitive(200)))),
+        )
+        assertTrue("Box {" in generate(card()))
+      }
+    }
+}
 
-  /** A card holding a `matchParentSize` backdrop and a title aligned to its bottom-start corner. */
-  private fun card(vararg modifiers: DesignModifierV1): DesignDocumentV1 {
-    val base = ScreenGeneratorScreenFixture.document()
-    return base.copy(
-      catalogPin = base.catalogPin.copy(systemId = "m3-catalog"),
-      roots = listOf("card"),
-      nodes =
-        linkedMapOf(
-          "card" to
-            DesignNodeV1(
-              id = "card",
-              componentId = "m3/card",
-              modifiers = modifiers.toList(),
-              slots = mapOf("content" to listOf("backdrop", "title")),
-            ),
-          "backdrop" to
-            DesignNodeV1(
-              id = "backdrop",
-              componentId = "m3/text",
-              properties = mapOf("text" to StringValueV1("backdrop")),
-              modifiers = listOf(MatchParentSizeModifierV1),
-            ),
-          "title" to
-            DesignNodeV1(
-              id = "title",
-              componentId = "m3/text",
-              properties = mapOf("text" to StringValueV1("title")),
-              modifiers = listOf(AlignModifierV1(alignment = AlignmentV1.BOTTOM_START)),
-            ),
-        ),
-    )
-  }
+/** A card holding a `matchParentSize` backdrop and a title aligned to its bottom-start corner. */
+private fun card(vararg modifiers: DesignModifierV1): DesignDocumentV1 {
+  val base = ScreenGeneratorScreenFixture.document()
+  return base.copy(
+    catalogPin = base.catalogPin.copy(systemId = "m3-catalog"),
+    roots = listOf("card"),
+    nodes =
+      linkedMapOf(
+        "card" to
+          DesignNodeV1(
+            id = "card",
+            componentId = "m3/card",
+            modifiers = modifiers.toList(),
+            slots = mapOf("content" to listOf("backdrop", "title")),
+          ),
+        "backdrop" to
+          DesignNodeV1(
+            id = "backdrop",
+            componentId = "m3/text",
+            properties = mapOf("text" to StringValueV1("backdrop")),
+            modifiers = listOf(MatchParentSizeModifierV1),
+          ),
+        "title" to
+          DesignNodeV1(
+            id = "title",
+            componentId = "m3/text",
+            properties = mapOf("text" to StringValueV1("title")),
+            modifiers = listOf(AlignModifierV1(alignment = AlignmentV1.BOTTOM_START)),
+          ),
+      ),
+  )
 }

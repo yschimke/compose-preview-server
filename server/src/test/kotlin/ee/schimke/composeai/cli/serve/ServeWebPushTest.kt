@@ -1,10 +1,10 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.security.KeyPair
 import java.security.Signature
 import java.security.interfaces.ECPrivateKey
 import java.util.Base64
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -22,17 +22,8 @@ import kotlinx.serialization.json.long
  * relays whatever it is given and the browser silently drops what it cannot decrypt — so the RFC's
  * vector is the only check there is short of a real phone.
  */
-class ServeWebPushTest {
-  private fun b64(text: String): ByteArray = assertNotNull(ServeWebPush.fromBase64Url(text))
-
-  private fun pair(publicKey: String, privateKey: String): KeyPair =
-    KeyPair(
-      assertNotNull(ServeWebPush.publicKeyFromRaw(b64(publicKey))),
-      assertNotNull(ServeWebPush.privateKeyFromRaw(b64(privateKey))),
-    )
-
-  @Test
-  fun `encrypts the RFC 8291 section 5 example exactly`() {
+val ServeWebPushTest by testSuite {
+  test("encrypts the RFC 8291 section 5 example exactly") {
     val body =
       ServeWebPush.encrypt(
         plaintext = RFC_PLAINTEXT.toByteArray(Charsets.UTF_8),
@@ -45,8 +36,7 @@ class ServeWebPushTest {
     assertEquals(RFC_MESSAGE, ServeWebPush.base64Url(body))
   }
 
-  @Test
-  fun `derives the RFC 8291 section 5 intermediate values`() {
+  test("derives the RFC 8291 section 5 intermediate values") {
     val asKeys = pair(RFC_AS_PUBLIC, RFC_AS_PRIVATE)
     val uaKeys = pair(RFC_UA_PUBLIC, RFC_UA_PRIVATE)
     val secret =
@@ -76,8 +66,7 @@ class ServeWebPushTest {
     assertEquals(RFC_NONCE, ServeWebPush.base64Url(keys.nonce))
   }
 
-  @Test
-  fun `the browser's half decrypts the RFC example`() {
+  test("the browser's half decrypts the RFC example") {
     val plaintext =
       ServeWebPush.decrypt(
         b64(RFC_MESSAGE),
@@ -87,8 +76,7 @@ class ServeWebPushTest {
     assertEquals(RFC_PLAINTEXT, plaintext.toString(Charsets.UTF_8))
   }
 
-  @Test
-  fun `round-trips a payload to a locally generated subscription`() {
+  test("round-trips a payload to a locally generated subscription") {
     val browser = ServeWebPush.generateKeyPair()
     val auth = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
     val payload = """{"kind":"replies","designId":"d1","title":"New reply on “Card”"}"""
@@ -112,8 +100,7 @@ class ServeWebPushTest {
     assertTrue(!body.contentEquals(again))
   }
 
-  @Test
-  fun `refuses a point that is not on the curve`() {
+  test("refuses a point that is not on the curve") {
     val point = b64(RFC_UA_PUBLIC)
     point[64] = (point[64].toInt() xor 1).toByte()
     assertNull(ServeWebPush.publicKeyFromRaw(point))
@@ -125,8 +112,7 @@ class ServeWebPushTest {
     }
   }
 
-  @Test
-  fun `raw key encodings round-trip`() {
+  test("raw key encodings round-trip") {
     val keys = ServeWebPush.generateKeyPair()
     val raw = ServeWebPush.rawPublicKey(keys.public as java.security.interfaces.ECPublicKey)
     assertEquals(65, raw.size)
@@ -136,8 +122,7 @@ class ServeWebPushTest {
     assertEquals((keys.private as ECPrivateKey).s, ServeWebPush.privateKeyFromRaw(d)!!.s)
   }
 
-  @Test
-  fun `the VAPID header is an ES256 JWT with a raw signature that verifies`() {
+  test("the VAPID header is an ES256 JWT with a raw signature that verifies") {
     val keys = ServeWebPush.generateKeyPair()
     val header =
       ServeWebPush.vapidAuthorization(
@@ -174,8 +159,7 @@ class ServeWebPushTest {
     assertTrue(verified)
   }
 
-  @Test
-  fun `DER signatures with short and padded integers convert to 64 bytes`() {
+  test("DER signatures with short and padded integers convert to 64 bytes") {
     // r has a leading 0x00 (high bit set), s is short (31 bytes): both shapes the JDK emits.
     val r = ByteArray(32) { 0x80.toByte() }
     val s = ByteArray(31) { 0x11 }
@@ -186,25 +170,42 @@ class ServeWebPushTest {
     assertContentEquals(r, raw.copyOfRange(0, 32))
     assertContentEquals(byteArrayOf(0) + s, raw.copyOfRange(32, 64))
   }
-
-  private companion object {
-    // RFC 8291 section 5, "Push Message Encryption Example".
-    const val RFC_PLAINTEXT = "When I grow up, I want to be a watermelon"
-    const val RFC_AS_PRIVATE = "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw"
-    const val RFC_AS_PUBLIC =
-      "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"
-    const val RFC_UA_PRIVATE = "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94"
-    const val RFC_UA_PUBLIC =
-      "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"
-    const val RFC_SALT = "DGv6ra1nlYgDCS1FRnbzlw"
-    const val RFC_AUTH_SECRET = "BTBZMqHH6r4Tts7J_aSIgg"
-    const val RFC_ECDH_SECRET = "kyrL1jIIOHEzg3sM2ZWRHDRB62YACZhhSlknJ672kSs"
-    const val RFC_IKM = "S4lYMb_L0FxCeq0WhDx813KgSYqU26kOyzWUdsXYyrg"
-    const val RFC_CEK = "oIhVW04MRdy2XN9CiKLxTg"
-    const val RFC_NONCE = "4h_95klXJ5E_qnoN"
-    const val RFC_MESSAGE =
-      "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS" +
-        "6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Q" +
-        "ulcy4a-fN"
-  }
 }
+
+// RFC 8291 section 5, "Push Message Encryption Example".
+private const val RFC_PLAINTEXT = "When I grow up, I want to be a watermelon"
+
+private const val RFC_AS_PRIVATE = "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw"
+
+private const val RFC_AS_PUBLIC =
+  "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"
+
+private const val RFC_UA_PRIVATE = "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94"
+
+private const val RFC_UA_PUBLIC =
+  "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"
+
+private const val RFC_SALT = "DGv6ra1nlYgDCS1FRnbzlw"
+
+private const val RFC_AUTH_SECRET = "BTBZMqHH6r4Tts7J_aSIgg"
+
+private const val RFC_ECDH_SECRET = "kyrL1jIIOHEzg3sM2ZWRHDRB62YACZhhSlknJ672kSs"
+
+private const val RFC_IKM = "S4lYMb_L0FxCeq0WhDx813KgSYqU26kOyzWUdsXYyrg"
+
+private const val RFC_CEK = "oIhVW04MRdy2XN9CiKLxTg"
+
+private const val RFC_NONCE = "4h_95klXJ5E_qnoN"
+
+private const val RFC_MESSAGE =
+  "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS" +
+    "6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Q" +
+    "ulcy4a-fN"
+
+private fun b64(text: String): ByteArray = assertNotNull(ServeWebPush.fromBase64Url(text))
+
+private fun pair(publicKey: String, privateKey: String): KeyPair =
+  KeyPair(
+    assertNotNull(ServeWebPush.publicKeyFromRaw(b64(publicKey))),
+    assertNotNull(ServeWebPush.privateKeyFromRaw(b64(privateKey))),
+  )

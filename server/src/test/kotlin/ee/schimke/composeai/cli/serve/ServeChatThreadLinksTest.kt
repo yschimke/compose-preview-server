@@ -1,16 +1,14 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-class ServeChatThreadLinksTest {
-
-  @Test
-  fun `a slack message permalink is a slack thread rooted at that message`() {
+val ServeChatThreadLinksTest by testSuite {
+  test("a slack message permalink is a slack thread rooted at that message") {
     val ref =
       ServeChatThreadLinks.slack("https://acme.slack.com/archives/C0123ABCD/p1700000000000200")
 
@@ -25,8 +23,7 @@ class ServeChatThreadLinksTest {
     )
   }
 
-  @Test
-  fun `a reply's permalink names the thread root from its thread_ts`() {
+  test("a reply's permalink names the thread root from its thread_ts") {
     val ref =
       ServeChatThreadLinks.slack(
         "https://acme.slack.com/archives/C0123ABCD/p1700000000000900" +
@@ -37,8 +34,7 @@ class ServeChatThreadLinksTest {
     assertEquals("1700000000.000200", ref?.threadTs)
   }
 
-  @Test
-  fun `anything that is not a slack message permalink is not parsed as one`() {
+  test("anything that is not a slack message permalink is not parsed as one") {
     assertNull(ServeChatThreadLinks.slack("https://acme.slack.com/archives/C0123ABCD"))
     assertNull(
       ServeChatThreadLinks.slack("http://acme.slack.com/archives/C0123ABCD/p1700000000000200"),
@@ -54,8 +50,7 @@ class ServeChatThreadLinksTest {
     assertNull(ServeChatThreadLinks.slack("not a url"))
   }
 
-  @Test
-  fun `the platform is read off the host`() {
+  test("the platform is read off the host") {
     fun kind(url: String) = ServeChatThreadLinks.kind(url).wire
     assertEquals("slack", kind("https://acme.slack.com/archives/C0123ABCD/p1700000000000200"))
     assertEquals("teams", kind("https://teams.microsoft.com/l/message/19:abc/1700000000000"))
@@ -66,8 +61,7 @@ class ServeChatThreadLinksTest {
     assertEquals("other", kind("https://slack.com.evil.example/archives/C1/p1"))
   }
 
-  @Test
-  fun `get_links describes a slack thread beside the record, and nothing when unset`() {
+  test("get_links describes a slack thread beside the record, and nothing when unset") {
     assertEquals(JsonObject(emptyMap()), ServeChatThreadLinks.describe(null))
     val described =
       ServeChatThreadLinks.describe("https://acme.slack.com/archives/C0123ABCD/p1700000000000200")
@@ -81,8 +75,7 @@ class ServeChatThreadLinksTest {
     assertNull(other["slackThread"])
   }
 
-  @Test
-  fun `a chat message names the platform of the design's thread`() {
+  test("a chat message names the platform of the design's thread") {
     assertEquals(
       "Slack thread for this design",
       ServeChatThreadLinks.label("https://acme.slack.com/archives/C0123ABCD/p1700000000000200"),
