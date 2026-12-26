@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.233.0](https://github.com/yschimke/compose-preview-server/compare/v3.232.0...v3.233.0) (2026-12-26)
+
+
+### Features
+
+* **server:** animate terminal renders, sending only changed cells ([#2310](https://github.com/yschimke/compose-preview-server/issues/2310)) ([af835df](https://github.com/yschimke/compose-preview-server/commit/af835df709824113db4cb0328ac379322d5c7b43))
+* **server:** draw renders in a terminal with curl ([#2308](https://github.com/yschimke/compose-preview-server/issues/2308)) ([5c4e714](https://github.com/yschimke/compose-preview-server/commit/5c4e714dcd866fb5278b382c37df9dbe8ffe2c4d))
+
+
+### Bug Fixes
+
+* **deps:** move to compose-ai-tools 2.115.4 so guest catalogs render ([#2314](https://github.com/yschimke/compose-preview-server/issues/2314)) ([65d7446](https://github.com/yschimke/compose-preview-server/commit/65d74462862f557eecf15a4fe31c057408fed6b2))
+* stop lending spare sandbox workers to render-guest daemons ([#2315](https://github.com/yschimke/compose-preview-server/issues/2315)) ([3b66702](https://github.com/yschimke/compose-preview-server/commit/3b667026cd6c9155fe433734140485b5d49a70ea))
+
+
+### Reverts
+
+* remove the terminal view of renders ([#2308](https://github.com/yschimke/compose-preview-server/issues/2308), [#2310](https://github.com/yschimke/compose-preview-server/issues/2310)) ([#2311](https://github.com/yschimke/compose-preview-server/issues/2311)) ([6ce2ede](https://github.com/yschimke/compose-preview-server/commit/6ce2ede912255c636d3ba04e39d59f73ba0fa93a))
+
 ## [3.232.0](https://github.com/yschimke/compose-preview-server/compare/v3.231.0...v3.232.0) (2026-12-21)
 
 
