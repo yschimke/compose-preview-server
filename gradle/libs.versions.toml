@@ -180,7 +180,10 @@ graphics-shapes = "1.1.0"
 # an uploaded JPEG photo compiles on the Remote export lane instead of REMOTE_COMPILE_FAILED.
 # 2.115.4 tells a daemon in the render guest where that guest keeps Robolectric's android-all
 # (compose-ai-tools#6963); without it every Android catalog with `"runner": "guest"` returns 500.
-composeai-tools = "2.115.4"
+# 2.115.5 boots render-guest daemons with the server's sandbox count, workers on demand, and fails a
+# render at once when its daemon dies (compose-ai-tools#6977); without it one large catalog can run the
+# guest out of memory and answer "render busy" for 15 minutes.
+composeai-tools = "2.115.5"
 # The yschimke/android-simulator release whose `lib-simulator/` (`LaunchMain`) and `lib-dex2jar/` the
 # preview-host image ships for the `dwf-apk` watch-face renderer (`render-host`'s
 # `DwfApkDaemonBridge`). compose-ai-tools stopped bundling both when the simulator moved there
