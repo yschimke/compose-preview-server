@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -16,53 +16,8 @@ import kotlin.test.assertTrue
  * `@OverrideVariant` lines, and `Buttons.kt` is 242 lines of which the composable a visitor clicked
  * is about fifteen.
  */
-class PlaygroundSeedSliceTest {
-
-  /**
-   * Two components in one file, the first carrying KDoc and a matrix. Line numbers matter, so the
-   * anchors below are resolved against this text by [lineOf] rather than hard-coded.
-   */
-  private val sectionFile =
-    """
-    @file:CatalogGroup(name = "Buttons", section = "Actions")
-    @file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
-
-    package ee.schimke.m3catalog.sections
-
-    import androidx.compose.material3.Button
-    import androidx.compose.material3.Text
-    import androidx.compose.runtime.Composable
-    import ee.schimke.composeai.preview.OverrideVariant
-
-    // The five common M3 buttons, highest to lowest emphasis.
-
-    /** The button's label at the type scale its size carries. */
-    @CatalogComponent(id = "Button/Filled", caption = "Highest emphasis.")
-    @CatalogModes
-    @OverrideVariant(name = "xs", strings = ["size=xs"])
-    @OverrideVariant(name = "xs-square", strings = ["size=xs", "shape=square"])
-    @Composable
-    fun FilledButton() = Sticker {
-      val c = counted("Filled")
-      Button(onClick = c.onClick) {
-        Text(c.label)
-      }
-    }
-
-    @CatalogComponent(id = "Button/Tonal", caption = "Secondary.")
-    @CatalogModes
-    @Composable
-    fun TonalButton() = Sticker {
-      Text("Tonal")
-    }
-    """
-      .trimIndent()
-
-  private fun lineOf(needle: String): Int =
-    sectionFile.lines().indexOfFirst { it.contains(needle) } + 1
-
-  @Test
-  fun `a declaration slice carries the header, the annotations and the KDoc`() {
+val PlaygroundSeedSliceTest by testSuite {
+  test("a declaration slice carries the header, the annotations and the KDoc") {
     // The anchor is the body's first statement — what the line table reports — so the `fun` line
     // above it and the closing braces below it both have to be recovered by the walk.
     val slice =
@@ -92,8 +47,7 @@ class PlaygroundSeedSliceTest {
     assertFalse(slice.contains("highest to lowest emphasis"))
   }
 
-  @Test
-  fun `the last declaration in a file slices without running off the end`() {
+  test("the last declaration in a file slices without running off the end") {
     val slice = PlaygroundSeedResolver.sliceDeclaration(sectionFile, lineOf("""Text("Tonal")"""))
     assertNotNull(slice)
     assertTrue(slice.contains("fun TonalButton() = Sticker {"))
@@ -108,8 +62,7 @@ class PlaygroundSeedSliceTest {
    * at the first blank line would cut the declaration off before `Surface` and emit a buffer with
    * unbalanced braces: not a smaller slice, an uncompilable one.
    */
-  @Test
-  fun `a blank line inside the body does not end the declaration`() {
+  test("a blank line inside the body does not end the declaration") {
     val withBlankLine =
       """
       package example
@@ -154,8 +107,7 @@ class PlaygroundSeedSliceTest {
    * The counterpart guard: a top-level closing brace is at column 0, so a boundary test that looked
    * only at indentation would end every declaration at its own `}` minus one line.
    */
-  @Test
-  fun `a declaration is not ended by its own closing brace`() {
+  test("a declaration is not ended by its own closing brace") {
     val slice =
       PlaygroundSeedResolver.sliceDeclaration(sectionFile, lineOf("""val c = counted("Filled")"""))
     assertNotNull(slice)
@@ -163,8 +115,7 @@ class PlaygroundSeedSliceTest {
     assertEquals(slice.count { it == '{' }, slice.count { it == '}' })
   }
 
-  @Test
-  fun `no anchor seeds the whole file`() {
+  test("no anchor seeds the whole file") {
     assertNull(PlaygroundSeedResolver.sliceDeclaration(sectionFile, null))
   }
 
@@ -179,16 +130,14 @@ class PlaygroundSeedSliceTest {
    * points at nothing. Measured over m3-catalog, 9 of 244 methods with line info reported an end
    * beyond their own file — and every one of their starts was in range.
    */
-  @Test
-  fun `an anchor outside the file seeds the whole file`() {
+  test("an anchor outside the file seeds the whole file") {
     assertNull(PlaygroundSeedResolver.sliceDeclaration(sectionFile, 500))
     assertNull(PlaygroundSeedResolver.sliceDeclaration(sectionFile, 0))
     // A blank line is in range but says the source moved — the walk from it would collapse.
     assertNull(PlaygroundSeedResolver.sliceDeclaration(sectionFile, lineOf("package ") - 1))
   }
 
-  @Test
-  fun `a single-declaration file is not sliced into a copy of itself`() {
+  test("a single-declaration file is not sliced into a copy of itself") {
     val single =
       """
       package example
@@ -205,8 +154,7 @@ class PlaygroundSeedSliceTest {
     assertNull(PlaygroundSeedResolver.sliceDeclaration(single, 7))
   }
 
-  @Test
-  fun `a file with no imports or package still slices`() {
+  test("a file with no imports or package still slices") {
     val loose =
       """
       @Composable
@@ -226,8 +174,7 @@ class PlaygroundSeedSliceTest {
   }
 
   /** End to end through the resolver, so the flag the editor's note reads is pinned too. */
-  @Test
-  fun `the resolver reports whether it sliced`() {
+  test("the resolver reports whether it sliced") {
     fun seedWith(bodyLine: Int?) =
       PlaygroundSeedResolver(
           locate = { _, _ ->
@@ -257,3 +204,46 @@ class PlaygroundSeedSliceTest {
     assertEquals("Buttons.kt", sliced.fileName)
   }
 }
+
+/**
+ * Two components in one file, the first carrying KDoc and a matrix. Line numbers matter, so the
+ * anchors below are resolved against this text by [lineOf] rather than hard-coded.
+ */
+private val sectionFile =
+  """
+  @file:CatalogGroup(name = "Buttons", section = "Actions")
+  @file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
+  package ee.schimke.m3catalog.sections
+
+  import androidx.compose.material3.Button
+  import androidx.compose.material3.Text
+  import androidx.compose.runtime.Composable
+  import ee.schimke.composeai.preview.OverrideVariant
+
+  // The five common M3 buttons, highest to lowest emphasis.
+
+  /** The button's label at the type scale its size carries. */
+  @CatalogComponent(id = "Button/Filled", caption = "Highest emphasis.")
+  @CatalogModes
+  @OverrideVariant(name = "xs", strings = ["size=xs"])
+  @OverrideVariant(name = "xs-square", strings = ["size=xs", "shape=square"])
+  @Composable
+  fun FilledButton() = Sticker {
+    val c = counted("Filled")
+    Button(onClick = c.onClick) {
+      Text(c.label)
+    }
+  }
+
+  @CatalogComponent(id = "Button/Tonal", caption = "Secondary.")
+  @CatalogModes
+  @Composable
+  fun TonalButton() = Sticker {
+    Text("Tonal")
+  }
+  """
+    .trimIndent()
+
+private fun lineOf(needle: String): Int =
+  sectionFile.lines().indexOfFirst { it.contains(needle) } + 1

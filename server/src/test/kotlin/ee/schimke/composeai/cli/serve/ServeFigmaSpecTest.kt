@@ -1,28 +1,11 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-class ServeFigmaSpecTest {
-
-  private fun reference(
-    id: String = "chat-figma",
-    label: String = "Contact chat",
-    provider: String = "figma",
-    uri: String? = null,
-    attributes: Map<String, String> = emptyMap(),
-  ) =
-    DesignReference(
-      id = id,
-      previewId = "com.example.ContactChatPreview",
-      label = label,
-      raster = DesignReferenceRaster(path = "references/$id.png"),
-      source = DesignReferenceSource(provider = provider, uri = uri, attributes = attributes),
-    )
-
-  @Test
-  fun `the published figma handle resolves to a node deep link`() {
+val ServeFigmaSpecTest by testSuite {
+  test("the published figma handle resolves to a node deep link") {
     // What compose-ai-tools/scripts/design-artifacts/design-references.mjs republishes from a
     // design-map entry.
     val spec = ServeFigmaSpec.of(reference(uri = "figma:gYzowY4cQ7rNr2gYoco1M6/73:6"))
@@ -31,8 +14,7 @@ class ServeFigmaSpecTest {
     assertEquals("Contact chat", spec?.label, "the label names which spec the link opens")
   }
 
-  @Test
-  fun `a file URL plus a nodeId attribute resolves too`() {
+  test("a file URL plus a nodeId attribute resolves too") {
     // The shape the manifest example in docs/public-preview-server.md uses.
     val spec =
       ServeFigmaSpec.of(
@@ -44,8 +26,7 @@ class ServeFigmaSpecTest {
     assertEquals("https://www.figma.com/design/gYzowY4cQ7rNr2gYoco1M6?node-id=10-2", spec?.url)
   }
 
-  @Test
-  fun `a node-id already in the URL is honoured`() {
+  test("a node-id already in the URL is honoured") {
     val spec =
       ServeFigmaSpec.of(
         reference(uri = "https://figma.com/design/abc123/MeshCore?node-id=42-7&t=xyz"),
@@ -53,24 +34,21 @@ class ServeFigmaSpecTest {
     assertEquals("https://www.figma.com/design/abc123?node-id=42-7", spec?.url)
   }
 
-  @Test
-  fun `a reference that is not figma-backed names no spec`() {
+  test("a reference that is not figma-backed names no spec") {
     // meshcore-mobile's design map is mostly `claude-design` HTML exports; those get no link
     // rather than a guessed one.
     assertNull(ServeFigmaSpec.of(reference(provider = "claude-design", uri = "design/Chat.html")))
     assertNull(ServeFigmaSpec.of(reference(provider = "png", uri = "references/chat.png")))
   }
 
-  @Test
-  fun `a figma reference with no usable handle names no spec`() {
+  test("a figma reference with no usable handle names no spec") {
     assertNull(ServeFigmaSpec.of(reference(uri = null)), "no uri at all")
     assertNull(ServeFigmaSpec.of(reference(uri = "figma:onlyakey")), "no node segment")
     assertNull(ServeFigmaSpec.of(reference(uri = "https://www.figma.com/design/abc")), "no node")
     assertNull(ServeFigmaSpec.of(reference(uri = "figma:abc/not-a-node")), "unparseable node")
   }
 
-  @Test
-  fun `a hostile catalog cannot put an arbitrary href on the viewer`() {
+  test("a hostile catalog cannot put an arbitrary href on the viewer") {
     // A catalog is third-party data. Nothing from it is interpolated into the URL unvalidated: the
     // origin is a literal and both components must match their shapes, so these resolve to no link
     // at all rather than to an attacker-chosen destination.
@@ -86,8 +64,7 @@ class ServeFigmaSpecTest {
     )
   }
 
-  @Test
-  fun `the first figma-backed reference wins, and an empty list names nothing`() {
+  test("the first figma-backed reference wins, and an empty list names nothing") {
     val html = reference(id = "html", provider = "claude-design", uri = "design/Chat.html")
     val figma = reference(id = "figma-a", uri = "figma:abc123/1:1")
     val other = reference(id = "figma-b", uri = "figma:abc123/2:2")
@@ -100,3 +77,18 @@ class ServeFigmaSpecTest {
     assertNull(ServeFigmaSpec.of(listOf(html)), "…and neither does an all-HTML one")
   }
 }
+
+private fun reference(
+  id: String = "chat-figma",
+  label: String = "Contact chat",
+  provider: String = "figma",
+  uri: String? = null,
+  attributes: Map<String, String> = emptyMap(),
+) =
+  DesignReference(
+    id = id,
+    previewId = "com.example.ContactChatPreview",
+    label = label,
+    raster = DesignReferenceRaster(path = "references/$id.png"),
+    source = DesignReferenceSource(provider = provider, uri = uri, attributes = attributes),
+  )

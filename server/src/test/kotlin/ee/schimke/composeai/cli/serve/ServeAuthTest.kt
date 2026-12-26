@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -11,19 +11,14 @@ import kotlin.test.assertTrue
  * `--public` mode every request is authorized (the deployed public server, where browsing the
  * catalogs / bundles is the point and safety is structural, not token-based).
  */
-class ServeAuthTest {
-
-  private val token = "s3cret-token"
-
-  @Test
-  fun `non-public mode requires the matching token`() {
+val ServeAuthTest by testSuite {
+  test("non-public mode requires the matching token") {
     assertTrue(ServeHttpServer.isAuthorized(token, token, isPublic = false))
     assertFalse(ServeHttpServer.isAuthorized(token, "wrong", isPublic = false))
     assertFalse(ServeHttpServer.isAuthorized(token, null, isPublic = false))
   }
 
-  @Test
-  fun `a private server never lets a shared cache keep its prebaked imagery`() {
+  test("a private server never lets a shared cache keep its prebaked imagery") {
     // The prebaked hero + grid-thumbnail URLs are content-addressed, so on the public server they
     // are `immutable` — that is what makes a repeat visit paint from cache with no requests. On a
     // token-gated server the same URLs carry the bearer token, and licensing a shared proxy to keep
@@ -36,8 +31,7 @@ class ServeAuthTest {
     assertEquals("no-store", ServeHttpServer.prebakedImageCacheControl(isPublic = false))
   }
 
-  @Test
-  fun `a published capture is revalidated rather than promised immutable`() {
+  test("a published capture is revalidated rather than promised immutable") {
     // `immutable` is a promise that what a URL names can never change, and every other route that
     // claims it earns the claim by carrying the bytes' own hash in the path. A capture's URL is
     // derived from the STICKER it accompanies, so re-publishing a changed recording reuses it —
@@ -55,15 +49,13 @@ class ServeAuthTest {
     assertFalse(one == ServeHttpServer.motionEtag(byteArrayOf(1, 2, 4)))
   }
 
-  @Test
-  fun `public mode authorizes every request regardless of token`() {
+  test("public mode authorizes every request regardless of token") {
     assertTrue(ServeHttpServer.isAuthorized(token, null, isPublic = true))
     assertTrue(ServeHttpServer.isAuthorized(token, "wrong", isPublic = true))
     assertTrue(ServeHttpServer.isAuthorized(token, token, isPublic = true))
   }
 
-  @Test
-  fun `github auth requires a full oauth and repo config`() {
+  test("github auth requires a full oauth and repo config") {
     assertFailsWith<IllegalArgumentException> {
       ServeGithubAuthConfig(
         clientId = "client",
@@ -88,8 +80,7 @@ class ServeAuthTest {
     )
   }
 
-  @Test
-  fun `github auth only redirects back to local paths`() {
+  test("github auth only redirects back to local paths") {
     assertEquals("/compose-m3/p/Button", ServeGithubAuth.safeReturnTo("/compose-m3/p/Button"))
     assertEquals("/", ServeGithubAuth.safeReturnTo("https://evil.example/"))
     assertEquals("/", ServeGithubAuth.safeReturnTo("//evil.example/"))
@@ -100,15 +91,13 @@ class ServeAuthTest {
     assertEquals("/a?b=%5C", ServeGithubAuth.safeReturnTo("/a?b=%5C"))
   }
 
-  @Test
-  fun `github auth token match rejects missing or different values`() {
+  test("github auth token match rejects missing or different values") {
     assertTrue(ServeGithubAuth.tokensMatch("state", "state"))
     assertFalse(ServeGithubAuth.tokensMatch("state", "other"))
     assertFalse(ServeGithubAuth.tokensMatch("state", null))
   }
 
-  @Test
-  fun `pages carrying sign-in state are never cached, shared or private`() {
+  test("pages carrying sign-in state are never cached, shared or private") {
     // Every page on a GitHub-auth server renders the visitor's sign-in state, so none of them may
     // be stored: `public` would let the CDN hand one visitor's login to the next, and even a purely
     // private `max-age` replays the pre-sign-in HTML after the OAuth round-trip — the "still shows
@@ -133,8 +122,7 @@ class ServeAuthTest {
    * every anonymous visitor gets, and telling every intermediary and link-preview service not to
    * retain it is a stronger statement than the bytes deserve.
    */
-  @Test
-  fun `an anonymous page on an auth server is public bytes, not a personal response`() {
+  test("an anonymous page on an auth server is public bytes, not a personal response") {
     assertEquals(
       "public, max-age=0, s-maxage=300, must-revalidate",
       ServeHttpServer.pageCacheControl(
@@ -171,8 +159,7 @@ class ServeAuthTest {
     )
   }
 
-  @Test
-  fun `the viewer page follows the same personalisation rule as every other page`() {
+  test("the viewer page follows the same personalisation rule as every other page") {
     // Not just the live-streaming viewer: the sign-in chip and the issue reporter's "filed as @you"
     // are on the static viewer too.
     assertEquals(
@@ -198,8 +185,7 @@ class ServeAuthTest {
     )
   }
 
-  @Test
-  fun `wasm assets get the content types a streaming wasm load requires`() {
+  test("wasm assets get the content types a streaming wasm load requires") {
     // application/wasm is mandatory: WebAssembly.instantiateStreaming rejects octet-stream. The
     // ES-module loader (.mjs) and its glue (.js) must be a JS type to execute.
     assertEquals("application/wasm", ServeHttpServer.wasmContentType("composeApp.wasm").toString())
@@ -216,3 +202,5 @@ class ServeAuthTest {
     )
   }
 }
+
+private val token = "s3cret-token"

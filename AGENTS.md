@@ -225,6 +225,12 @@ how those artefacts are regenerated, just run through `build-brief`.
   (`docs/guidelines/android-design-guidelines.json`, embedded in `ui-builder-export` as
   `DesignGuidelineRuleSet.Bundled`). Nothing is vendored here: change them upstream, and they arrive
   with the next `composeai-ui-builder` bump.
+- Write tests with [TestBalloon](https://infix-de.github.io/testBalloon/), not JUnit or
+  `kotlin.test.Test`: `val FooTest by testSuite { test("...") { } }`, asserting with `kotlin.test`.
+  Per-test state goes in a `testFixture`, and a table of cases is a loop around `test`, so each case
+  has a name. `:server`'s tests run concurrently in one JVM (`ServerTestSession`); a suite that sets a
+  system property or `System.out` takes `compartment = { TestCompartment.Sequential }`. A `--tests`
+  filter needs a wildcard on both sides: `'*FooTest*'`.
 - A test here of behaviour compose-ui-builder owns — which guideline rules a design is asked, what
   an export emits or refuses — asserts that the server delegates (its result equals the library
   call's) plus the invariants the server relies on, never the builder's current output restated.

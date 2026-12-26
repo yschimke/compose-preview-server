@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -9,9 +9,8 @@ import kotlin.test.assertTrue
  * The file manager lists designs under their shared folder, so a person who files their designs can
  * find a folder rather than read every card for a "Folder ·" line.
  */
-class ServeWebDesignFoldersTest {
-  @Test
-  fun `filed designs are grouped under their folder, in name order, with unfiled designs last`() {
+val ServeWebDesignFoldersTest by testSuite {
+  test("filed designs are grouped under their folder, in name order, with unfiled designs last") {
     val page =
       ServeWeb.uiBuilderDesignsPage(
         rows =
@@ -37,8 +36,7 @@ class ServeWebDesignFoldersTest {
     assertTrue(">2 designs</span>" in wear, wear)
   }
 
-  @Test
-  fun `a page with nothing filed stays one grid with no folder headings`() {
+  test("a page with nothing filed stays one grid with no folder headings") {
     val page =
       ServeWeb.uiBuilderDesignsPage(
         rows = listOf(row("a"), row("b")),
@@ -49,8 +47,7 @@ class ServeWebDesignFoldersTest {
     assertEquals(1, Regex("""<div class="cp-designs-grid">""").findAll(page).count())
   }
 
-  @Test
-  fun `the filter hides an emptied folder and recounts the rest`() {
+  test("the filter hides an emptied folder and recounts the rest") {
     val page =
       ServeWeb.uiBuilderDesignsPage(
         rows = listOf(row("a", folder = "x")),
@@ -69,8 +66,7 @@ class ServeWebDesignFoldersTest {
     assertTrue("""<span class="cp-designs-count cp-design-folder-count">1 design</span>""" in page)
   }
 
-  @Test
-  fun `folders are listed first, and picking one narrows the list to it`() {
+  test("folders are listed first, and picking one narrows the list to it") {
     val page =
       ServeWeb.uiBuilderDesignsPage(
         rows =
@@ -111,16 +107,14 @@ class ServeWebDesignFoldersTest {
     assertTrue("var inFolder = picked === null" in page, page)
   }
 
-  @Test
-  fun `nothing filed offers no folder list`() {
+  test("nothing filed offers no folder list") {
     val page =
       ServeWeb.uiBuilderDesignsPage(rows = listOf(row("a")), viewerActorId = "github:octocat")
 
     assertFalse("cp-design-folders" in page.substringBefore("<script>"), page)
   }
 
-  @Test
-  fun `creating a design is folded below the list rather than leading the page`() {
+  test("creating a design is folded below the list rather than leading the page") {
     val page =
       ServeWeb.uiBuilderDesignsPage(
         rows = listOf(row("a", folder = "x")),
@@ -141,8 +135,7 @@ class ServeWebDesignFoldersTest {
     assertTrue(page.indexOf("cp-designs-create-more") > page.indexOf("cp-design-card"))
   }
 
-  @Test
-  fun `cards offer open and duplicate with secondary controls in an accessible more menu`() {
+  test("cards offer open and duplicate with secondary controls in an accessible more menu") {
     val page =
       ServeWeb.uiBuilderDesignsPage(
         rows =
@@ -175,12 +168,7 @@ class ServeWebDesignFoldersTest {
     assertTrue("name=\"confirm\" value=\"delete\"" in more)
   }
 
-  private fun String.sectionFor(name: String): String =
-    substringAfter("""<section class="cp-design-folder" aria-label="$name" """)
-      .substringBefore("</section>")
-
-  @Test
-  fun `picking a folder hides Recent`() {
+  test("picking a folder hides Recent") {
     val page =
       ServeWeb.uiBuilderDesignsPage(
         rows = (1..5).map { row("wear-$it", folder = "wear") } + row("tile", folder = "Tiles"),
@@ -191,25 +179,7 @@ class ServeWebDesignFoldersTest {
     assertTrue("recent.hidden = picked !== null;" in page, page)
   }
 
-  private fun row(designId: String, folder: String? = null) =
-    ServeWeb.UiBuilderDesignRow(
-      designId = designId,
-      title = designId,
-      catalogSystemId = "wear-m3-catalog",
-      revision = 1,
-      updatedAtEpochMillis = null,
-      ownerActorId = "github:octocat",
-      requesterRole = "owner",
-      requesterAllowed = "read, write",
-      designHref = "/ui-builder/$designId",
-      shareAction = "/ui-builder/$designId/access",
-      grants = emptyList(),
-      unopenableReason = null,
-      folder = folder,
-    )
-
-  @Test
-  fun `an owned catalog the box withholds is named on the designs page with its reason`() {
+  test("an owned catalog the box withholds is named on the designs page with its reason") {
     val page =
       ServeWeb.uiBuilderDesignsPage(
         rows = listOf(row("a")),
@@ -227,8 +197,7 @@ class ServeWebDesignFoldersTest {
     )
   }
 
-  @Test
-  fun `folder sections are collapsible with open-folder focus and expand-collapse controls`() {
+  test("folder sections are collapsible with open-folder focus and expand-collapse controls") {
     val page =
       ServeWeb.uiBuilderDesignsPage(
         rows = listOf(row("a", folder = "wear"), row("b", folder = "Tiles")),
@@ -246,8 +215,7 @@ class ServeWebDesignFoldersTest {
     assertTrue("""<option value="wear"></option>""" in page, page)
   }
 
-  @Test
-  fun `bulk folder actions and folder-level permissions render when enabled`() {
+  test("bulk folder actions and folder-level permissions render when enabled") {
     val page =
       ServeWeb.uiBuilderDesignsPage(
         rows =
@@ -312,3 +280,24 @@ class ServeWebDesignFoldersTest {
     assertFalse("""class="cp-design-folder-manage"""" in unfiledSection, unfiledSection)
   }
 }
+
+private fun String.sectionFor(name: String): String =
+  substringAfter("""<section class="cp-design-folder" aria-label="$name" """)
+    .substringBefore("</section>")
+
+private fun row(designId: String, folder: String? = null) =
+  ServeWeb.UiBuilderDesignRow(
+    designId = designId,
+    title = designId,
+    catalogSystemId = "wear-m3-catalog",
+    revision = 1,
+    updatedAtEpochMillis = null,
+    ownerActorId = "github:octocat",
+    requesterRole = "owner",
+    requesterAllowed = "read, write",
+    designHref = "/ui-builder/$designId",
+    shareAction = "/ui-builder/$designId/access",
+    grants = emptyList(),
+    unopenableReason = null,
+    folder = folder,
+  )

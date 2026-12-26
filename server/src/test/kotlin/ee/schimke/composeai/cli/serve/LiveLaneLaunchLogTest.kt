@@ -1,13 +1,12 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class LiveLaneLaunchLogTest {
-  @Test
-  fun `the last line of a failed launch is what the degradation gets`() {
+val LiveLaneLaunchLogTest by testSuite {
+  test("the last line of a failed launch is what the degradation gets") {
     val log = LiveLaneLaunchLog()
     val sink = log.sink("m3-catalog")
     // A real launch logs informational lines first (the Skiko pairing repair, the classpath split)
@@ -19,8 +18,7 @@ class LiveLaneLaunchLogTest {
     assertTrue(reason!!.contains("no daemon jars found"), reason)
   }
 
-  @Test
-  fun `a lane that comes up leaves nothing behind`() {
+  test("a lane that comes up leaves nothing behind") {
     // The regression this guards: without the clear, a successful launch's last INFO line stays in
     // the map, and the next catalog-level failure — a fetch that fails on a later branch refresh,
     // say — would report the Skiko repair notice as its cause. A wrong reason is worse than none.
@@ -31,8 +29,7 @@ class LiveLaneLaunchLogTest {
     assertNull(log.lastReason("compose-m3"))
   }
 
-  @Test
-  fun `a reason nothing logged can still be recorded`() {
+  test("a reason nothing logged can still be recorded") {
     // openHost returning null is a real failure that no materialize message covers.
     val log = LiveLaneLaunchLog()
     log.record(
@@ -46,8 +43,7 @@ class LiveLaneLaunchLogTest {
     )
   }
 
-  @Test
-  fun `blank lines never displace a real reason`() {
+  test("blank lines never displace a real reason") {
     val log = LiveLaneLaunchLog()
     val sink = log.sink("m3-catalog")
     sink("catalog m3-catalog: bundle extraction failed (truncated zip)")
@@ -59,8 +55,7 @@ class LiveLaneLaunchLogTest {
     )
   }
 
-  @Test
-  fun `the map is bounded, and the systems it already tracks keep updating`() {
+  test("the map is bounded, and the systems it already tracks keep updating") {
     // A box pointed at a catalog registry serves catalogs this map never enumerated, so it must not
     // grow without bound. The bound must not freeze the entries it holds, though: the catalog that
     // keeps failing is exactly the one whose newest reason matters.

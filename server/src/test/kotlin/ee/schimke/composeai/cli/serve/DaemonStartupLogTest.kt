@@ -1,14 +1,12 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class DaemonStartupLogTest {
-
-  @Test
-  fun `records newest-first with a fixed clock`() {
+val DaemonStartupLogTest by testSuite {
+  test("records newest-first with a fixed clock") {
     var now = 1_000L
     val log = DaemonStartupLog(clock = { now })
     assertTrue(log.isEmpty())
@@ -24,8 +22,7 @@ class DaemonStartupLogTest {
     assertEquals("boom two", recent.first().reason)
   }
 
-  @Test
-  fun `caps at capacity, dropping the oldest`() {
+  test("caps at capacity, dropping the oldest") {
     val log = DaemonStartupLog(capacity = 3, clock = { 0L })
     repeat(5) { log.record("s$it", "r$it") }
     val recent = log.recent()
@@ -34,15 +31,13 @@ class DaemonStartupLogTest {
     assertEquals(listOf("s4", "s3", "s2"), recent.map { it.session })
   }
 
-  @Test
-  fun `collapses a multiline reason to its first non-blank line`() {
+  test("collapses a multiline reason to its first non-blank line") {
     val log = DaemonStartupLog(clock = { 0L })
     log.record("s", "\n\n  the real cause  \nat Foo.kt:42\nat Bar.kt:9")
     assertEquals("the real cause", log.recent().single().reason)
   }
 
-  @Test
-  fun `a null or blank reason becomes a placeholder`() {
+  test("a null or blank reason becomes a placeholder") {
     val log = DaemonStartupLog(clock = { 0L })
     log.record("s", null)
     log.record("s", "   ")

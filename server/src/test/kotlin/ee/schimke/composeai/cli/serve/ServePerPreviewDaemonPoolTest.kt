@@ -1,9 +1,9 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.PreviewOverrides
 import ee.schimke.composeai.daemon.protocol.StreamCodec
 import ee.schimke.composeai.daemon.protocol.StreamFrameParams
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -14,34 +14,8 @@ import kotlin.test.assertTrue
  * reuses it, evicts + closes the least-recently-used one over the cap, and never caches a failed
  * (null) open. It's the idle-bounded fleet behind [ServePerPreviewLiveHost].
  */
-class ServePerPreviewDaemonPoolTest {
-
-  private class FakeHost(private val streams: Int = 0) : ServeHost {
-    override val previews: List<ServePreview> = emptyList()
-    override val label: String = "fake"
-    var closed = false
-
-    override fun render(previewId: String, overrides: PreviewOverrides): RenderOutcome =
-      RenderOutcome.Ok(ByteArray(0))
-
-    override fun subscribeStream(
-      previewId: String,
-      overrides: PreviewOverrides,
-      codec: StreamCodec?,
-      maxFps: Int?,
-      onUnavailable: ((String) -> Unit)?,
-      onFrame: (StreamFrameParams) -> Unit,
-    ): StreamHandle? = null
-
-    override fun activeStreamCount(): Int = streams
-
-    override fun close() {
-      closed = true
-    }
-  }
-
-  @Test
-  fun `opens on a miss, then reuses the same daemon`() {
+val ServePerPreviewDaemonPoolTest by testSuite {
+  test("opens on a miss, then reuses the same daemon") {
     val opens = mutableListOf<String>()
     val pool = ServePerPreviewDaemonPool { id -> FakeHost().also { opens.add(id) } }
     val first = pool.get("A")
@@ -51,8 +25,7 @@ class ServePerPreviewDaemonPoolTest {
     assertEquals(1, pool.openCount())
   }
 
-  @Test
-  fun `a failed (null) open is not cached and retries`() {
+  test("a failed (null) open is not cached and retries") {
     var fail = true
     val opens = mutableListOf<String>()
     val pool = ServePerPreviewDaemonPool { id ->
@@ -70,8 +43,7 @@ class ServePerPreviewDaemonPoolTest {
     )
   }
 
-  @Test
-  fun `evicts and closes the least-recently-used daemon over the cap`() {
+  test("evicts and closes the least-recently-used daemon over the cap") {
     val hosts = mutableMapOf<String, FakeHost>()
     val pool = ServePerPreviewDaemonPool(maxOpen = 2) { id -> FakeHost().also { hosts[id] = it } }
     pool.get("A")
@@ -92,8 +64,7 @@ class ServePerPreviewDaemonPoolTest {
     assertEquals(listOf("A"), opensAfter)
   }
 
-  @Test
-  fun `eviction retains a streaming daemon and closes an idle one instead`() {
+  test("eviction retains a streaming daemon and closes an idle one instead") {
     // A is the eldest but is backing a live stream; B is idle. Opening C over the cap must NOT
     // close A out from under its client — it evicts the idle B (older-but-streaming A is retained
     // even though it's the LRU entry, since the pool is only touched once at subscribe).
@@ -114,8 +85,7 @@ class ServePerPreviewDaemonPoolTest {
     assertEquals(false, hosts.getValue("C").closed)
   }
 
-  @Test
-  fun `eviction holds over the cap when every daemon is streaming`() {
+  test("eviction holds over the cap when every daemon is streaming") {
     // All held daemons back a live stream, so none is evictable; the pool holds over the cap rather
     // than close a connected client's daemon. The soft cap is bounded by the live-seat cap
     // upstream.
@@ -128,8 +98,7 @@ class ServePerPreviewDaemonPoolTest {
     assertTrue(hosts.none { it.closed })
   }
 
-  @Test
-  fun `activeStreamCount sums the pooled daemons and close tears them all down`() {
+  test("activeStreamCount sums the pooled daemons and close tears them all down") {
     val hosts = mutableListOf<FakeHost>()
     val pool =
       ServePerPreviewDaemonPool(maxOpen = 8) { _ -> FakeHost(streams = 1).also { hosts.add(it) } }
@@ -142,8 +111,7 @@ class ServePerPreviewDaemonPoolTest {
     assertNull(pool.get("A"), "a closed pool opens nothing")
   }
 
-  @Test
-  fun `snapshot reports resident occupancy without opening another daemon`() {
+  test("snapshot reports resident occupancy without opening another daemon") {
     val opens = mutableListOf<String>()
     val pool =
       ServePerPreviewDaemonPool(maxOpen = 4) { id ->
@@ -160,8 +128,7 @@ class ServePerPreviewDaemonPoolTest {
     assertEquals(listOf("A", "B"), opens, "snapshot is read-only")
   }
 
-  @Test
-  fun `reaps daemons idle past the window, keeping streaming and recently-used ones`() {
+  test("reaps daemons idle past the window, keeping streaming and recently-used ones") {
     var now = 0L
     val hosts = mutableMapOf<String, FakeHost>()
     val streaming = FakeHost(streams = 1)
@@ -183,8 +150,7 @@ class ServePerPreviewDaemonPoolTest {
     assertEquals(2, pool.openCount())
   }
 
-  @Test
-  fun `reapIdle is inert when disabled`() {
+  test("reapIdle is inert when disabled") {
     var now = 0L
     val host = FakeHost()
     val pool = ServePerPreviewDaemonPool(clock = { now }) { _ -> host }
@@ -199,8 +165,7 @@ class ServePerPreviewDaemonPoolTest {
    * the safe answer: the caller falls back to baked pixels rather than the box spawning a process
    * it can't afford.
    */
-  @Test
-  fun `a daemon is not opened when the live-seat budget is exhausted`() {
+  test("a daemon is not opened when the live-seat budget is exhausted") {
     // Two seats for daemons on top of the reserve the pools must leave for streams.
     val seats = LiveSeatLimiter(totalPermits = 2 + LiveSeatLimiter.STREAM_RESERVE)
     val opens = mutableListOf<String>()
@@ -219,8 +184,7 @@ class ServePerPreviewDaemonPoolTest {
     )
   }
 
-  @Test
-  fun `reaping and eviction return their seats to the budget`() {
+  test("reaping and eviction return their seats to the budget") {
     var now = 0L
     val seats = LiveSeatLimiter(totalPermits = 2 + LiveSeatLimiter.STREAM_RESERVE)
     val pool =
@@ -239,8 +203,7 @@ class ServePerPreviewDaemonPoolTest {
     assertTrue(pool.get("C") != null, "the freed budget admits a new daemon")
   }
 
-  @Test
-  fun `a throwing open hands its seat back`() {
+  test("a throwing open hands its seat back") {
     val total = 1 + LiveSeatLimiter.STREAM_RESERVE
     val seats = LiveSeatLimiter(totalPermits = total)
     val pool =
@@ -257,8 +220,7 @@ class ServePerPreviewDaemonPoolTest {
    * capacity". A pooled daemon always has a fallback (baked pixels, or the monolithic daemon); a
    * refused stream has none, so background render residency must never spend the last seats.
    */
-  @Test
-  fun `a pool never takes the seats a stream needs`() {
+  test("a pool never takes the seats a stream needs") {
     val seats = LiveSeatLimiter(totalPermits = 1)
     val pool = ServePerPreviewDaemonPool(liveSeats = seats) { _ -> FakeHost() }
 
@@ -266,5 +228,29 @@ class ServePerPreviewDaemonPoolTest {
     assertEquals(1, seats.availablePermits())
     // ...and the stream, which acquires in the ordinary (foreground) way, still gets in.
     assertTrue(seats.acquire(1) != null)
+  }
+}
+
+private class FakeHost(private val streams: Int = 0) : ServeHost {
+  override val previews: List<ServePreview> = emptyList()
+  override val label: String = "fake"
+  var closed = false
+
+  override fun render(previewId: String, overrides: PreviewOverrides): RenderOutcome =
+    RenderOutcome.Ok(ByteArray(0))
+
+  override fun subscribeStream(
+    previewId: String,
+    overrides: PreviewOverrides,
+    codec: StreamCodec?,
+    maxFps: Int?,
+    onUnavailable: ((String) -> Unit)?,
+    onFrame: (StreamFrameParams) -> Unit,
+  ): StreamHandle? = null
+
+  override fun activeStreamCount(): Int = streams
+
+  override fun close() {
+    closed = true
   }
 }

@@ -1,12 +1,12 @@
 package ee.schimke.composeai.cli.serve
 
 import com.sun.net.httpserver.HttpServer
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.util.zip.ZipInputStream
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -14,9 +14,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-class WatchFacePushServerClientTest {
-  @Test
-  fun clientRoundTripsReadyzValidateSideloadAndPush() {
+val WatchFacePushServerClientTest by testSuite {
+  test("client round trips readyz validate sideload and push") {
     val receivedPaths = mutableListOf<String>()
     val fakeApk = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x42)
     val server =
@@ -115,8 +114,7 @@ class WatchFacePushServerClientTest {
     }
   }
 
-  @Test
-  fun cachedReadyzDoesNotBlockAndRefreshesInBackground() {
+  test("cached readyz does not block and refreshes in background") {
     val release = java.util.concurrent.CountDownLatch(1)
     val server =
       HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
@@ -155,8 +153,7 @@ class WatchFacePushServerClientTest {
     }
   }
 
-  @Test
-  fun bearerTokenIsSentOnV1CallsButNotOnReadyz() {
+  test("bearer token is sent on V1 calls but not on readyz") {
     val seen = java.util.concurrent.ConcurrentHashMap<String, String>()
     val server =
       HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
@@ -191,8 +188,7 @@ class WatchFacePushServerClientTest {
     }
   }
 
-  @Test
-  fun configuredTokenReadsTheEnvironmentAndIgnoresBlanks() {
+  test("configured token reads the environment and ignores blanks") {
     assertEquals(
       "t",
       WatchFacePushServerClient.configuredToken(mapOf("WATCHFACE_PUSH_SERVER_TOKEN" to " t ")),

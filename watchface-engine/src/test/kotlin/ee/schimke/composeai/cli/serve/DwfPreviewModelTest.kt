@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
@@ -13,25 +13,17 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-class DwfPreviewModelTest {
-
-  private fun json(text: String): JsonObject = Json.parseToJsonElement(text).jsonObject
-
-  private fun patched(controls: DwfControls, text: String): DwfControls =
-    assertIs<DwfControls.Patched.Ok>(controls.patch(json(text))).controls
+val DwfPreviewModelTest by testSuite {
 
   // ---- source gate ----------------------------------------------------------------------
-
-  @Test
-  fun `a plain WFF source is accepted`() {
+  test("a plain WFF source is accepted") {
     assertNull(source().problem())
     assertNull(
       DwfSource("<WatchFace/>", assets = mapOf("drawable/bg.png" to byteArrayOf(1))).problem(),
     )
   }
 
-  @Test
-  fun `a source is refused for version, entities, emptiness and unsafe asset paths`() {
+  test("a source is refused for version, entities, emptiness and unsafe asset paths") {
     assertTrue(source(version = 0).problem()!!.contains("version"))
     assertTrue(source(version = 5).problem()!!.contains("version"))
     assertTrue(source("   ").problem()!!.contains("empty"))
@@ -51,8 +43,7 @@ class DwfPreviewModelTest {
     }
   }
 
-  @Test
-  fun `the digest identifies the exact package`() {
+  test("the digest identifies the exact package") {
     val a = DwfSource("<WatchFace/>", assets = mapOf("a" to byteArrayOf(1)))
     assertEquals(
       a.digest(),
@@ -66,9 +57,7 @@ class DwfPreviewModelTest {
   }
 
   // ---- controls patch -------------------------------------------------------------------
-
-  @Test
-  fun `a patch sets the typed controls and leaves the rest`() {
+  test("a patch sets the typed controls and leaves the rest") {
     val c =
       patched(
         DwfControls(batteryPercent = 10),
@@ -86,8 +75,7 @@ class DwfPreviewModelTest {
     assertEquals(mapOf("theme" to "blue"), c.config)
   }
 
-  @Test
-  fun `JSON null clears a control`() {
+  test("JSON null clears a control") {
     val c =
       patched(
         DwfControls(heartRate = 70.0, flavorId = "x", timeMillis = 5),
@@ -98,8 +86,7 @@ class DwfPreviewModelTest {
     assertNull(c.timeMillis)
   }
 
-  @Test
-  fun `a bad control refuses the whole patch`() {
+  test("a bad control refuses the whole patch") {
     val start = DwfControls(batteryPercent = 50)
     for (bad in
       listOf(
@@ -122,8 +109,7 @@ class DwfPreviewModelTest {
     assertEquals(50, start.batteryPercent)
   }
 
-  @Test
-  fun `complication slots merge, clear on null and only accept inline images`() {
+  test("complication slots merge, clear on null and only accept inline images") {
     val start =
       patched(
         DwfControls(),
@@ -146,9 +132,7 @@ class DwfPreviewModelTest {
   }
 
   // ---- control → command mapping ---------------------------------------------------------
-
-  @Test
-  fun `a fresh face is brought to its full state in the bridge's order`() {
+  test("a fresh face is brought to its full state in the bridge's order") {
     val controls =
       DwfControls(
         timeMillis = 1_700_000_000_000,
@@ -184,8 +168,7 @@ class DwfPreviewModelTest {
     )
   }
 
-  @Test
-  fun `a default face still gets its ambient state, and nothing it was never given`() {
+  test("a default face still gets its ambient state, and nothing it was never given") {
     val commands = DwfDaemonCommands.full(DwfControls())
     // Ambient is always stated (the bridge does too), config is reset; no clock/health/battery.
     assertEquals(listOf("ambient", "watchface"), commands.map { it.cmd })
@@ -193,8 +176,7 @@ class DwfPreviewModelTest {
     assertEquals("""{"op":"config","reset":true}""", commands[1].payload.toString())
   }
 
-  @Test
-  fun `a change sends only what changed`() {
+  test("a change sends only what changed") {
     val before = DwfControls(batteryPercent = 40, heartRate = 60.0)
     assertEquals(emptyList(), DwfDaemonCommands.diff(before, before))
     val battery = DwfDaemonCommands.diff(before, before.copy(batteryPercent = 41))
@@ -205,8 +187,7 @@ class DwfPreviewModelTest {
     assertEquals(9, time.single().payload["timeMillis"]!!.jsonPrimitive.int)
   }
 
-  @Test
-  fun `a slot that lost its data is cleared and EMPTY clears too`() {
+  test("a slot that lost its data is cleared and EMPTY clears too") {
     val slot = DwfComplication("SHORT_TEXT", text = "x")
     val before = DwfControls(complications = mapOf(0 to slot, 1 to slot))
     val after = DwfControls(complications = mapOf(1 to slot, 2 to DwfComplication("EMPTY")))
@@ -217,8 +198,7 @@ class DwfPreviewModelTest {
     )
   }
 
-  @Test
-  fun `flavor and option changes resend the absolute configuration`() {
+  test("flavor and option changes resend the absolute configuration") {
     val before = DwfControls(flavorId = "a", config = mapOf("x" to "1"))
     val commands = DwfDaemonCommands.diff(before, before.copy(config = mapOf("x" to "2")))
     assertEquals(
@@ -227,8 +207,7 @@ class DwfPreviewModelTest {
     )
   }
 
-  @Test
-  fun `weights and colors reach a weighted-elements complication`() {
+  test("weights and colors reach a weighted-elements complication") {
     val c =
       DwfDaemonCommands.full(
           DwfControls(
@@ -251,8 +230,7 @@ class DwfPreviewModelTest {
     assertEquals(JsonPrimitive(3), c.payload["slot"])
   }
 
-  @Test
-  fun `the stdio verbs are the bridge's`() {
+  test("the stdio verbs are the bridge's") {
     assertEquals(
       """{"op":"push","apk":"/a.apk","activate":true}""",
       DwfDaemonCommands.push("/a.apk").payload.toString(),
@@ -264,3 +242,8 @@ class DwfPreviewModelTest {
     assertEquals("""{"op":"status"}""", DwfDaemonCommands.status().payload.toString())
   }
 }
+
+private fun json(text: String): JsonObject = Json.parseToJsonElement(text).jsonObject
+
+private fun patched(controls: DwfControls, text: String): DwfControls =
+  assertIs<DwfControls.Patched.Ok>(controls.patch(json(text))).controls

@@ -1,29 +1,13 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import org.junit.jupiter.api.Test
 
 /** The join between the live catalog and the published feed — the whole point of the page. */
-class ServeParityDashboardTest {
-
-  private val sha = "4e73ec2b9f0a1c3d5e7f9a1b3c5d7e9f0a1b3c5d"
-
-  private fun preview(id: String, componentId: String? = null, theme: String? = null) =
-    ServePreview(id = id, label = id, componentId = componentId, theme = theme)
-
-  /** A two-component catalog, each with a baked light/dark pair — the usual catalog shape. */
-  private val previews =
-    listOf(
-      preview("button-filled__ideal__default__light", "Button/Filled", "light"),
-      preview("button-filled__ideal__default__dark", "Button/Filled", "dark"),
-      preview("nav-rail__ideal__default__light", "Navigation/Rail", "light"),
-      preview("nav-rail__ideal__default__dark", "Navigation/Rail", "dark"),
-    )
-
-  @Test
-  fun `coverage folds theme variants onto one component`() {
+val ServeParityDashboardTest by testSuite {
+  test("coverage folds theme variants onto one component") {
     val dashboard =
       ServeParityDashboard.build(
         previews = previews,
@@ -44,8 +28,7 @@ class ServeParityDashboardTest {
     assertEquals("figma-button-filled", dashboard.comparisons.first().referenceId)
   }
 
-  @Test
-  fun `a catalog with no feed still yields a coverage-only dashboard`() {
+  test("a catalog with no feed still yields a coverage-only dashboard") {
     val dashboard = ServeParityDashboard.build(previews, hasReference = { true }, activity = null)
 
     assertEquals(100, dashboard.coverage.percent)
@@ -53,8 +36,7 @@ class ServeParityDashboardTest {
     assertTrue(!dashboard.hasActivity)
   }
 
-  @Test
-  fun `both lanes merge into one reverse-chronological feed`() {
+  test("both lanes merge into one reverse-chronological feed") {
     val dashboard =
       ServeParityDashboard.build(
         previews,
@@ -116,8 +98,7 @@ class ServeParityDashboardTest {
     )
   }
 
-  @Test
-  fun `a feed row never links to a preview this session does not serve`() {
+  test("a feed row never links to a preview this session does not serve") {
     val dashboard =
       ServeParityDashboard.build(
         previews,
@@ -145,8 +126,7 @@ class ServeParityDashboardTest {
     assertTrue(dashboard.feed.single().previewIds.isEmpty())
   }
 
-  @Test
-  fun `one-sided movement is classified and sorted ahead of two-sided`() {
+  test("one-sided movement is classified and sorted ahead of two-sided") {
     val dashboard =
       ServeParityDashboard.build(
         previews,
@@ -198,8 +178,7 @@ class ServeParityDashboardTest {
     assertEquals("nav-rail__ideal__default__light", dashboard.components.first().previewId)
   }
 
-  @Test
-  fun `the live catalog's spelling of a component wins over the producer's`() {
+  test("the live catalog's spelling of a component wins over the producer's") {
     // The producer writes `Switch/On`; this catalog publishes no `componentId`, so its own name for
     // the same component is `Switch on`. Two spellings would split one component across the
     // correlation into two rows, neither of which links anywhere.
@@ -231,8 +210,7 @@ class ServeParityDashboardTest {
     assertEquals("nav-rail__ideal__default__light", component.previewId)
   }
 
-  @Test
-  fun `a design-only comment classifies as design drift`() {
+  test("a design-only comment classifies as design drift") {
     val dashboard =
       ServeParityDashboard.build(
         previews,
@@ -261,8 +239,7 @@ class ServeParityDashboardTest {
     )
   }
 
-  @Test
-  fun `a resolved comment does not count as open`() {
+  test("a resolved comment does not count as open") {
     val dashboard =
       ServeParityDashboard.build(
         previews,
@@ -289,8 +266,7 @@ class ServeParityDashboardTest {
     assertTrue(dashboard.feed.single().resolved)
   }
 
-  @Test
-  fun `a commit naming no component contributes no correlation`() {
+  test("a commit naming no component contributes no correlation") {
     val dashboard =
       ServeParityDashboard.build(
         previews,
@@ -316,8 +292,7 @@ class ServeParityDashboardTest {
     assertTrue(dashboard.components.isEmpty(), "but it says nothing about a specific pair")
   }
 
-  @Test
-  fun `an empty catalog reports full coverage rather than dividing by zero`() {
+  test("an empty catalog reports full coverage rather than dividing by zero") {
     val dashboard =
       ServeParityDashboard.build(emptyList(), hasReference = { false }, activity = null)
 
@@ -325,8 +300,7 @@ class ServeParityDashboardTest {
     assertEquals(0, dashboard.coverage.components)
   }
 
-  @Test
-  fun `a plain bundle with no catalog ids still keys components apart`() {
+  test("a plain bundle with no catalog ids still keys components apart") {
     val dashboard =
       ServeParityDashboard.build(
         listOf(preview("com.example.LoginPreview"), preview("com.example.HomePreview")),
@@ -339,3 +313,17 @@ class ServeParityDashboardTest {
     assertNull(dashboard.generatedAt)
   }
 }
+
+private val sha = "4e73ec2b9f0a1c3d5e7f9a1b3c5d7e9f0a1b3c5d"
+
+private fun preview(id: String, componentId: String? = null, theme: String? = null) =
+  ServePreview(id = id, label = id, componentId = componentId, theme = theme)
+
+/** A two-component catalog, each with a baked light/dark pair — the usual catalog shape. */
+private val previews =
+  listOf(
+    preview("button-filled__ideal__default__light", "Button/Filled", "light"),
+    preview("button-filled__ideal__default__dark", "Button/Filled", "dark"),
+    preview("nav-rail__ideal__default__light", "Navigation/Rail", "light"),
+    preview("nav-rail__ideal__default__dark", "Navigation/Rail", "dark"),
+  )

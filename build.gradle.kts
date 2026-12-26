@@ -8,6 +8,7 @@ plugins {
   alias(libs.plugins.compose.multiplatform) apply false
   alias(libs.plugins.compose.compiler) apply false
   alias(libs.plugins.ktfmt) apply false
+  alias(libs.plugins.testballoon) apply false
 }
 
 val materialIconGeneratorClasspath =
@@ -128,6 +129,23 @@ val wasmLinkLane =
 
 subprojects {
   tasks.withType<KotlinJsIrLink>().configureEach { usesService(wasmLinkLane) }
+}
+
+// A module that applies the TestBalloon plugin writes its tests as suites. They run on the JUnit
+// Platform on the JVM, and Karma on Wasm. The BOM lifts the JUnit 5 that kotlin-test asks for.
+val testBalloon = libs.testballoon.framework.core
+val junitBom = libs.junit.bom
+
+subprojects {
+  pluginManager.withPlugin("de.infix.testBalloon") {
+    configurations
+      .matching { it.name == "testImplementation" || it.name == "commonTestImplementation" }
+      .configureEach { dependencies.addLater(testBalloon) }
+    configurations
+      .matching { it.name == "testImplementation" }
+      .configureEach { dependencies.addLater(junitBom.map { project.dependencies.platform(it) }) }
+    tasks.withType<Test>().configureEach { useJUnitPlatform() }
+  }
 }
 
 // The formatting aggregates — DERIVED, never listed, for the reason the Maven set below is.

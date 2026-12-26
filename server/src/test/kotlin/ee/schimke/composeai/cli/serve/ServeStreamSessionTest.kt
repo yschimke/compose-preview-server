@@ -1,41 +1,17 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-class ServeStreamSessionTest {
-
-  private val previewId = "com.example.Red"
-
-  private fun newRenderRoot(): File =
-    java.nio.file.Files.createTempDirectory("serve-stream").toFile().also { it.deleteOnExit() }
-
-  private fun host(): ServeRenderHost =
-    ServeRenderHost(
-      session = FakeRenderSession(newRenderRoot()),
-      previews = listOf(ServePreview(previewId, "Red")),
-      renderTimeoutSeconds = 30,
-    )
-
-  private fun typeOf(text: String): String =
-    Json.parseToJsonElement(text).jsonObject.getValue("type").jsonPrimitive.content
-
-  private fun messageOf(text: String): String =
-    Json.parseToJsonElement(text).jsonObject.getValue("message").jsonPrimitive.content
-
-  private fun frameBytes(text: String): ByteArray =
-    Base64.getDecoder()
-      .decode(Json.parseToJsonElement(text).jsonObject.getValue("dataBase64").jsonPrimitive.content)
-
-  @Test
-  fun `onOpen pushes one frame`() {
+val ServeStreamSessionTest by testSuite {
+  test("onOpen pushes one frame") {
     host().use { h ->
       val sent = CopyOnWriteArrayList<String>()
       ServeStreamSession(h, previewId, emptyMap(), sent::add, system = "compose-m3").onOpen()
@@ -44,8 +20,7 @@ class ServeStreamSessionTest {
     }
   }
 
-  @Test
-  fun `setOverrides re-renders and the frame reflects the new overrides`() {
+  test("setOverrides re-renders and the frame reflects the new overrides") {
     host().use { h ->
       val sent = CopyOnWriteArrayList<String>()
       val session = ServeStreamSession(h, previewId, emptyMap(), sent::add, system = "compose-m3")
@@ -62,8 +37,7 @@ class ServeStreamSessionTest {
     }
   }
 
-  @Test
-  fun `a dark-first system drops uiMode from setOverrides and switch messages`() {
+  test("a dark-first system drops uiMode from setOverrides and switch messages") {
     host().use { h ->
       val sent = CopyOnWriteArrayList<String>()
       // The REAL per-system policy, resolved from the catalog id — not an injected stand-in. A
@@ -79,8 +53,7 @@ class ServeStreamSessionTest {
     }
   }
 
-  @Test
-  fun `a light-capable system keeps uiMode on the socket lane`() {
+  test("a light-capable system keeps uiMode on the socket lane") {
     host().use { h ->
       val sent = CopyOnWriteArrayList<String>()
       val session = ServeStreamSession(h, previewId, emptyMap(), sent::add, system = "compose-m3")
@@ -92,8 +65,7 @@ class ServeStreamSessionTest {
     }
   }
 
-  @Test
-  fun `seq is monotonic across frames`() {
+  test("seq is monotonic across frames") {
     host().use { h ->
       val sent = CopyOnWriteArrayList<String>()
       val session = ServeStreamSession(h, previewId, emptyMap(), sent::add, system = "compose-m3")
@@ -107,8 +79,7 @@ class ServeStreamSessionTest {
     }
   }
 
-  @Test
-  fun `invalid overrides produce an error frame, not a crash, and the lane stays open`() {
+  test("invalid overrides produce an error frame, not a crash, and the lane stays open") {
     host().use { h ->
       val sent = CopyOnWriteArrayList<String>()
       val session = ServeStreamSession(h, previewId, emptyMap(), sent::add, system = "compose-m3")
@@ -120,8 +91,7 @@ class ServeStreamSessionTest {
     }
   }
 
-  @Test
-  fun `switch re-renders a different preview on the snapshot lane`() {
+  test("switch re-renders a different preview on the snapshot lane") {
     val blue = "com.example.Blue"
     ServeRenderHost(
         session = FakeRenderSession(newRenderRoot()),
@@ -138,8 +108,7 @@ class ServeStreamSessionTest {
       }
   }
 
-  @Test
-  fun `switch to an unknown preview errors and keeps the current one`() {
+  test("switch to an unknown preview errors and keeps the current one") {
     host().use { h ->
       val sent = CopyOnWriteArrayList<String>()
       val session = ServeStreamSession(h, previewId, emptyMap(), sent::add, system = "compose-m3")
@@ -151,8 +120,7 @@ class ServeStreamSessionTest {
     }
   }
 
-  @Test
-  fun `switch with invalid overrides errors and keeps the working view`() {
+  test("switch with invalid overrides errors and keeps the working view") {
     host().use { h ->
       val sent = CopyOnWriteArrayList<String>()
       val session = ServeStreamSession(h, previewId, emptyMap(), sent::add, system = "compose-m3")
@@ -167,8 +135,7 @@ class ServeStreamSessionTest {
     }
   }
 
-  @Test
-  fun `input on the snapshot lane reports the original live-lane failure when known`() {
+  test("input on the snapshot lane reports the original live-lane failure when known") {
     host().use { h ->
       val sent = CopyOnWriteArrayList<String>()
       val session =
@@ -192,8 +159,7 @@ class ServeStreamSessionTest {
     }
   }
 
-  @Test
-  fun `input on the snapshot lane falls back to the bare message when no reason is known`() {
+  test("input on the snapshot lane falls back to the bare message when no reason is known") {
     host().use { h ->
       val sent = CopyOnWriteArrayList<String>()
       // No liveUnavailableReason (e.g. a backend that returned null without one).
@@ -203,8 +169,7 @@ class ServeStreamSessionTest {
     }
   }
 
-  @Test
-  fun `unsupported message yields an error`() {
+  test("unsupported message yields an error") {
     host().use { h ->
       val sent = CopyOnWriteArrayList<String>()
       ServeStreamSession(h, previewId, emptyMap(), sent::add, system = "compose-m3")
@@ -213,3 +178,25 @@ class ServeStreamSessionTest {
     }
   }
 }
+
+private val previewId = "com.example.Red"
+
+private fun newRenderRoot(): File =
+  java.nio.file.Files.createTempDirectory("serve-stream").toFile().also { it.deleteOnExit() }
+
+private fun host(): ServeRenderHost =
+  ServeRenderHost(
+    session = FakeRenderSession(newRenderRoot()),
+    previews = listOf(ServePreview(previewId, "Red")),
+    renderTimeoutSeconds = 30,
+  )
+
+private fun typeOf(text: String): String =
+  Json.parseToJsonElement(text).jsonObject.getValue("type").jsonPrimitive.content
+
+private fun messageOf(text: String): String =
+  Json.parseToJsonElement(text).jsonObject.getValue("message").jsonPrimitive.content
+
+private fun frameBytes(text: String): ByteArray =
+  Base64.getDecoder()
+    .decode(Json.parseToJsonElement(text).jsonObject.getValue("dataBase64").jsonPrimitive.content)

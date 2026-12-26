@@ -1,11 +1,10 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 
-class UiBuilderDesignMatrixDefaultTest {
-  @Test
-  fun `a watch face defaults to the round Wear screens, not phone foldable and tablet`() {
+val UiBuilderDesignMatrixDefaultTest by testSuite {
+  test("a watch face defaults to the round Wear screens, not phone foldable and tablet") {
     assertEquals(
       UiBuilderDesignMatrix.FORM_WEAR,
       UiBuilderDesignMatrix.defaultFormFactor("watchface"),
@@ -17,8 +16,7 @@ class UiBuilderDesignMatrixDefaultTest {
     )
   }
 
-  @Test
-  fun `other platforms keep their defaults`() {
+  test("other platforms keep their defaults") {
     assertEquals(UiBuilderDesignMatrix.FORM_WEAR, UiBuilderDesignMatrix.defaultFormFactor("wear"))
     assertEquals(UiBuilderDesignMatrix.FORM_TV, UiBuilderDesignMatrix.defaultFormFactor("tv"))
     assertEquals(

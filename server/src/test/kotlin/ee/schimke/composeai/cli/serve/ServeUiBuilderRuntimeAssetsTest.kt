@@ -1,12 +1,12 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.uibuilder.protocol.UiBuilderRuntimeArtifactV1
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -14,9 +14,8 @@ import kotlin.test.assertTrue
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-class ServeUiBuilderRuntimeAssetsTest {
-  @Test
-  fun `exact runtime route serves a startup snapshot with immutable caching`() {
+val ServeUiBuilderRuntimeAssetsTest by testSuite {
+  test("exact runtime route serves a startup snapshot with immutable caching") {
     val directory = runtimeDirectory("m3-2026.09", "window.renderer = 'retained'")
     val registry = ServeSessionRegistry(open = { null })
     val server =
@@ -80,8 +79,7 @@ class ServeUiBuilderRuntimeAssetsTest {
     }
   }
 
-  @Test
-  fun `runtime inputs fail closed on integrity identity and links`() {
+  test("runtime inputs fail closed on integrity identity and links") {
     val badDigest = runtimeDirectory("runtime-one", "renderer")
     File(badDigest, "renderer.mjs").writeText("tampered")
     assertFailsWith<IllegalArgumentException> {
@@ -109,8 +107,7 @@ class ServeUiBuilderRuntimeAssetsTest {
     }
   }
 
-  @Test
-  fun `runtime v2 accepts Remote Compose implementation identities`() {
+  test("runtime v2 accepts Remote Compose implementation identities") {
     val remote =
       runtimeDirectory(
         runtimeId = "remote-m3-p3-revision",
@@ -134,8 +131,7 @@ class ServeUiBuilderRuntimeAssetsTest {
     )
   }
 
-  @Test
-  fun `runtime schema versions reject undeclared fields`() {
+  test("runtime schema versions reject undeclared fields") {
     val v1WithV2Fields =
       runtimeDirectory(
         runtimeId = "remote-m3-p3-v1",
@@ -158,8 +154,7 @@ class ServeUiBuilderRuntimeAssetsTest {
     }
   }
 
-  @Test
-  fun `catalog archive is fully verified before staging`() {
+  test("catalog archive is fully verified before staging") {
     val source = runtimeDirectory("wear-m3-p2-revision", "export const wear = true")
     val manifest = File(source, ServeUiBuilderRuntimeAssets.RUNTIME_MANIFEST_NAME).readText()
     val integrity = Regex("\"integritySha256\":\"([a-f0-9]{64})\"").find(manifest)!!.groupValues[1]
@@ -191,8 +186,7 @@ class ServeUiBuilderRuntimeAssetsTest {
     }
   }
 
-  @Test
-  fun `catalog archive rejects traversal before writing`() {
+  test("catalog archive rejects traversal before writing") {
     val archive =
       ByteArrayOutputStream().use { output ->
         ZipOutputStream(output).use { zip ->
@@ -214,8 +208,7 @@ class ServeUiBuilderRuntimeAssetsTest {
     assertTrue(staging.walkTopDown().filter(File::isFile).none())
   }
 
-  @Test
-  fun `catalog archive rejects a protocol the bundled editor cannot speak`() {
+  test("catalog archive rejects a protocol the bundled editor cannot speak") {
     val source = runtimeDirectory("wear-m3-p3-future", "export const future = true")
     val manifest = File(source, ServeUiBuilderRuntimeAssets.RUNTIME_MANIFEST_NAME).readText()
     val integrity = Regex("\"integritySha256\":\"([a-f0-9]{64})\"").find(manifest)!!.groupValues[1]
@@ -233,8 +226,7 @@ class ServeUiBuilderRuntimeAssetsTest {
     }
   }
 
-  @Test
-  fun `runtime route serves an atomically activated catalog archive`() {
+  test("runtime route serves an atomically activated catalog archive") {
     val runtimeId = "wear-m3-p2-revision"
     val source = runtimeDirectory(runtimeId, "export const catalog = true")
     val manifest = File(source, ServeUiBuilderRuntimeAssets.RUNTIME_MANIFEST_NAME).readText()
@@ -281,8 +273,7 @@ class ServeUiBuilderRuntimeAssetsTest {
     }
   }
 
-  @Test
-  fun `runtime route rejects configured and catalog identity collisions`() {
+  test("runtime route rejects configured and catalog identity collisions") {
     val runtimeId = "shared-p2-revision"
     val configured = runtimeDirectory(runtimeId, "export const owner = 'configured'")
     val catalog = runtimeDirectory(runtimeId, "export const owner = 'catalog'")
@@ -318,8 +309,7 @@ class ServeUiBuilderRuntimeAssetsTest {
     }
   }
 
-  @Test
-  fun `tree integrity matches the shared non-ASCII contract vector`() {
+  test("tree integrity matches the shared non-ASCII contract vector") {
     val assets =
       mapOf(
         "index.html" to "<!doctype html>".encodeToByteArray(),
@@ -333,44 +323,44 @@ class ServeUiBuilderRuntimeAssetsTest {
       ServeUiBuilderRuntimeAssets.treeIntegrity(assets),
     )
   }
-
-  private fun runtimeDirectory(
-    runtimeId: String,
-    renderer: String,
-    schema: String = ServeUiBuilderRuntimeAssets.MANIFEST_SCHEMA,
-    protocolVersion: Int = 1,
-    extraManifest: String = "",
-  ): File {
-    val directory =
-      Files.createTempDirectory("serve-ui-builder-runtime").toFile().also { it.deleteOnExit() }
-    val assets =
-      mapOf(
-        "index.html" to
-          "<!doctype html><script type=module src=renderer.mjs></script>".encodeToByteArray(),
-        "renderer.mjs" to renderer.encodeToByteArray(),
-      )
-    assets.forEach { (path, bytes) -> File(directory, path).writeBytes(bytes) }
-    val integrity = ServeUiBuilderRuntimeAssets.treeIntegrity(assets)
-    File(directory, ServeUiBuilderRuntimeAssets.RUNTIME_MANIFEST_NAME)
-      .writeText(
-        """{"schema":"$schema","runtimeId":"$runtimeId","protocolVersion":$protocolVersion,"entrypoint":"index.html","integritySha256":"$integrity"$extraManifest}""",
-      )
-    return directory
-  }
-
-  private fun zipDirectory(directory: File): ByteArray =
-    ByteArrayOutputStream().use { output ->
-      ZipOutputStream(output).use { zip ->
-        directory
-          .walkTopDown()
-          .filter(File::isFile)
-          .sortedBy { it.relativeTo(directory).invariantSeparatorsPath }
-          .forEach { file ->
-            zip.putNextEntry(ZipEntry(file.relativeTo(directory).invariantSeparatorsPath))
-            zip.write(file.readBytes())
-            zip.closeEntry()
-          }
-      }
-      output.toByteArray()
-    }
 }
+
+private fun runtimeDirectory(
+  runtimeId: String,
+  renderer: String,
+  schema: String = ServeUiBuilderRuntimeAssets.MANIFEST_SCHEMA,
+  protocolVersion: Int = 1,
+  extraManifest: String = "",
+): File {
+  val directory =
+    Files.createTempDirectory("serve-ui-builder-runtime").toFile().also { it.deleteOnExit() }
+  val assets =
+    mapOf(
+      "index.html" to
+        "<!doctype html><script type=module src=renderer.mjs></script>".encodeToByteArray(),
+      "renderer.mjs" to renderer.encodeToByteArray(),
+    )
+  assets.forEach { (path, bytes) -> File(directory, path).writeBytes(bytes) }
+  val integrity = ServeUiBuilderRuntimeAssets.treeIntegrity(assets)
+  File(directory, ServeUiBuilderRuntimeAssets.RUNTIME_MANIFEST_NAME)
+    .writeText(
+      """{"schema":"$schema","runtimeId":"$runtimeId","protocolVersion":$protocolVersion,"entrypoint":"index.html","integritySha256":"$integrity"$extraManifest}""",
+    )
+  return directory
+}
+
+private fun zipDirectory(directory: File): ByteArray =
+  ByteArrayOutputStream().use { output ->
+    ZipOutputStream(output).use { zip ->
+      directory
+        .walkTopDown()
+        .filter(File::isFile)
+        .sortedBy { it.relativeTo(directory).invariantSeparatorsPath }
+        .forEach { file ->
+          zip.putNextEntry(ZipEntry(file.relativeTo(directory).invariantSeparatorsPath))
+          zip.write(file.readBytes())
+          zip.closeEntry()
+        }
+    }
+    output.toByteArray()
+  }

@@ -3,6 +3,7 @@ plugins {
   // Gradle's lifecycle before Kotlin/Wasm's Node root plugin configures the shared `check` task.
   alias(libs.plugins.ktfmt)
   alias(libs.plugins.kotlin.multiplatform)
+  alias(libs.plugins.testballoon)
   alias(libs.plugins.compose.multiplatform)
   alias(libs.plugins.compose.compiler)
 }

@@ -1,5 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.uibuilder.export.RemoteDocumentExportSupport
 import ee.schimke.composeai.uibuilder.service.UiBuilderServiceCall
 import ee.schimke.composeai.uibuilder.service.UiBuilderServicePort
@@ -9,7 +10,6 @@ import ee.schimke.composeai.uibuilder.service.UiBuilderSubscriptionCall
 import java.io.Closeable
 import java.util.Base64
 import java.util.concurrent.Semaphore
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
@@ -19,33 +19,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-class ServeCatalogMcpAppViewerTest {
-  private fun request(
-    method: String,
-    params: String = "{}",
-    uiBuilder: ServeUiBuilderMcp? = null,
-    uiBuilderNative: Boolean = false,
-  ): JsonObject {
-    val mcp =
-      ServeCatalogMcp(
-        ServeSessionRegistry(open = { null }),
-        Semaphore(1),
-        uiBuilder = uiBuilder,
-        uiBuilderNative = uiBuilderNative,
-      )
-    val body =
-      Json.parseToJsonElement("""{"jsonrpc":"2.0","id":1,"method":"$method","params":$params}""")
-        .jsonObject
-    return requireNotNull(
-      runBlocking {
-        mcp.handle(body) { ServeMachineAuthorization.Decision.Authorized("agent:test") }
-      }
-        .body,
-    )
-  }
-
-  @Test
-  fun `viewer resource is predeclared and returns MCP App HTML`() {
+val ServeCatalogMcpAppViewerTest by testSuite {
+  test("viewer resource is predeclared and returns MCP App HTML") {
     val listed = request("resources/list")["result"]!!.jsonObject["resources"]!!.jsonArray
     val viewer =
       listed
@@ -194,8 +169,7 @@ class ServeCatalogMcpAppViewerTest {
    * is driven in a browser by `preview-harness/pages-snapshot.spec.mjs` ("renders an A2UI
    * document"); this pins the contract the server side shares with it.
    */
-  @Test
-  fun `viewer bundle renders A2UI documents and reuses the a2ui-catalog renderer`() {
+  test("viewer bundle renders A2UI documents and reuses the a2ui-catalog renderer") {
     val html =
       request("resources/read", """{"uri":"${ServeCatalogMcp.MCP_APP_VIEWER_URI}"}""")["result"]!!
         .jsonObject["contents"]!!
@@ -257,12 +231,10 @@ class ServeCatalogMcpAppViewerTest {
     assertTrue(html.contains("<button id=\"a2ui-render\" type=\"button\" hidden>"))
   }
 
-  @Test
-  fun `render tools declare the portable viewer without losing their text fallback`() {
-    val tools = request("tools/list")["result"]!!.jsonObject["tools"]!!.jsonArray
-    val viewerTools =
-      setOf("catalog_render_preview", "catalog_render_matrix", "catalog_diff_semantics")
-    viewerTools.forEach { name ->
+  for (name in setOf("catalog_render_preview", "catalog_render_matrix", "catalog_diff_semantics")) {
+    test("render tools declare the portable viewer without losing their text fallback: $name") {
+      val tools = request("tools/list")["result"]!!.jsonObject["tools"]!!.jsonArray
+
       val tool = tools.single { it.jsonObject["name"]!!.jsonPrimitive.content == name }.jsonObject
       assertEquals(
         ServeCatalogMcp.MCP_APP_VIEWER_URI,
@@ -271,8 +243,7 @@ class ServeCatalogMcpAppViewerTest {
     }
   }
 
-  @Test
-  fun `visual UI builder tools declare the portable viewer`() {
+  test("visual UI builder tools declare the portable viewer") {
     val service =
       object : UiBuilderServicePort {
         override suspend fun execute(call: UiBuilderServiceCall): UiBuilderServiceResponse =
@@ -308,8 +279,7 @@ class ServeCatalogMcpAppViewerTest {
       }
   }
 
-  @Test
-  fun `visual UI builder replies keep text fallback and expose PNG image blocks`() {
+  test("visual UI builder replies keep text fallback and expose PNG image blocks") {
     val mcp = ServeCatalogMcp(ServeSessionRegistry(open = { null }), Semaphore(1))
     val native =
       """{"designId":"demo","previewToken":"pg_secret","previewUrl":"/pg/pg_secret","imageBase64":"data:image/png;base64,AQID","compileError":null}"""
@@ -346,8 +316,7 @@ class ServeCatalogMcpAppViewerTest {
     )
   }
 
-  @Test
-  fun `visual UI builder reply keeps a representative PNG inside the static viewer bound`() {
+  test("visual UI builder reply keeps a representative PNG inside the static viewer bound") {
     val mcp = ServeCatalogMcp(ServeSessionRegistry(open = { null }), Semaphore(1))
     val png = Base64.getEncoder().encodeToString(ByteArray(160_000) { it.toByte() })
     val native =
@@ -362,14 +331,38 @@ class ServeCatalogMcpAppViewerTest {
         .encodeToString("""{"version":1,"result":$result}""".encodeToByteArray())
     assertTrue(fragment.length <= 500_000, "static viewer fragment was ${fragment.length} bytes")
   }
+}
 
-  private fun assertVisualReply(result: JsonObject, original: String) {
-    val content = result["content"]!!.jsonArray
-    assertEquals(2, content.size)
-    assertEquals("text", content[0].jsonObject["type"]!!.jsonPrimitive.content)
-    assertEquals(original, content[0].jsonObject["text"]!!.jsonPrimitive.content)
-    assertEquals("image", content[1].jsonObject["type"]!!.jsonPrimitive.content)
-    assertEquals("AQID", content[1].jsonObject["data"]!!.jsonPrimitive.content)
-    assertEquals("image/png", content[1].jsonObject["mimeType"]!!.jsonPrimitive.content)
-  }
+private fun request(
+  method: String,
+  params: String = "{}",
+  uiBuilder: ServeUiBuilderMcp? = null,
+  uiBuilderNative: Boolean = false,
+): JsonObject {
+  val mcp =
+    ServeCatalogMcp(
+      ServeSessionRegistry(open = { null }),
+      Semaphore(1),
+      uiBuilder = uiBuilder,
+      uiBuilderNative = uiBuilderNative,
+    )
+  val body =
+    Json.parseToJsonElement("""{"jsonrpc":"2.0","id":1,"method":"$method","params":$params}""")
+      .jsonObject
+  return requireNotNull(
+    runBlocking {
+      mcp.handle(body) { ServeMachineAuthorization.Decision.Authorized("agent:test") }
+    }
+      .body,
+  )
+}
+
+private fun assertVisualReply(result: JsonObject, original: String) {
+  val content = result["content"]!!.jsonArray
+  assertEquals(2, content.size)
+  assertEquals("text", content[0].jsonObject["type"]!!.jsonPrimitive.content)
+  assertEquals(original, content[0].jsonObject["text"]!!.jsonPrimitive.content)
+  assertEquals("image", content[1].jsonObject["type"]!!.jsonPrimitive.content)
+  assertEquals("AQID", content[1].jsonObject["data"]!!.jsonPrimitive.content)
+  assertEquals("image/png", content[1].jsonObject["mimeType"]!!.jsonPrimitive.content)
 }

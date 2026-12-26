@@ -1,7 +1,7 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -27,141 +27,8 @@ import kotlin.test.fail
  * tree-walk would quietly under-report exactly the routes a fresh deployment is most likely to
  * enable later.
  */
-class ServeSitesReservedRoutesTest {
-
-  /**
-   * Registrations whose path is built from a constant instead of written out. These are the ones
-   * that get missed — a text search for `get("/report-bug` finds nothing — so the test resolves
-   * them by name and [routeRegistrations] fails on any expression that is not here, rather than
-   * skipping what it cannot read.
-   */
-  private val constantPaths =
-    mapOf(
-      // `ServeHttpServer.uiBuilderPageRoutes(base)`: registered under `/ui-builder` on every host —
-      // which is what reserves the segment — and a second time with an empty base at the root of
-      // the
-      // builder host, behind `UiBuilderHostRootSelector`, which steps aside for every segment in
-      // this list by construction. So the scan reads `base` as the prefix it reserves.
-      "base" to "/ui-builder",
-      "ServeBugReport.PATH" to ServeBugReport.PATH,
-      "ServeGithubAuth.START_PATH" to ServeGithubAuth.START_PATH,
-      "ServeGithubAuth.LOGOUT_PATH" to ServeGithubAuth.LOGOUT_PATH,
-      "ServeGithubAuth.CALLBACK_PATH" to ServeGithubAuth.CALLBACK_PATH,
-      "ServeGithubAuth.HANDOFF_PATH" to ServeGithubAuth.HANDOFF_PATH,
-      "ServeGithubAuth.WHOAMI_PATH" to ServeGithubAuth.WHOAMI_PATH,
-      "ServeSiteIcon.SVG_PATH" to ServeSiteIcon.SVG_PATH,
-      "ServeSiteIcon.ICO_PATH" to ServeSiteIcon.ICO_PATH,
-      "ServeSiteIcon.APPLE_TOUCH_PATH" to ServeSiteIcon.APPLE_TOUCH_PATH,
-      "ServeSiteIcon.APP_ICON_192_PATH" to ServeSiteIcon.APP_ICON_192_PATH,
-      "ServeSiteIcon.APP_ICON_512_PATH" to ServeSiteIcon.APP_ICON_512_PATH,
-      "ServeSiteIcon.MASKABLE_ICON_PATH" to ServeSiteIcon.MASKABLE_ICON_PATH,
-      "ServeSiteIcon.BADGE_PATH" to ServeSiteIcon.BADGE_PATH,
-      "ServeSiteIcon.MANIFEST_PATH" to ServeSiteIcon.MANIFEST_PATH,
-      "ServeSiteIcon.SCREENSHOT_NARROW_PATH" to ServeSiteIcon.SCREENSHOT_NARROW_PATH,
-      "ServeSiteIcon.SCREENSHOT_WIDE_PATH" to ServeSiteIcon.SCREENSHOT_WIDE_PATH,
-      "PUSH_SERVICE_WORKER_PATH" to PUSH_SERVICE_WORKER_PATH,
-      "ServeShareTarget.ACTION_PATH" to ServeShareTarget.ACTION_PATH,
-      "ServeShareTarget.SHARED_PATH" to ServeShareTarget.SHARED_PATH,
-      "ServeRcFonts.URL_BASE" to ServeRcFonts.URL_BASE,
-      "ServeGoogleFonts.ROUTE" to ServeGoogleFonts.ROUTE,
-      "ServeNotoFallbackFonts.ROUTE" to ServeNotoFallbackFonts.ROUTE,
-      "ServeAgentGrants.BASE_PATH" to ServeAgentGrants.BASE_PATH,
-      "ServeAgentGrants.REQUEST_PATH" to ServeAgentGrants.REQUEST_PATH,
-      "ServeAgentGrants.POLL_PATH" to ServeAgentGrants.POLL_PATH,
-      "ServeAgentGrants.REVOKE_PATH" to ServeAgentGrants.REVOKE_PATH,
-      "ServeAgentGrants.WHOAMI_PATH" to ServeAgentGrants.WHOAMI_PATH,
-      "ServeAgentGrants.LEAVE_PATH" to ServeAgentGrants.LEAVE_PATH,
-      "ServeAgentGrants.SWITCH_PATH" to ServeAgentGrants.SWITCH_PATH,
-      "UI_BUILDER_REQUEST_ACCESS_PATH" to ServeHttpServer.UI_BUILDER_REQUEST_ACCESS_PATH,
-      "ServeCatalogMcp.IMAGE_URL_PATH" to ServeCatalogMcp.IMAGE_URL_PATH,
-      "UiBuilderJsonSchemas.HTTP_PREFIX" to UiBuilderJsonSchemas.HTTP_PREFIX,
-      "ServeMcpOAuth.AUTHORIZE_PATH" to ServeMcpOAuth.AUTHORIZE_PATH,
-      "ServeMcpOAuth.TOKEN_PATH" to ServeMcpOAuth.TOKEN_PATH,
-      "ServeMcpOAuth.REGISTER_PATH" to ServeMcpOAuth.REGISTER_PATH,
-      "ServeMcpOAuth.PROTECTED_RESOURCE_METADATA_PATH" to
-        ServeMcpOAuth.PROTECTED_RESOURCE_METADATA_PATH,
-      "ServeMcpOAuth.PROTECTED_RESOURCE_METADATA_MCP_PATH" to
-        ServeMcpOAuth.PROTECTED_RESOURCE_METADATA_MCP_PATH,
-      "ServeMcpOAuth.AUTHORIZATION_SERVER_METADATA_PATH" to
-        ServeMcpOAuth.AUTHORIZATION_SERVER_METADATA_PATH,
-      "ServeMcpOAuth.AUTHORIZATION_SERVER_METADATA_MCP_PATH" to
-        ServeMcpOAuth.AUTHORIZATION_SERVER_METADATA_MCP_PATH,
-      "ServeMcpOAuth.OPENID_CONFIGURATION_PATH" to ServeMcpOAuth.OPENID_CONFIGURATION_PATH,
-      "WatchFacePush.BASE_PATH" to WatchFacePush.BASE_PATH,
-      "WatchFacePush.LINK_PATH" to WatchFacePush.LINK_PATH,
-      "WatchFacePush.PUBLICATION_PATH" to WatchFacePush.PUBLICATION_PATH,
-      "WatchFacePush.INSTALLS_PATH" to WatchFacePush.INSTALLS_PATH,
-    )
-
-  /**
-   * The routing block, and the route files it installs whose paths are top-level (rather than under
-   * a segment the block already reserves).
-   */
-  private val source: String
-    get() =
-      listOf(
-          "server/src/main/kotlin/ee/schimke/composeai/cli/serve/ServeHttpServer.kt",
-          "server/src/main/kotlin/ee/schimke/composeai/cli/serve/WatchFacePushRoutes.kt",
-        )
-        .joinToString("\n") { path ->
-          File(repoRoot(), path)
-            .also { assertTrue(it.isFile, "routing block not found at $it") }
-            .readText()
-        }
-
-  /**
-   * `get(…)` / `post(…)` / `webSocket(…)` and its single path argument.
-   *
-   * Not anchored to the line start: `/pg/{pgToken}` is registered inside a `?.let { redeem -> … }`,
-   * which is exactly the kind of registration that goes missing. A leading boundary keeps `.get(`
-   * on a map out, and requiring a non-empty argument keeps Kotlin's own `get() = …` accessors out.
-   */
-  private val registration =
-    Regex("""(?:^|[\s{])(?:get|post|put|delete|head|options|webSocket|sse)\(([^)]*[^)\s])\)\s*\{""")
-
-  /** A plain `"/path/{param}"`. */
-  private val literal = Regex("""^"(/[^"]*)"$""")
-
-  /** A path opening with a constant — `"${'$'}{ServeRcFonts.URL_BASE}/{name}"`. */
-  private val templated = Regex("""^"\$\{([A-Za-z][A-Za-z0-9_.]*)}([^"]*)"$""")
-
-  /** The same with an unbraced template — `"${'$'}SIMULATOR_API/status"`. */
-  private val unbraced = Regex("""^"\$([A-Za-z][A-Za-z0-9_]*)([^"]*)"$""")
-
-  /** A bare constant — `get(ServeBugReport.PATH)`. */
-  private val bare = Regex("""^[A-Za-z][A-Za-z0-9_.]*$""")
-
-  /** Every registered path, with the constants resolved. */
-  private fun routeRegistrations(): List<String> =
-    registration.findAll(source).map { match -> resolve(match.groupValues[1].trim()) }.toList()
-
-  private fun resolve(argument: String): String {
-    literal.find(argument)?.let {
-      return it.groupValues[1]
-    }
-    templated.find(argument)?.let {
-      val base =
-        constantPaths[it.groupValues[1]]
-          ?: fail("unknown path constant '${it.groupValues[1]}' — add it to constantPaths")
-      return base + it.groupValues[2]
-    }
-    unbraced.find(argument)?.let {
-      val base =
-        constantPaths[it.groupValues[1]]
-          ?: fail("unknown path constant '${it.groupValues[1]}' — add it to constantPaths")
-      return base + it.groupValues[2]
-    }
-    if (bare.matches(argument)) {
-      return constantPaths[argument] ?: fail("unknown path constant '$argument' — add it")
-    }
-    fail(
-      "a route is registered from an expression this test cannot read: '$argument'. Resolve it in " +
-        "constantPaths (and make sure its first segment is in ServeSites.RESERVED_SYSTEMS).",
-    )
-  }
-
-  @Test
-  fun `every constant top-level route segment is reserved`() {
+val ServeSitesReservedRoutesTest by testSuite {
+  test("every constant top-level route segment is reserved") {
     val paths = routeRegistrations()
     // A sanity floor on the scan itself: a regex that silently stops matching would otherwise turn
     // this test into an assertion about the empty list, which passes forever.
@@ -179,8 +46,7 @@ class ServeSitesReservedRoutesTest {
     )
   }
 
-  @Test
-  fun `the reserved list names no segment the server does not route`() {
+  test("the reserved list names no segment the server does not route") {
     // The other direction, kept as a warning rather than a hard match: an entry that no longer
     // corresponds to a route only costs a catalog the right to that id, which is harmless — but it
     // is usually the trace of a route that was renamed and whose new spelling was never added.
@@ -191,4 +57,135 @@ class ServeSitesReservedRoutesTest {
       "reserved but no longer routed — did a route get renamed without updating the list? $stale",
     )
   }
+}
+
+/**
+ * Registrations whose path is built from a constant instead of written out. These are the ones that
+ * get missed — a text search for `get("/report-bug` finds nothing — so the test resolves them by
+ * name and [routeRegistrations] fails on any expression that is not here, rather than skipping what
+ * it cannot read.
+ */
+private val constantPaths =
+  mapOf(
+    // `ServeHttpServer.uiBuilderPageRoutes(base)`: registered under `/ui-builder` on every host —
+    // which is what reserves the segment — and a second time with an empty base at the root of
+    // the
+    // builder host, behind `UiBuilderHostRootSelector`, which steps aside for every segment in
+    // this list by construction. So the scan reads `base` as the prefix it reserves.
+    "base" to "/ui-builder",
+    "ServeBugReport.PATH" to ServeBugReport.PATH,
+    "ServeGithubAuth.START_PATH" to ServeGithubAuth.START_PATH,
+    "ServeGithubAuth.LOGOUT_PATH" to ServeGithubAuth.LOGOUT_PATH,
+    "ServeGithubAuth.CALLBACK_PATH" to ServeGithubAuth.CALLBACK_PATH,
+    "ServeGithubAuth.HANDOFF_PATH" to ServeGithubAuth.HANDOFF_PATH,
+    "ServeGithubAuth.WHOAMI_PATH" to ServeGithubAuth.WHOAMI_PATH,
+    "ServeSiteIcon.SVG_PATH" to ServeSiteIcon.SVG_PATH,
+    "ServeSiteIcon.ICO_PATH" to ServeSiteIcon.ICO_PATH,
+    "ServeSiteIcon.APPLE_TOUCH_PATH" to ServeSiteIcon.APPLE_TOUCH_PATH,
+    "ServeSiteIcon.APP_ICON_192_PATH" to ServeSiteIcon.APP_ICON_192_PATH,
+    "ServeSiteIcon.APP_ICON_512_PATH" to ServeSiteIcon.APP_ICON_512_PATH,
+    "ServeSiteIcon.MASKABLE_ICON_PATH" to ServeSiteIcon.MASKABLE_ICON_PATH,
+    "ServeSiteIcon.BADGE_PATH" to ServeSiteIcon.BADGE_PATH,
+    "ServeSiteIcon.MANIFEST_PATH" to ServeSiteIcon.MANIFEST_PATH,
+    "ServeSiteIcon.SCREENSHOT_NARROW_PATH" to ServeSiteIcon.SCREENSHOT_NARROW_PATH,
+    "ServeSiteIcon.SCREENSHOT_WIDE_PATH" to ServeSiteIcon.SCREENSHOT_WIDE_PATH,
+    "PUSH_SERVICE_WORKER_PATH" to PUSH_SERVICE_WORKER_PATH,
+    "ServeShareTarget.ACTION_PATH" to ServeShareTarget.ACTION_PATH,
+    "ServeShareTarget.SHARED_PATH" to ServeShareTarget.SHARED_PATH,
+    "ServeRcFonts.URL_BASE" to ServeRcFonts.URL_BASE,
+    "ServeGoogleFonts.ROUTE" to ServeGoogleFonts.ROUTE,
+    "ServeNotoFallbackFonts.ROUTE" to ServeNotoFallbackFonts.ROUTE,
+    "ServeAgentGrants.BASE_PATH" to ServeAgentGrants.BASE_PATH,
+    "ServeAgentGrants.REQUEST_PATH" to ServeAgentGrants.REQUEST_PATH,
+    "ServeAgentGrants.POLL_PATH" to ServeAgentGrants.POLL_PATH,
+    "ServeAgentGrants.REVOKE_PATH" to ServeAgentGrants.REVOKE_PATH,
+    "ServeAgentGrants.WHOAMI_PATH" to ServeAgentGrants.WHOAMI_PATH,
+    "ServeAgentGrants.LEAVE_PATH" to ServeAgentGrants.LEAVE_PATH,
+    "ServeAgentGrants.SWITCH_PATH" to ServeAgentGrants.SWITCH_PATH,
+    "UI_BUILDER_REQUEST_ACCESS_PATH" to ServeHttpServer.UI_BUILDER_REQUEST_ACCESS_PATH,
+    "ServeCatalogMcp.IMAGE_URL_PATH" to ServeCatalogMcp.IMAGE_URL_PATH,
+    "UiBuilderJsonSchemas.HTTP_PREFIX" to UiBuilderJsonSchemas.HTTP_PREFIX,
+    "ServeMcpOAuth.AUTHORIZE_PATH" to ServeMcpOAuth.AUTHORIZE_PATH,
+    "ServeMcpOAuth.TOKEN_PATH" to ServeMcpOAuth.TOKEN_PATH,
+    "ServeMcpOAuth.REGISTER_PATH" to ServeMcpOAuth.REGISTER_PATH,
+    "ServeMcpOAuth.PROTECTED_RESOURCE_METADATA_PATH" to
+      ServeMcpOAuth.PROTECTED_RESOURCE_METADATA_PATH,
+    "ServeMcpOAuth.PROTECTED_RESOURCE_METADATA_MCP_PATH" to
+      ServeMcpOAuth.PROTECTED_RESOURCE_METADATA_MCP_PATH,
+    "ServeMcpOAuth.AUTHORIZATION_SERVER_METADATA_PATH" to
+      ServeMcpOAuth.AUTHORIZATION_SERVER_METADATA_PATH,
+    "ServeMcpOAuth.AUTHORIZATION_SERVER_METADATA_MCP_PATH" to
+      ServeMcpOAuth.AUTHORIZATION_SERVER_METADATA_MCP_PATH,
+    "ServeMcpOAuth.OPENID_CONFIGURATION_PATH" to ServeMcpOAuth.OPENID_CONFIGURATION_PATH,
+    "WatchFacePush.BASE_PATH" to WatchFacePush.BASE_PATH,
+    "WatchFacePush.LINK_PATH" to WatchFacePush.LINK_PATH,
+    "WatchFacePush.PUBLICATION_PATH" to WatchFacePush.PUBLICATION_PATH,
+    "WatchFacePush.INSTALLS_PATH" to WatchFacePush.INSTALLS_PATH,
+  )
+
+/**
+ * The routing block, and the route files it installs whose paths are top-level (rather than under a
+ * segment the block already reserves).
+ */
+private val source: String
+  get() =
+    listOf(
+        "server/src/main/kotlin/ee/schimke/composeai/cli/serve/ServeHttpServer.kt",
+        "server/src/main/kotlin/ee/schimke/composeai/cli/serve/WatchFacePushRoutes.kt",
+      )
+      .joinToString("\n") { path ->
+        File(repoRoot(), path)
+          .also { assertTrue(it.isFile, "routing block not found at $it") }
+          .readText()
+      }
+
+/**
+ * `get(…)` / `post(…)` / `webSocket(…)` and its single path argument.
+ *
+ * Not anchored to the line start: `/pg/{pgToken}` is registered inside a `?.let { redeem -> … }`,
+ * which is exactly the kind of registration that goes missing. A leading boundary keeps `.get(` on
+ * a map out, and requiring a non-empty argument keeps Kotlin's own `get() = …` accessors out.
+ */
+private val registration =
+  Regex("""(?:^|[\s{])(?:get|post|put|delete|head|options|webSocket|sse)\(([^)]*[^)\s])\)\s*\{""")
+
+/** A plain `"/path/{param}"`. */
+private val literal = Regex("""^"(/[^"]*)"$""")
+
+/** A path opening with a constant — `"${'$'}{ServeRcFonts.URL_BASE}/{name}"`. */
+private val templated = Regex("""^"\$\{([A-Za-z][A-Za-z0-9_.]*)}([^"]*)"$""")
+
+/** The same with an unbraced template — `"${'$'}SIMULATOR_API/status"`. */
+private val unbraced = Regex("""^"\$([A-Za-z][A-Za-z0-9_]*)([^"]*)"$""")
+
+/** A bare constant — `get(ServeBugReport.PATH)`. */
+private val bare = Regex("""^[A-Za-z][A-Za-z0-9_.]*$""")
+
+/** Every registered path, with the constants resolved. */
+private fun routeRegistrations(): List<String> =
+  registration.findAll(source).map { match -> resolve(match.groupValues[1].trim()) }.toList()
+
+private fun resolve(argument: String): String {
+  literal.find(argument)?.let {
+    return it.groupValues[1]
+  }
+  templated.find(argument)?.let {
+    val base =
+      constantPaths[it.groupValues[1]]
+        ?: fail("unknown path constant '${it.groupValues[1]}' — add it to constantPaths")
+    return base + it.groupValues[2]
+  }
+  unbraced.find(argument)?.let {
+    val base =
+      constantPaths[it.groupValues[1]]
+        ?: fail("unknown path constant '${it.groupValues[1]}' — add it to constantPaths")
+    return base + it.groupValues[2]
+  }
+  if (bare.matches(argument)) {
+    return constantPaths[argument] ?: fail("unknown path constant '$argument' — add it")
+  }
+  fail(
+    "a route is registered from an expression this test cannot read: '$argument'. Resolve it in " +
+      "constantPaths (and make sure its first segment is in ServeSites.RESERVED_SYSTEMS).",
+  )
 }

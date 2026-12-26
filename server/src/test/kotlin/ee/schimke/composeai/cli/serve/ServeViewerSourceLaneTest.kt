@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -15,21 +15,8 @@ import kotlin.test.assertTrue
  * can actually answer for it, the panel must be present-but-empty so the stage does not jump on
  * first open, and the radio must join the mode group or the lane drops out of the URL.
  */
-class ServeViewerSourceLaneTest {
-
-  private val token = "t"
-
-  private fun page(usageHref: String? = null, playgroundHref: String? = null) =
-    ServeWeb.viewerPage(
-      ServePreview("com.example.ProfileCardPreview", "Profile card"),
-      token,
-      sessionId = "compose-m3",
-      usageHref = usageHref,
-      playgroundHref = playgroundHref,
-    )
-
-  @Test
-  fun `a preview with usage source offers the chip, an empty panel and a mode radio`() {
+val ServeViewerSourceLaneTest by testSuite {
+  test("a preview with usage source offers the chip, an empty panel and a mode radio") {
     val html = page(usageHref = "/usage/com.example.ProfileCardPreview")
     assertTrue(html.contains("id=\"cp-source-chip\""), "no Source chip")
     assertTrue(
@@ -55,8 +42,7 @@ class ServeViewerSourceLaneTest {
    * on entry, and reads the resting one back off this attribute — so the attribute has to be here,
    * not only the `title`.
    */
-  @Test
-  fun `the chip rests un-pressed and carries its own tooltip`() {
+  test("the chip rests un-pressed and carries its own tooltip") {
     val html = page(usageHref = "/usage/x")
     assertTrue(html.contains("id=\"cp-source-chip\" class=\"cp-spec-chip cp-source-chip\""))
     assertTrue(html.contains("aria-pressed=\"false\" aria-controls=\"cp-source-panel\""))
@@ -66,23 +52,21 @@ class ServeViewerSourceLaneTest {
   }
 
   /** No derivable source ⇒ no chip, no panel, no radio. Never a dead control. */
-  @Test
-  fun `a preview with no usage source offers nothing at all`() {
-    val html = page(usageHref = null)
-    for (marker in
-      listOf("cp-source-chip", "cp-source-panel", "cp-source-toggle", "value=\"source\"")) {
+  for (marker in
+    listOf("cp-source-chip", "cp-source-panel", "cp-source-toggle", "value=\"source\"")) {
+    test("a preview with no usage source offers nothing at all: $marker") {
+      val html = page(usageHref = null)
+
       assertFalse(html.contains(marker), "$marker rendered without a usage source")
     }
   }
 
   /** Blank is the same as absent — a host that computed an empty href must not get a dead chip. */
-  @Test
-  fun `a blank usage href is treated as no source`() {
+  test("a blank usage href is treated as no source") {
     assertFalse(page(usageHref = "  ").contains("cp-source-chip"))
   }
 
-  @Test
-  fun `source selectively loads the playground Kotlin highlighter before the viewer`() {
+  test("source selectively loads the playground Kotlin highlighter before the viewer") {
     val highlighted = page(usageHref = "/usage/x")
     assertTrue(highlighted.contains("codemirror.css"))
     assertTrue(highlighted.contains("codemirror.js"))
@@ -102,8 +86,7 @@ class ServeViewerSourceLaneTest {
    * deployment's catalogs have none of. So Source without playground is the common case and must
    * work.
    */
-  @Test
-  fun `Source is offered without a playground, and the playground without Source`() {
+  test("Source is offered without a playground, and the playground without Source") {
     val sourceOnly = page(usageHref = "/usage/x")
     assertTrue(sourceOnly.contains("cp-source-chip"))
     assertFalse(sourceOnly.contains("▶ playground"))
@@ -122,8 +105,7 @@ class ServeViewerSourceLaneTest {
    * deployment serves its catalogs — while working perfectly on the canonical path. It also stops a
    * catalog literally named `usage` from shadowing the route.
    */
-  @Test
-  fun `the usage route is reserved against site hosts`() {
+  test("the usage route is reserved against site hosts") {
     assertTrue(
       ServeSites.RESERVED_SYSTEMS.contains("usage"),
       "a rooted /usage/<id> must be reserved or site hosts answer it with 404",
@@ -135,11 +117,21 @@ class ServeViewerSourceLaneTest {
    * That combo is headed "Switch renderer" and source is not a renderer — the same reasoning that
    * put the spec lane on the row in the first place.
    */
-  @Test
-  fun `the chip is a control of its own, not a renderer option`() {
+  test("the chip is a control of its own, not a renderer option") {
     val html = page(usageHref = "/usage/x")
     val laneSelect = html.substringAfter("id=\"cp-lane-select\"", "").substringBefore("</select>")
     assertFalse(laneSelect.contains("source"), "Source must not be an option in the renderer combo")
     assertEquals(1, Regex("id=\"cp-source-chip\"").findAll(html).count())
   }
 }
+
+private val token = "t"
+
+private fun page(usageHref: String? = null, playgroundHref: String? = null) =
+  ServeWeb.viewerPage(
+    ServePreview("com.example.ProfileCardPreview", "Profile card"),
+    token,
+    sessionId = "compose-m3",
+    usageHref = usageHref,
+    playgroundHref = playgroundHref,
+  )

@@ -1,7 +1,7 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -27,14 +27,8 @@ class ForeignPreviewFixture {
   @ForeignPreview fun Elsewhere() {}
 }
 
-class PlaygroundPreviewDiscovererTest {
-
-  /** The test's own compiled-classes root — where [DiscoveryFixture] landed. */
-  private fun testClassesDir(): File =
-    File(DiscoveryFixture::class.java.protectionDomain.codeSource.location.toURI())
-
-  @Test
-  fun `scans a classes dir for @Preview-annotated methods, ignoring the rest`() {
+val PlaygroundPreviewDiscovererTest by testSuite {
+  test("scans a classes dir for @Preview-annotated methods, ignoring the rest") {
     val discoverer =
       PlaygroundPreviewDiscoverer(
         previewAnnotationFqns = setOf("ee.schimke.composeai.cli.serve.FakePreviewMarker"),
@@ -49,15 +43,13 @@ class PlaygroundPreviewDiscovererTest {
     assertFalse(ids.any { it.contains("Hidden") }, "unannotated methods are not previews")
   }
 
-  @Test
-  fun `no matching annotation yields no previews`() {
+  test("no matching annotation yields no previews") {
     val discoverer =
       PlaygroundPreviewDiscoverer(previewAnnotationFqns = setOf("com.example.NotHere"))
     assertTrue(discoverer.discover(testClassesDir().absolutePath.toPath(), emptyList()).isEmpty())
   }
 
-  @Test
-  fun `the desktop Preview FQN is accepted by default`() {
+  test("the desktop Preview FQN is accepted by default") {
     assertTrue(
       "androidx.compose.desktop.ui.tooling.preview.Preview" in
         PlaygroundPreviewDiscoverer.DEFAULT_PREVIEW_ANNOTATION_FQNS,
@@ -65,8 +57,7 @@ class PlaygroundPreviewDiscovererTest {
     )
   }
 
-  @Test
-  fun `preview-shaped annotations outside the accepted set are reported, not the rest`() {
+  test("preview-shaped annotations outside the accepted set are reported, not the rest") {
     val discoverer =
       PlaygroundPreviewDiscoverer(
         previewAnnotationFqns = setOf("ee.schimke.composeai.cli.serve.FakePreviewMarker"),
@@ -84,8 +75,7 @@ class PlaygroundPreviewDiscovererTest {
     )
   }
 
-  @Test
-  fun `looksLikePreview matches preview-shaped names only`() {
+  test("looksLikePreview matches preview-shaped names only") {
     assertTrue(PlaygroundPreviewDiscoverer.looksLikePreview("androidx.glance.preview.Preview"))
     assertTrue(PlaygroundPreviewDiscoverer.looksLikePreview("com.example.PreviewLightDark"))
     assertFalse(PlaygroundPreviewDiscoverer.looksLikePreview("kotlin.jvm.JvmStatic"))
@@ -95,11 +85,14 @@ class PlaygroundPreviewDiscovererTest {
     )
   }
 
-  @Test
-  fun `id is class dot method`() {
+  test("id is class dot method") {
     assertEquals(
       "com.example.Foo.Bar",
       PlaygroundPreviewDiscoverer.previewId("com.example.Foo", "Bar"),
     )
   }
 }
+
+/** The test's own compiled-classes root — where [DiscoveryFixture] landed. */
+private fun testClassesDir(): File =
+  File(DiscoveryFixture::class.java.protectionDomain.codeSource.location.toURI())

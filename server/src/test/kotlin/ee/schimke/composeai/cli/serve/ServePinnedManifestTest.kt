@@ -1,18 +1,14 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class ServePinnedManifestTest {
-
-  private val commit = "1111111111111111111111111111111111111111"
-
-  @Test
-  fun `catalog images key by the id the loader serves them under`() {
+val ServePinnedManifestTest by testSuite {
+  test("catalog images key by the id the loader serves them under") {
     val entries =
       ServePinnedManifest.parseCatalog(
         """
@@ -44,8 +40,7 @@ class ServePinnedManifestTest {
     assertEquals("dark", entries.themes["button-filled__ideal__default__light"])
   }
 
-  @Test
-  fun `a revision's captions are read from its own catalog`() {
+  test("a revision's captions are read from its own catalog") {
     // The caption is `catalog.json` data, so a pinned page must print the sentence THAT publish
     // carried — not the tip's, which may since have been rewritten to describe the component
     // differently than the render on screen. Absence is an answer too: a component that authored
@@ -65,8 +60,7 @@ class ServePinnedManifestTest {
     assertNull(entries.captions["card__ideal"])
   }
 
-  @Test
-  fun `a caption follows the winning path, exactly as its label does`() {
+  test("a caption follows the winning path, exactly as its label does") {
     // Two declarations flattening to one route id: the entry that owns the pixels owns the words.
     // A caption left behind by the loser would explain someone else's render.
     val entries =
@@ -84,8 +78,7 @@ class ServePinnedManifestTest {
     assertNull(entries.captions["shared__ideal"])
   }
 
-  @Test
-  fun `references key by their declared id, whatever path they carry`() {
+  test("references key by their declared id, whatever path they carry") {
     val paths =
       ServePinnedManifest.parseReferences(
         """
@@ -102,8 +95,7 @@ class ServePinnedManifestTest {
     )
   }
 
-  @Test
-  fun `a manifest this reader cannot parse is distinguishable from one that lists nothing`() {
+  test("a manifest this reader cannot parse is distinguishable from one that lists nothing") {
     // The distinction decides whether a fallback to the tip's map is licensed at all, so it is the
     // parser's job to answer "was this a manifest?" separately from "what did it contain?".
     assertNull(ServePinnedManifest.parseCatalog(""))
@@ -123,8 +115,7 @@ class ServePinnedManifestTest {
     )
   }
 
-  @Test
-  fun `each lane resolves a duplicate id the way its own loader does`() {
+  test("each lane resolves a duplicate id the way its own loader does") {
     // Two paths can flatten to one route id. The live loader assigns (`bakedPathById[id] = path`),
     // so the LAST declaration is what a visitor sees — and a pin to that same commit must agree,
     // or the revision serves different pixels than it served while current.
@@ -177,8 +168,7 @@ class ServePinnedManifestTest {
     )
   }
 
-  @Test
-  fun `a commit is read once, however many assets it is asked about`() {
+  test("a commit is read once, however many assets it is asked about") {
     val fetches = AtomicInteger()
     val manifest =
       ServePinnedManifest(
@@ -202,8 +192,7 @@ class ServePinnedManifestTest {
     assertEquals(2, fetches.get())
   }
 
-  @Test
-  fun `a commit whose manifests cannot be read is remembered as such`() {
+  test("a commit whose manifests cannot be read is remembered as such") {
     val fetches = AtomicInteger()
     val manifest = ServePinnedManifest(fetch = { _, _ -> fetches.incrementAndGet().let { null } })
 
@@ -214,8 +203,7 @@ class ServePinnedManifestTest {
     assertEquals(2, fetches.get())
   }
 
-  @Test
-  fun `a readable manifest is authoritative, an unreadable one licenses the fallback`() {
+  test("a readable manifest is authoritative, an unreadable one licenses the fallback") {
     val readable =
       ServePinnedManifest(
         fetch = { _, file ->
@@ -235,8 +223,7 @@ class ServePinnedManifestTest {
     assertFalse(paths.referencesRead)
   }
 
-  @Test
-  fun `only a commit sha is ever fetched for`() {
+  test("only a commit sha is ever fetched for") {
     val asked = mutableListOf<String>()
     val manifest =
       ServePinnedManifest(
@@ -254,3 +241,5 @@ class ServePinnedManifestTest {
     assertEquals(emptyList(), asked)
   }
 }
+
+private val commit = "1111111111111111111111111111111111111111"

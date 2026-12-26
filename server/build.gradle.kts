@@ -23,6 +23,7 @@ plugins {
   application
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.kotlin.serialization)
+  alias(libs.plugins.testballoon)
   alias(libs.plugins.ktfmt)
   // `FakeRenderSession` is shared test scaffolding (with `:cli`'s `BundleRenderKnobTest`); a test
   // fixture so it never reaches the server's runtime classpath.
@@ -890,16 +891,9 @@ val stageBtaLibs =
 distributions.named("main") { contents { into("lib-bta") { from(stageBtaLibs) } } }
 
 tasks.withType<Test>().configureEach {
-  // JUnit 5; without it the platform defaults to JUnit 4 and `org.junit.jupiter` tests don't
-  // compile.
-  useJUnitPlatform()
-
-  // ~350 test classes in one JVM dominated wall time. Forks are separate JVMs (statics per fork);
-  // half the cores by default. `-Pcomposeai.testForks=<n>` overrides it where tests own the machine
-  // (CI).
-  maxParallelForks =
-    providers.gradleProperty("composeai.testForks").orNull?.toInt()
-      ?: (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+  // The tests run concurrently in one JVM (`ServerTestSession`), which Gradle's default 512 MB
+  // doesn't hold.
+  maxHeapSize = "2g"
 
   // Catalog checkouts for `UsageSnippetCorpusTest`, supplied by `scripts/usage-corpus.sh` (absent
   // by default, so a no-op). Forwarded so they're build inputs. `repos` is one `name=path,…`

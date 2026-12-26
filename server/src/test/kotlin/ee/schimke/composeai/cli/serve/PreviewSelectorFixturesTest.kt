@@ -1,7 +1,7 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
@@ -26,11 +26,11 @@ import kotlinx.serialization.json.jsonPrimitive
  * `scripts/sync-preview-selector-fixtures.sh` writes, and both suites run every case. Re-sync when
  * adopting a release — the same obligation the daemon protocol fixtures carry.
  */
-class PreviewSelectorFixturesTest {
-
-  @Test
-  fun `every fixture case answers the same way here`() {
-    for (case in cases()) {
+val PreviewSelectorFixturesTest by testSuite {
+  for (case in cases()) {
+    test(
+      "every fixture case answers the same way here: ${case.getValue("name").jsonPrimitive.content}",
+    ) {
       val preview = case.getValue("preview").jsonObject
       val selectors = case.getValue("selectors").jsonObject
       val expected = case.getValue("expected").jsonPrimitive.content.toBoolean()
@@ -58,8 +58,7 @@ class PreviewSelectorFixturesTest {
    * as the `true` half: a rule that accepted everything would satisfy a `true`-only table. Stated
    * on both sides so a vendored copy that lost cases is caught here rather than upstream.
    */
-  @Test
-  fun `the table covers each selector combination in both outcomes`() {
+  test("the table covers each selector combination in both outcomes") {
     val seen = mutableMapOf<Set<String>, MutableSet<Boolean>>()
     for (case in cases()) {
       val selectors = case.getValue("selectors").jsonObject
@@ -79,33 +78,23 @@ class PreviewSelectorFixturesTest {
       )
     }
   }
-
-  private fun cases(): List<JsonObject> =
-    Json.parseToJsonElement(fixtureFile().readText()).jsonObject.getValue("cases").jsonArray.map {
-      it.jsonObject
-    }
-
-  /** `null` for an absent selector, which is not the same request as an empty one. */
-  private fun JsonObject.string(key: String): String? = this[key]?.jsonPrimitive?.content
-
-  private fun selectorCombinations(): List<Set<String>> =
-    (0 until (1 shl SELECTORS.size)).map { mask ->
-      SELECTORS.filterIndexed { index, _ -> (mask shr index) and 1 == 1 }.toSet()
-    }
-
-  private fun fixtureFile(): File = File(repoRoot(), FIXTURES).also { assertTrue(it.isFile, "$it") }
-
-  private fun repoRoot(): File {
-    var dir: File? = File(System.getProperty("user.dir")).absoluteFile
-    while (dir != null) {
-      if (File(dir, "settings.gradle.kts").isFile) return dir
-      dir = dir.parentFile
-    }
-    error("could not locate repo root from ${System.getProperty("user.dir")}")
-  }
-
-  private companion object {
-    const val FIXTURES = "docs/serve/preview-selector-fixtures.json"
-    val SELECTORS = listOf("exactId", "filter", "previewRef")
-  }
 }
+
+private const val FIXTURES = "docs/serve/preview-selector-fixtures.json"
+
+private val SELECTORS = listOf("exactId", "filter", "previewRef")
+
+private fun cases(): List<JsonObject> =
+  Json.parseToJsonElement(fixtureFile().readText()).jsonObject.getValue("cases").jsonArray.map {
+    it.jsonObject
+  }
+
+/** `null` for an absent selector, which is not the same request as an empty one. */
+private fun JsonObject.string(key: String): String? = this[key]?.jsonPrimitive?.content
+
+private fun selectorCombinations(): List<Set<String>> =
+  (0 until (1 shl SELECTORS.size)).map { mask ->
+    SELECTORS.filterIndexed { index, _ -> (mask shr index) and 1 == 1 }.toSet()
+  }
+
+private fun fixtureFile(): File = File(repoRoot(), FIXTURES).also { assertTrue(it.isFile, "$it") }

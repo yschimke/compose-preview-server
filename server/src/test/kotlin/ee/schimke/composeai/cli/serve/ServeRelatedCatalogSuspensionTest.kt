@@ -1,11 +1,11 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import javax.imageio.ImageIO
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -14,38 +14,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /** Reverse `related` links across the resident → suspended catalog transition. */
-class ServeRelatedCatalogSuspensionTest {
-
-  private fun png(): ByteArray =
-    ByteArrayOutputStream()
-      .also { ImageIO.write(BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB), "png", it) }
-      .toByteArray()
-
-  private fun catalog(
-    system: String,
-    previewId: String,
-    componentId: String,
-    title: String,
-    role: String? = null,
-    related: Map<String, List<ServeRelatedCatalogs.Declared>> = emptyMap(),
-  ): ServeBundleHost {
-    val dir = Files.createTempDirectory("related-$system").toFile().also { it.deleteOnExit() }
-    File(dir, "index.html").writeText("<html></html>")
-    File(dir, "previews").mkdirs()
-    File(dir, "previews/$previewId.png").writeBytes(png())
-    File(dir, "previews/variants.json")
-      .writeText("""{"$previewId":{"componentId":"$componentId"}}""")
-    return ServeBundleHost(
-      dir,
-      label = system,
-      title = title,
-      catalogRole = role,
-      relatedByComponentId = related,
-    )
-  }
-
-  @Test
-  fun `a catalog keeps reverse sample links after the samples host suspends`() {
+val ServeRelatedCatalogSuspensionTest by testSuite {
+  test("a catalog keeps reverse sample links after the samples host suspends") {
     var now = 0L
     val sessions =
       ServeSessionRegistry(
@@ -124,4 +94,31 @@ class ServeRelatedCatalogSuspensionTest {
       sessions.close()
     }
   }
+}
+
+private fun png(): ByteArray =
+  ByteArrayOutputStream()
+    .also { ImageIO.write(BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB), "png", it) }
+    .toByteArray()
+
+private fun catalog(
+  system: String,
+  previewId: String,
+  componentId: String,
+  title: String,
+  role: String? = null,
+  related: Map<String, List<ServeRelatedCatalogs.Declared>> = emptyMap(),
+): ServeBundleHost {
+  val dir = Files.createTempDirectory("related-$system").toFile().also { it.deleteOnExit() }
+  File(dir, "index.html").writeText("<html></html>")
+  File(dir, "previews").mkdirs()
+  File(dir, "previews/$previewId.png").writeBytes(png())
+  File(dir, "previews/variants.json").writeText("""{"$previewId":{"componentId":"$componentId"}}""")
+  return ServeBundleHost(
+    dir,
+    label = system,
+    title = title,
+    catalogRole = role,
+    relatedByComponentId = related,
+  )
 }

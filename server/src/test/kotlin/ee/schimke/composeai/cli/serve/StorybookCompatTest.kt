@@ -1,42 +1,31 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Unit coverage for the pure Storybook-compat id / index / iframe logic ([StorybookCompat]). */
-class StorybookCompatTest {
-
-  private fun preview(id: String, label: String) = ServePreview(id = id, label = label)
-
-  private fun pngBytes(w: Int, h: Int): ByteArray =
-    ByteArrayOutputStream()
-      .also { ImageIO.write(BufferedImage(w, h, BufferedImage.TYPE_INT_RGB), "png", it) }
-      .toByteArray()
-
-  @Test
-  fun `sanitize follows the CSF kebab convention`() {
+val StorybookCompatTest by testSuite {
+  test("sanitize follows the CSF kebab convention") {
     assertEquals("red-box", StorybookCompat.sanitize("Red Box"))
     assertEquals("previews", StorybookCompat.sanitize("  Previews  "))
     assertEquals("a-b-c", StorybookCompat.sanitize("a.b/c"))
     assertEquals("", StorybookCompat.sanitize("---"))
   }
 
-  @Test
-  fun `toId joins title and name with a double dash`() {
+  test("toId joins title and name with a double dash") {
     assertEquals("previews--red-box", StorybookCompat.toId("Previews", "Red Box"))
     // A blank side is dropped rather than leaving a dangling separator.
     assertEquals("greeting", StorybookCompat.toId("", "Greeting"))
     assertEquals("previews", StorybookCompat.toId("Previews", "!!!"))
   }
 
-  @Test
-  fun `story ids derive class-grouped titles from an FQN`() {
+  test("story ids derive class-grouped titles from an FQN") {
     val stories =
       StorybookCompat.stories(
         listOf(
@@ -51,8 +40,7 @@ class StorybookCompatTest {
     assertEquals("com.example.PreviewsKt.RedBoxPreview_Red Box", stories[0].previewId)
   }
 
-  @Test
-  fun `catalog axis ids group by the component slug`() {
+  test("catalog axis ids group by the component slug") {
     val stories =
       StorybookCompat.stories(
         listOf(preview("button__dark", "Button"), preview("button__light", "Button")),
@@ -64,8 +52,7 @@ class StorybookCompatTest {
     assertEquals("button--button-2", stories[1].storyId)
   }
 
-  @Test
-  fun `index carries the version and one entry per preview`() {
+  test("index carries the version and one entry per preview") {
     val index =
       StorybookCompat.index(listOf(preview("com.example.MainKt.GreetingPreview", "Greeting")))
     assertEquals(StorybookCompat.INDEX_VERSION, index.v)
@@ -76,8 +63,7 @@ class StorybookCompatTest {
     assertTrue(entry.tags.contains("compose-preview"))
   }
 
-  @Test
-  fun `resolvePreviewId accepts both the minted story id and a raw native id`() {
+  test("resolvePreviewId accepts both the minted story id and a raw native id") {
     val previews = listOf(preview("com.example.MainKt.GreetingPreview", "Greeting"))
     assertEquals(
       "com.example.MainKt.GreetingPreview",
@@ -91,8 +77,7 @@ class StorybookCompatTest {
     assertNull(StorybookCompat.resolvePreviewId("no--such", previews))
   }
 
-  @Test
-  fun `an advertised story id wins over a colliding native preview id`() {
+  test("an advertised story id wins over a colliding native preview id") {
     // Preview B's native id is literally "greeting"; preview A (labelled "Greeting" in file
     // Main.kt)
     // mints the story id "main--greeting". Now craft the collision: give B a native id equal to A's
@@ -117,8 +102,7 @@ class StorybookCompatTest {
     assertEquals("main--greeting", StorybookCompat.resolvePreviewId(bStoryId, previews))
   }
 
-  @Test
-  fun `iframe page embeds the png as a data uri sized to its pixels`() {
+  test("iframe page embeds the png as a data uri sized to its pixels") {
     val page = StorybookCompat.iframePage("main--greeting", pngBytes(24, 8))
     assertTrue(page.startsWith("<!doctype html>"), "is an html document")
     assertTrue(page.contains("src=\"data:image/png;base64,"), "inlines the png: $page")
@@ -126,8 +110,7 @@ class StorybookCompatTest {
     assertTrue(page.contains("main--greeting"), "labels with the story id")
   }
 
-  @Test
-  fun `iframe svg page embeds the vector as an inert svg image not inline markup`() {
+  test("iframe svg page embeds the vector as an inert svg image not inline markup") {
     // A hostile SVG (e.g. from an unverified catalog) must not run when the page is opened. Serving
     // it via <img src=data:image/svg+xml> keeps it in the browser's restricted (non-scripting)
     // mode.
@@ -144,3 +127,10 @@ class StorybookCompatTest {
     assertTrue(page.contains("main--greeting"), "labels with the story id")
   }
 }
+
+private fun preview(id: String, label: String) = ServePreview(id = id, label = label)
+
+private fun pngBytes(w: Int, h: Int): ByteArray =
+  ByteArrayOutputStream()
+    .also { ImageIO.write(BufferedImage(w, h, BufferedImage.TYPE_INT_RGB), "png", it) }
+    .toByteArray()

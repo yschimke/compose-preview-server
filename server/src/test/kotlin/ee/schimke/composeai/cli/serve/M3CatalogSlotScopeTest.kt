@@ -1,8 +1,8 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.discovery.ComponentRecordFile
 import ee.schimke.composeai.uibuilder.export.ScreenDocumentProjection
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
@@ -28,66 +28,77 @@ import kotlin.test.assertEquals
  * nowhere. The scope those slots do have is on the parameter, as `scopeDslReceiver`, and what the
  * projection claims against it is `SLOT_ITEMS`. Same split claim, same drift risk, same check.
  */
-class M3CatalogSlotScopeTest {
+val M3CatalogSlotScopeTest by testSuite {
+  testFixture {
+    object {
+      val record: ComponentRecordFile = ExportRecords.m3Catalog()
 
-  private val record: ComponentRecordFile = ExportRecords.m3Catalog()
-
-  /** Every receiver-scoped slot the shipped record attests, by capability id and parameter name. */
-  private fun attested(): Map<Pair<String, String>, String> =
-    record.components
-      .flatMap { component ->
-        component.componentIds.flatMap { id ->
-          component.slots.mapNotNull { slot -> slot.receiverScope?.let { (id to slot.name) to it } }
-        }
-      }
-      .toMap()
-
-  /** Every scope the projection claims, resolved through the same slot alias it applies. */
-  private fun claimed(): Map<Pair<String, String>, String> =
-    ScreenDocumentProjection.SLOT_SCOPES.flatMap { (id, slots) ->
-        slots.map { (slot, scope) ->
-          (id to ScreenDocumentProjection.parameterForSlotName(id, slot)) to scope
-        }
-      }
-      .toMap()
-
-  /** Every scope DSL the shipped record attests, by capability id and parameter name. */
-  private fun attestedDsl(): Map<Pair<String, String>, String> =
-    record.components
-      .flatMap { component ->
-        component.componentIds.flatMap { id ->
-          component.parameters.mapNotNull { parameter ->
-            parameter.scopeDslReceiver?.let { (id to parameter.name) to it }
+      /**
+       * Every receiver-scoped slot the shipped record attests, by capability id and parameter name.
+       */
+      fun attested(): Map<Pair<String, String>, String> =
+        record.components
+          .flatMap { component ->
+            component.componentIds.flatMap { id ->
+              component.slots.mapNotNull { slot ->
+                slot.receiverScope?.let { (id to slot.name) to it }
+              }
+            }
           }
-        }
-      }
-      .toMap()
+          .toMap()
 
-  /** Every scope the projection's slot items claim, through the same slot alias. */
-  private fun claimedDsl(): Map<Pair<String, String>, String> =
-    ScreenDocumentProjection.SLOT_ITEMS.flatMap { (id, slots) ->
-        slots.map { (slot, item) ->
-          (id to ScreenDocumentProjection.parameterForSlotName(id, slot)) to item.receiverScopeFqn
-        }
-      }
-      .toMap()
-
-  @Test
-  fun `the projection wraps children in exactly the scopes the record declares as DSLs`() {
-    // The generator refuses a slot item whose scope is not the parameter's own, so a disagreement
-    // here is every lazy list in every design refusing at once. The other direction matters just
-    // as much and fails differently: a record that declares a scope DSL the projection has no
-    // wrapper for is a component that stays refused as "a parameter, not a @Composable slot",
-    // which reads like the record was never grown at all.
-    assertEquals(attestedDsl(), claimedDsl())
+      /** Every scope DSL the shipped record attests, by capability id and parameter name. */
+      fun attestedDsl(): Map<Pair<String, String>, String> =
+        record.components
+          .flatMap { component ->
+            component.componentIds.flatMap { id ->
+              component.parameters.mapNotNull { parameter ->
+                parameter.scopeDslReceiver?.let { (id to parameter.name) to it }
+              }
+            }
+          }
+          .toMap()
+    }
   }
+    .asContextForEach {
+      test("the projection wraps children in exactly the scopes the record declares as DSLs") {
+        // The generator refuses a slot item whose scope is not the parameter's own, so a
+        // disagreement
+        // here is every lazy list in every design refusing at once. The other direction matters
+        // just
+        // as much and fails differently: a record that declares a scope DSL the projection has no
+        // wrapper for is a component that stays refused as "a parameter, not a @Composable slot",
+        // which reads like the record was never grown at all.
+        assertEquals(attestedDsl(), claimedDsl())
+      }
 
-  @Test
-  fun `the projection claims exactly the receiver scopes the record attests`() {
-    // Both directions in one comparison, because each has its own failure. A scope the record does
-    // not attest emits a scoped modifier the generator refuses; a scoped slot the projection does
-    // not carry composes its children under a receiver it never learned about, so every `weight`
-    // inside refuses as though the node were at the root — which reads like a missing feature.
-    assertEquals(attested(), claimed())
-  }
+      test("the projection claims exactly the receiver scopes the record attests") {
+        // Both directions in one comparison, because each has its own failure. A scope the record
+        // does
+        // not attest emits a scoped modifier the generator refuses; a scoped slot the projection
+        // does
+        // not carry composes its children under a receiver it never learned about, so every
+        // `weight`
+        // inside refuses as though the node were at the root — which reads like a missing feature.
+        assertEquals(attested(), claimed())
+      }
+    }
 }
+
+/** Every scope the projection claims, resolved through the same slot alias it applies. */
+private fun claimed(): Map<Pair<String, String>, String> =
+  ScreenDocumentProjection.SLOT_SCOPES.flatMap { (id, slots) ->
+      slots.map { (slot, scope) ->
+        (id to ScreenDocumentProjection.parameterForSlotName(id, slot)) to scope
+      }
+    }
+    .toMap()
+
+/** Every scope the projection's slot items claim, through the same slot alias. */
+private fun claimedDsl(): Map<Pair<String, String>, String> =
+  ScreenDocumentProjection.SLOT_ITEMS.flatMap { (id, slots) ->
+      slots.map { (slot, item) ->
+        (id to ScreenDocumentProjection.parameterForSlotName(id, slot)) to item.receiverScopeFqn
+      }
+    }
+    .toMap()

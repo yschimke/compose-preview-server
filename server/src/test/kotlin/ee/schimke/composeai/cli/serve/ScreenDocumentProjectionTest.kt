@@ -1,5 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.discovery.ChainLink
 import ee.schimke.composeai.discovery.ScreenValue
 import ee.schimke.composeai.uibuilder.export.ScreenDocumentProjection
@@ -24,7 +25,6 @@ import ee.schimke.composeai.uibuilder.protocol.StateValueV1
 import ee.schimke.composeai.uibuilder.protocol.StringValueV1
 import ee.schimke.composeai.uibuilder.protocol.ToggleActionV1
 import ee.schimke.composeai.uibuilder.protocol.UiValueV1
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -37,41 +37,8 @@ import kotlinx.serialization.json.JsonPrimitive
  * [ScreenGeneratorComposeExportExecutorTest]; each refusal is asserted individually because each
  * promises an error naming the content rather than source that silently omits it.
  */
-class ScreenDocumentProjectionTest {
-
-  private fun document(vararg nodes: DesignNodeV1, roots: List<String> = listOf(nodes.first().id)) =
-    ScreenGeneratorScreenFixture.document().copy(roots = roots, nodes = nodes.associateBy { it.id })
-
-  private fun text(vararg properties: Pair<String, UiValueV1>) =
-    DesignNodeV1(
-      id = "text",
-      componentId = "m3/text",
-      properties = mapOf("text" to StringValueV1("hi")) + properties,
-    )
-
-  private fun dp(value: Long) =
-    ScreenValue.Chain(
-      receiver = ScreenValue.Whole(value),
-      links = listOf(ChainLink("androidx.compose.ui.unit.dp", property = true)),
-      typeFqn = "androidx.compose.ui.unit.Dp",
-    )
-
-  /** Every reason a document produced, empty when it projected — for cases that assert both. */
-  private fun reasonsFor(document: DesignDocumentV1): List<String> =
-    when (val outcome = ScreenDocumentProjection.project(document)) {
-      is ScreenDocumentProjection.Outcome.Refused -> outcome.reasons
-      is ScreenDocumentProjection.Outcome.Projected -> emptyList()
-    }
-
-  private fun refusal(document: DesignDocumentV1): List<String> =
-    (ScreenDocumentProjection.project(document) as ScreenDocumentProjection.Outcome.Refused).reasons
-
-  private fun projected(document: DesignDocumentV1) =
-    (ScreenDocumentProjection.project(document) as ScreenDocumentProjection.Outcome.Projected)
-      .document
-
-  @Test
-  fun `a state read is refused by variable name, not dropped`() {
+val ScreenDocumentProjectionTest by testSuite {
+  test("a state read is refused by variable name, not dropped") {
     assertEquals(
       listOf("node `text`.`text` reads undeclared state variable `query`"),
       refusal(
@@ -86,8 +53,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `an event binding is refused by event name`() {
+  test("an event binding is refused by event name") {
     assertEquals(
       listOf("node `text`.`eventBindings.click` writes undeclared state variable `expanded`"),
       refusal(
@@ -96,16 +62,14 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `a conditional node is refused`() {
+  test("a conditional node is refused") {
     assertEquals(
       listOf("node `text` is conditional on a predicate, which reads state"),
       refusal(document(text().copy(predicate = StateTruthyPredicateV1("visible")))),
     )
   }
 
-  @Test
-  fun `an asset binding is refused by slot name`() {
+  test("an asset binding is refused by slot name") {
     assertEquals(
       listOf(
         "node `text` binds the asset(s) artwork, which need a caller-supplied artwork adapter",
@@ -114,8 +78,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `accessibility is refused as the modifier it would have to become`() {
+  test("accessibility is refused as the modifier it would have to become") {
     assertEquals(
       listOf(
         "node `text` sets accessibility, which is a `semantics {}` modifier the component record " +
@@ -125,8 +88,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `a pixel dimension is refused because it needs the composition's density`() {
+  test("a pixel dimension is refused because it needs the composition's density") {
     assertEquals(
       listOf(
         "node `text`.`color` is in pixels, which needs the composition's density to become a `Dp`",
@@ -135,8 +97,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `an unknown colour token names itself`() {
+  test("an unknown colour token names itself") {
     assertEquals(
       listOf(
         "node `text`.`color` is the colour token `brandTeal`, which is not one this catalog's " +
@@ -151,8 +112,7 @@ class ScreenDocumentProjectionTest {
    * canvas checks `startsWith("#")` first, so reading it as a role name refused an export the
    * design renders correctly.
    */
-  @Test
-  fun `a colour token holding a literal is that literal`() {
+  test("a colour token holding a literal is that literal") {
     val projected = projected(document(text("color" to ColorTokenValueV1("#FF0D0E11"))))
     val color = projected.root.arguments.getValue("color") as ScreenValue.Construct
     assertEquals(ScreenValue.Whole(0xFF0D0E11L), color.positional.single())
@@ -164,8 +124,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `a colour written as a string is refused as a colour, not as a Text`() {
+  test("a colour written as a string is refused as a colour, not as a Text") {
     // The property gets designer-facing wording (as the `background` modifier does), not a
     // generator type error.
     assertEquals(
@@ -177,8 +136,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `a colour that is not hex is refused with the value quoted`() {
+  test("a colour that is not hex is refused with the value quoted") {
     assertEquals(
       listOf(
         "node `text`.`color` is the colour `rebeccapurple`, which is not #RRGGBB or #AARRGGBB",
@@ -187,8 +145,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `a six-digit colour is made opaque rather than transparent`() {
+  test("a six-digit colour is made opaque rather than transparent") {
     val projected = projected(document(text("color" to ColorValueV1("#6750A4"))))
     val color = projected.root.arguments.getValue("color") as ScreenValue.Construct
     // 0xFF6750A4. Left at zero alpha the colour would render invisible, which is a bug that looks
@@ -196,8 +153,7 @@ class ScreenDocumentProjectionTest {
     assertEquals(ScreenValue.Whole(4284960932L), color.positional.single())
   }
 
-  @Test
-  fun `a mapped enum value becomes the Kotlin member the table names`() {
+  test("a mapped enum value becomes the Kotlin member the table names") {
     // The wire spelling is lower-camel and the member is not, which is why appending the document's
     // value to the parameter's recorded type never compiled and why `ENUM_MEMBERS` exists.
     val align =
@@ -210,8 +166,7 @@ class ScreenDocumentProjectionTest {
     assertEquals("androidx.compose.ui.text.style.TextAlign", align.typeFqn)
   }
 
-  @Test
-  fun `a variant nothing selects is refused for its own reason, not a card's`() {
+  test("a variant nothing selects is refused for its own reason, not a card's") {
     // A variant property isn't a value: where `COMPONENT_VARIANTS` names a component the projection
     // selects it; otherwise this message, authored per entry so it describes this property (here a
     // carousel's `kind`, naming which function to call).
@@ -231,8 +186,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `a button style selects the component, and a fab is not a Button under another name`() {
+  test("a button style selects the component, and a fab is not a Button under another name") {
     // `fab` differs from the other button variants: `FloatingActionButton`'s content has no
     // `RowScope` receiver, so a weight legal in a `TextButton` must refuse inside a fab. Read the
     // scope from the variant, not the catalog id.
@@ -259,23 +213,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  private fun styledButton(style: String, vararg properties: Pair<String, UiValueV1>) =
-    projected(
-        document(
-          DesignNodeV1(
-            id = "button",
-            componentId = "m3/button",
-            properties = mapOf("style" to EnumValueV1(style)) + properties,
-            slots = mapOf("content" to listOf("text")),
-          ),
-          text(),
-          roots = listOf("button"),
-        ),
-      )
-      .root
-
-  @Test
-  fun `a container colour follows the style to its own ButtonDefaults factory`() {
+  test("a container colour follows the style to its own ButtonDefaults factory") {
     // All four factories return `ButtonColors`, so a wrong one compiles but gives wrong colours;
     // the factory follows the emitted component.
     fun factoryFor(style: String): String {
@@ -299,8 +237,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `a fab takes the colour on its own parameter, not in a bundle`() {
+  test("a fab takes the colour on its own parameter, not in a bundle") {
     // `FloatingActionButton` declares `containerColor: Color` directly, so the property lands on a
     // different parameter shape no defaults factory describes.
     val arguments = styledButton("fab", "containerColor" to ColorValueV1("#FF0000")).arguments
@@ -310,8 +247,7 @@ class ScreenDocumentProjectionTest {
     assertEquals("androidx.compose.ui.graphics.Color", color.typeFqn)
   }
 
-  @Test
-  fun `an enum value the table does not carry is refused, and names the ones it does`() {
+  test("an enum value the table does not carry is refused, and names the ones it does") {
     // The half worth keeping from the behaviour before the table: a value with no member behind it
     // is refused by name rather than emitting a reference that does not exist.
     assertEquals(
@@ -323,8 +259,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `a property whose values are an enumeration is read the same through either wrapper`() {
+  test("a property whose values are an enumeration is read the same through either wrapper") {
     // A `string` wrapper on an `allowedValues` property is the legacy spelling (rejected on write
     // but present in documents); both spellings resolve through the one table.
     assertEquals(
@@ -333,8 +268,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `an icon key becomes a chain, because the icon is an extension property`() {
+  test("an icon key becomes a chain, because the icon is an extension property") {
     // `Icons.Filled.Star` as one qualified path doesn't resolve (the member is an extension in
     // another package), so it is imported and used by simple name.
     val icon =
@@ -357,8 +291,7 @@ class ScreenDocumentProjectionTest {
     assertEquals("androidx.compose.ui.graphics.vector.ImageVector", icon.typeFqn)
   }
 
-  @Test
-  fun `a weight in a column becomes a scoped Modifier weight`() {
+  test("a weight in a column becomes a scoped Modifier weight") {
     // The link is scoped to the node's slot (`ColumnScope`, checked) and its argument is a `Float`
     // (`weight(1.0)` doesn't compile).
     val column =
@@ -387,8 +320,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `a weight outside a row or column is refused, and says where the node is`() {
+  test("a weight outside a row or column is refused, and says where the node is") {
     // `m3/surface`'s content slot has no receiver, so no `weight`; the refusal names the placement,
     // which the designer can change.
     assertEquals(
@@ -400,8 +332,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `matchParentSize resolves inside a box and is refused outside one`() {
+  test("matchParentSize resolves inside a box and is refused outside one") {
     val box =
       projected(
         document(
@@ -433,8 +364,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `an icon size becomes a modifier link, because Icon has no such parameter`() {
+  test("an icon size becomes a modifier link, because Icon has no such parameter") {
     val icon =
       projected(
         document(
@@ -452,8 +382,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `a one-axis size becomes width or height, never a one-named-axis size call`() {
+  test("a one-axis size becomes width or height, never a one-named-axis size call") {
     // `size(size: Dp)` names its parameter `size` and `size(width, height)` requires both, so
     // `.size(width = 120.dp)` compiles as neither.
     val width =
@@ -498,8 +427,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `a clip to a theme shape resolves through MaterialTheme, not a constant`() {
+  test("a clip to a theme shape resolves through MaterialTheme, not a constant") {
     val chain =
       projected(document(text().copy(modifiers = listOf(ClipModifierV1(shape = "medium")))))
         .root
@@ -523,8 +451,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `a clip to a constant shape still resolves, and an unknown one names both sets`() {
+  test("a clip to a constant shape still resolves, and an unknown one names both sets") {
     val chain =
       projected(document(text().copy(modifiers = listOf(ClipModifierV1(shape = "circle")))))
         .root
@@ -541,17 +468,14 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `the surface container roles the catalog offers are expressible`() {
-    // All four appear in the checked-in Jetcaster and Confetti documents and are real
-    // `MaterialTheme.colorScheme` accessors; the first table omitted every one of them.
-    for (role in
-      listOf(
-        "surfaceContainer",
-        "surfaceContainerLow",
-        "surfaceContainerHigh",
-        "surfaceContainerHighest",
-      )) {
+  for (role in
+    listOf(
+      "surfaceContainer",
+      "surfaceContainerLow",
+      "surfaceContainerHigh",
+      "surfaceContainerHighest",
+    )) {
+    test("the surface container roles the catalog offers are expressible: $role") {
       val color =
         projected(document(text("color" to ColorTokenValueV1(role))))
           .root
@@ -561,8 +485,7 @@ class ScreenDocumentProjectionTest {
     }
   }
 
-  @Test
-  fun `every unexpressible modifier is reported, not only the first`() {
+  test("every unexpressible modifier is reported, not only the first") {
     // `Outcome.Refused` promises a one-pass fix: every problem is reported, not just the first.
     val reasons =
       refusal(
@@ -584,8 +507,7 @@ class ScreenDocumentProjectionTest {
     assertTrue(reasons.any { it.contains("squircle") }, reasons.toString())
   }
 
-  @Test
-  fun `a padding with no numeric axis is refused, not emitted as an ambiguous call`() {
+  test("a padding with no numeric axis is refused, not emitted as an ambiguous call") {
     // `Modifier.padding()` and `PaddingValues()` are ambiguous with no arguments, and such
     // documents do arrive (validation checks type, not axes).
     assertEquals(
@@ -603,8 +525,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `two roots are refused, because a screen body is one expression`() {
+  test("two roots are refused, because a screen body is one expression") {
     assertEquals(
       listOf(
         "the document has 2 roots; a generated screen body needs exactly one, so wrap them in a " +
@@ -624,16 +545,14 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `a node the document does not define is refused`() {
+  test("a node the document does not define is refused") {
     assertEquals(
       listOf("the document references node `absent`, which it does not define"),
       refusal(document(text(), roots = listOf("absent"))),
     )
   }
 
-  @Test
-  fun `a slot cycle is refused rather than recursed into`() {
+  test("a slot cycle is refused rather than recursed into") {
     assertEquals(
       listOf("node `card` contains itself through its slots"),
       refusal(
@@ -648,8 +567,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `a screen name comes from the title, with an identifier's positional rule applied`() {
+  test("a screen name comes from the title, with an identifier's positional rule applied") {
     val document = ScreenGeneratorScreenFixture.document()
     assertEquals("ScheduleOperations", ScreenDocumentProjection.screenNameFor(document))
     assertEquals(
@@ -662,8 +580,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `every refusal in one document is reported, not just the first`() {
+  test("every refusal in one document is reported, not just the first") {
     val reasons =
       refusal(
         document(
@@ -682,8 +599,7 @@ class ScreenDocumentProjectionTest {
     assertTrue(reasons.any { it.contains("predicate") }, reasons.toString())
   }
 
-  @Test
-  fun `a multi-root document reports what is wrong inside the roots too`() {
+  test("a multi-root document reports what is wrong inside the roots too") {
     // Refusing on the count alone made this two exports: wrap the roots, export again, discover
     // the padding. `Outcome.Refused` promises one pass.
     val document =
@@ -703,8 +619,7 @@ class ScreenDocumentProjectionTest {
     assertTrue(reasons.any { it.contains("matchParentSize") }, reasons.toString())
   }
 
-  @Test
-  fun `a dimension past the Int range keeps a receiver that has a dp extension`() {
+  test("a dimension past the Int range keeps a receiver that has a dp extension") {
     // `2147483648.dp` doesn't compile: `dp` exists on Int, Double and Float, not Long.
     val document =
       ScreenGeneratorScreenFixture.document().let { base ->
@@ -732,8 +647,7 @@ class ScreenDocumentProjectionTest {
     assertFalse(rendered.contains("Whole(value=2147483648)"), rendered)
   }
 
-  @Test
-  fun `a dimension that cannot survive the narrowing to Float is refused`() {
+  test("a dimension that cannot survive the narrowing to Float is refused") {
     // `1e100.dp` compiles but becomes `Float.POSITIVE_INFINITY` (`Dp` wraps a `Float`); refuse
     // rather than emit a number the design never had.
     val document =
@@ -758,8 +672,7 @@ class ScreenDocumentProjectionTest {
     assertTrue(reasons.any { it.contains("narrowing to `Float`") }, reasons.toString())
   }
 
-  @Test
-  fun `a colour without the hash is refused, because the renderer reads it as a token`() {
+  test("a colour without the hash is refused, because the renderer reads it as a token") {
     val document =
       ScreenGeneratorScreenFixture.document().let { base ->
         base.copy(
@@ -778,20 +691,7 @@ class ScreenDocumentProjectionTest {
     assertTrue(reasons.any { it.contains("`#6750A4`") }, reasons.toString())
   }
 
-  private fun lazyList(
-    componentId: String,
-    vararg properties: Pair<String, UiValueV1>,
-    children: List<String> = listOf("text"),
-  ) =
-    DesignNodeV1(
-      id = "list",
-      componentId = componentId,
-      properties = properties.toMap(),
-      slots = mapOf("items" to children),
-    )
-
-  @Test
-  fun `a lazy list wraps each child in its scope's item, and keeps the slot's own arguments`() {
+  test("a lazy list wraps each child in its scope's item, and keeps the slot's own arguments") {
     // A lazy container is a component record whose children are declared through `LazyListScope`;
     // `ScreenGenerator` checks the scope named here against the record's `scopeDslReceiver`.
     val projected =
@@ -823,8 +723,7 @@ class ScreenDocumentProjectionTest {
     assertTrue("contentPadding" in root.arguments, root.arguments.keys.toString())
   }
 
-  @Test
-  fun `a grid's columns become GridCells Adaptive rather than refusing as a layout`() {
+  test("a grid's columns become GridCells Adaptive rather than refusing as a layout") {
     val root =
       projected(
           document(
@@ -847,8 +746,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `a scroll state key is spent rather than handed to a component with no such parameter`() {
+  test("a scroll state key is spent rather than handed to a component with no such parameter") {
     // Required on `layout/lazy-column`; it names the canvas's restored scroll position, which isn't
     // part of the design, so it is dropped on purpose (see `IDENTITY_PROPERTIES`).
     val root =
@@ -864,8 +762,7 @@ class ScreenDocumentProjectionTest {
     assertFalse("scrollStateKey" in root.arguments, root.arguments.keys.toString())
   }
 
-  @Test
-  fun `a grid span is refused, because dropping it would export a full-width row as one cell`() {
+  test("a grid span is refused, because dropping it would export a full-width row as one cell") {
     // `span` is a layout instruction, an `item(span = { GridItemSpan(maxLineSpan) })` argument read
     // off the grid's scope, which `ScreenValue.Lambda` can't reach.
     assertEquals(
@@ -884,8 +781,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `a weight inside a lazy list refuses, because an item body has no receiver`() {
+  test("a weight inside a lazy list refuses, because an item body has no receiver") {
     // A lazy list child sits inside `item { }`, whose receiver the record doesn't attest, so scoped
     // modifiers refuse (claiming `LazyListScope` would emit an unresolvable `Modifier.weight`).
     assertTrue(
@@ -900,15 +796,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  private fun indicator(vararg properties: Pair<String, UiValueV1>) =
-    DesignNodeV1(
-      id = "bar",
-      componentId = "m3/progress-indicator",
-      properties = mapOf("variant" to EnumValueV1("linear")) + properties,
-    )
-
-  @Test
-  fun `a progress value becomes the lambda the determinate indicator takes`() {
+  test("a progress value becomes the lambda the determinate indicator takes") {
     // The progress lambda: absent means indeterminate, present determinate, resolved by Kotlin
     // overloads.
     val progress =
@@ -922,15 +810,13 @@ class ScreenDocumentProjectionTest {
     assertEquals(ScreenValue.Fractional32(0.4f), progress.result)
   }
 
-  @Test
-  fun `an absent progress is still the indeterminate indicator, with no argument invented`() {
+  test("an absent progress is still the indeterminate indicator, with no argument invented") {
     val arguments = projected(document(indicator(), roots = listOf("bar"))).root.arguments
 
     assertFalse("progress" in arguments, arguments.keys.toString())
   }
 
-  @Test
-  fun `indeterminate is spent, because the argument list already says which overload`() {
+  test("indeterminate is spent, because the argument list already says which overload") {
     // True or false, it restates the choice `progress` makes. Emitting it would hand the component
     // a parameter neither overload declares.
     fun argumentsFor(vararg properties: Pair<String, UiValueV1>) =
@@ -946,8 +832,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `not indeterminate and no progress is the one contradiction worth refusing`() {
+  test("not indeterminate and no progress is the one contradiction worth refusing") {
     assertEquals(
       listOf(
         "node `bar` is not indeterminate and sets no `progress`; the determinate indicator is " +
@@ -957,8 +842,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `a progress that does not survive Float is refused rather than drawn as zero`() {
+  test("a progress that does not survive Float is refused rather than drawn as zero") {
     // The same narrowing every other number here gets. `1.0e-46` collapses to zero, and a bar drawn
     // empty is not the one that was designed.
     assertEquals(
@@ -967,8 +851,7 @@ class ScreenDocumentProjectionTest {
     )
   }
 
-  @Test
-  fun `a progress read from state still refuses under its own name`() {
+  test("a progress read from state still refuses under its own name") {
     // A progress lambda can read declared state; an undeclared name remains a located refusal.
     assertEquals(
       listOf("node `bar`.`progress` reads undeclared state variable `pct`"),
@@ -976,3 +859,68 @@ class ScreenDocumentProjectionTest {
     )
   }
 }
+
+private fun document(vararg nodes: DesignNodeV1, roots: List<String> = listOf(nodes.first().id)) =
+  ScreenGeneratorScreenFixture.document().copy(roots = roots, nodes = nodes.associateBy { it.id })
+
+private fun text(vararg properties: Pair<String, UiValueV1>) =
+  DesignNodeV1(
+    id = "text",
+    componentId = "m3/text",
+    properties = mapOf("text" to StringValueV1("hi")) + properties,
+  )
+
+private fun dp(value: Long) =
+  ScreenValue.Chain(
+    receiver = ScreenValue.Whole(value),
+    links = listOf(ChainLink("androidx.compose.ui.unit.dp", property = true)),
+    typeFqn = "androidx.compose.ui.unit.Dp",
+  )
+
+/** Every reason a document produced, empty when it projected — for cases that assert both. */
+private fun reasonsFor(document: DesignDocumentV1): List<String> =
+  when (val outcome = ScreenDocumentProjection.project(document)) {
+    is ScreenDocumentProjection.Outcome.Refused -> outcome.reasons
+    is ScreenDocumentProjection.Outcome.Projected -> emptyList()
+  }
+
+private fun refusal(document: DesignDocumentV1): List<String> =
+  (ScreenDocumentProjection.project(document) as ScreenDocumentProjection.Outcome.Refused).reasons
+
+private fun projected(document: DesignDocumentV1) =
+  (ScreenDocumentProjection.project(document) as ScreenDocumentProjection.Outcome.Projected)
+    .document
+
+private fun styledButton(style: String, vararg properties: Pair<String, UiValueV1>) =
+  projected(
+      document(
+        DesignNodeV1(
+          id = "button",
+          componentId = "m3/button",
+          properties = mapOf("style" to EnumValueV1(style)) + properties,
+          slots = mapOf("content" to listOf("text")),
+        ),
+        text(),
+        roots = listOf("button"),
+      ),
+    )
+    .root
+
+private fun lazyList(
+  componentId: String,
+  vararg properties: Pair<String, UiValueV1>,
+  children: List<String> = listOf("text"),
+) =
+  DesignNodeV1(
+    id = "list",
+    componentId = componentId,
+    properties = properties.toMap(),
+    slots = mapOf("items" to children),
+  )
+
+private fun indicator(vararg properties: Pair<String, UiValueV1>) =
+  DesignNodeV1(
+    id = "bar",
+    componentId = "m3/progress-indicator",
+    properties = mapOf("variant" to EnumValueV1("linear")) + properties,
+  )

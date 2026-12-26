@@ -1,5 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.PreviewOverrides
 import ee.schimke.composeai.daemon.protocol.StreamCodec
 import ee.schimke.composeai.daemon.protocol.StreamFrameParams
@@ -12,7 +13,6 @@ import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
@@ -26,9 +26,8 @@ import kotlin.test.assertTrue
  * on — the bytes actually shrink, the crop lands on the component, the hash is stable and content-
  * addressed, and the bake happens once per catalog rather than once per visitor.
  */
-class ServeHeroImagesTest {
-  @Test
-  fun `last hero survives restart and does not follow a changed source`() {
+val ServeHeroImagesTest by testSuite {
+  test("last hero survives restart and does not follow a changed source") {
     val dir = java.nio.file.Files.createTempDirectory("hero-restart").toFile()
     try {
       val config =
@@ -51,8 +50,7 @@ class ServeHeroImagesTest {
     }
   }
 
-  @Test
-  fun `a hero whose cache write failed is written by the next remember`() {
+  test("a hero whose cache write failed is written by the next remember") {
     val parent = java.nio.file.Files.createTempDirectory("hero-retry").toFile()
     try {
       val dir = java.io.File(parent, "cache")
@@ -76,51 +74,7 @@ class ServeHeroImagesTest {
     }
   }
 
-  private fun png(width: Int, height: Int, paint: (BufferedImage) -> Unit = {}): ByteArray {
-    val img = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
-    val g = img.createGraphics()
-    // A gradient, not a flat fill: a flat image compresses to nothing, which would make the
-    // "smaller than the source" assertion vacuous.
-    for (y in 0 until height) {
-      for (x in 0 until width) {
-        img.setRGB(x, y, Color(x * 7 % 256, y * 11 % 256, (x + y) % 256).rgb)
-      }
-    }
-    g.dispose()
-    paint(img)
-    val out = ByteArrayOutputStream()
-    ImageIO.write(img, "png", out)
-    return out.toByteArray()
-  }
-
-  private fun decode(bytes: ByteArray): BufferedImage = ImageIO.read(ByteArrayInputStream(bytes))!!
-
-  /**
-   * A render-shaped image: flat panels on a plain surface, which is how a real preview compresses.
-   * [png]'s per-pixel gradient is deliberately the opposite — incompressible noise — which makes it
-   * the right source for "does the bake shrink it" but the wrong one anywhere the *chosen* encoding
-   * matters: a modest downscale of pure noise can legitimately encode larger than the original, and
-   * the bake then keeps the original (see `a render already small enough…`).
-   */
-  private fun uiPng(width: Int, height: Int): ByteArray {
-    val img = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
-    val g = img.createGraphics()
-    g.color = Color(250, 250, 250)
-    g.fillRect(0, 0, width, height)
-    var row = 0
-    while (row * height / 10 < height) {
-      g.color = Color(30 + row * 37 % 200, 60 + row * 53 % 180, 90 + row * 29 % 160)
-      g.fillRect(width / 10, row * height / 10 + height / 40, width * 8 / 10, height / 16)
-      row++
-    }
-    g.dispose()
-    val out = ByteArrayOutputStream()
-    ImageIO.write(img, "png", out)
-    return out.toByteArray()
-  }
-
-  @Test
-  fun `a full-resolution render bakes down to a card-sized thumbnail`() {
+  test("a full-resolution render bakes down to a card-sized thumbnail") {
     val source = png(1000, 2000)
     val hero = ServeHeroImages().bake(source, crop = null)!!
     // The card lays it out at the display cap on the long edge…
@@ -136,16 +90,14 @@ class ServeHeroImagesTest {
     )
   }
 
-  @Test
-  fun `a small render is never upscaled past its own pixels`() {
+  test("a small render is never upscaled past its own pixels") {
     val hero = ServeHeroImages().bake(png(40, 20), crop = null)!!
     val baked = decode(hero.bytes)
     assertEquals(40, baked.width, "no upscaling — a tiny component keeps its native pixels")
     assertEquals(20, baked.height)
   }
 
-  @Test
-  fun `the content crop is baked into the pixels, not left to the page`() {
+  test("the content crop is baked into the pixels, not left to the page") {
     // A 400x400 canvas (a Wear-sticker-shaped render) with the component — a solid red box — at
     // (100, 150), 80x40. The crop frames exactly that, the way `computeThumbCrop` would: unscaled
     // (the box is under the 240 cap), so the render is offset by the negated box origin.
@@ -178,8 +130,7 @@ class ServeHeroImagesTest {
     }
   }
 
-  @Test
-  fun `heroes are content-addressed so their URLs can be cached forever`() {
+  test("heroes are content-addressed so their URLs can be cached forever") {
     val heroes = ServeHeroImages()
     val a = heroes.bake(png(300, 300), crop = null)!!
     val again = heroes.bake(png(300, 300), crop = null)!!
@@ -190,56 +141,18 @@ class ServeHeroImagesTest {
     assertTrue(a.fileName.endsWith(".png"))
   }
 
-  @Test
-  fun `a baked hero is resolvable by file name, and an unknown name is not`() {
+  test("a baked hero is resolvable by file name, and an unknown name is not") {
     val heroes = ServeHeroImages()
     val hero = heroes.bake(png(120, 120), crop = null)!!
     assertSame(hero, heroes.byFileName(hero.fileName), "the /hero route resolves it by name")
     assertNull(heroes.byFileName("deadbeef.png"), "an unknown name has nothing to serve")
   }
 
-  @Test
-  fun `undecodable bytes bake to nothing so the card can fall back`() {
+  test("undecodable bytes bake to nothing so the card can fall back") {
     assertNull(ServeHeroImages().bake("not a png".encodeToByteArray(), crop = null))
   }
 
-  /** A host that counts how many times its render lane was asked for the hero's bytes. */
-  private class CountingHost(private val bytes: ByteArray) : ServeHost {
-    override val previews = listOf(ServePreview(id = "hero", label = "Hero"))
-    override val label = "counting"
-    var renders = 0
-
-    /**
-     * Pixels already on disk, as [bakedRender] answers them — null models a card whose image the
-     * catalog hasn't filled in yet. Deliberately separate from [bytes]: the grid lane must be shown
-     * to read *this*, never the render lane, which would fetch.
-     */
-    var baked: ByteArray? = null
-
-    override fun render(previewId: String, overrides: PreviewOverrides): RenderOutcome {
-      renders++
-      return if (previewId == "hero") RenderOutcome.Ok(bytes) else RenderOutcome.NotFound
-    }
-
-    override fun bakedRender(previewId: String, overrides: PreviewOverrides): RenderOutcome.Ok? =
-      baked?.takeIf { previewId == "hero" }?.let { RenderOutcome.Ok(it) }
-
-    override fun subscribeStream(
-      previewId: String,
-      overrides: PreviewOverrides,
-      codec: StreamCodec?,
-      maxFps: Int?,
-      onUnavailable: ((String) -> Unit)?,
-      onFrame: (StreamFrameParams) -> Unit,
-    ): StreamHandle? = null
-
-    override fun activeStreamCount(): Int = 0
-
-    override fun close() {}
-  }
-
-  @Test
-  fun `the bake runs once per catalog, not once per visitor`() {
+  test("the bake runs once per catalog, not once per visitor") {
     val heroes = ServeHeroImages()
     val host = CountingHost(png(500, 500))
     val first = heroes.heroFor(host, "hero", crop = null)!!
@@ -247,8 +160,7 @@ class ServeHeroImagesTest {
     assertEquals(1, host.renders, "20 front-door hits cost the catalog a single read")
   }
 
-  @Test
-  fun `a republished catalog re-bakes under a fresh host`() {
+  test("a republished catalog re-bakes under a fresh host") {
     val heroes = ServeHeroImages()
     val before = heroes.heroFor(CountingHost(png(500, 500)), "hero", crop = null)!!
     val after = heroes.heroFor(CountingHost(png(500, 480)), "hero", crop = null)!!
@@ -258,8 +170,7 @@ class ServeHeroImagesTest {
     assertSame(after, heroes.byFileName(after.fileName))
   }
 
-  @Test
-  fun `the memo is per host object, so two catalogs never share a bake`() {
+  test("the memo is per host object, so two catalogs never share a bake") {
     // Same pixels, same preview id, two distinct hosts: each must be asked for its own bytes. The
     // memo is keyed on the host OBJECT for exactly this reason — anything derived from it (an
     // identity hash, say) can repeat across instances and would silently serve one catalog's hero
@@ -274,14 +185,12 @@ class ServeHeroImagesTest {
     assertEquals(1, b.renders, "the second host is read on its own account, not off the first")
   }
 
-  @Test
-  fun `a preview the host cannot render bakes to nothing`() {
+  test("a preview the host cannot render bakes to nothing") {
     val heroes = ServeHeroImages()
     assertNull(heroes.heroFor(CountingHost(png(100, 100)), "missing", crop = null))
   }
 
-  @Test
-  fun `a grid card ships a downscaled copy of its render, not the full one`() {
+  test("a grid card ships a downscaled copy of its render, not the full one") {
     val source = png(1000, 2000)
     val thumb = ServeHeroImages().bakeGridThumb(source, crop = null)!!
     val baked = decode(thumb.bytes)
@@ -294,8 +203,7 @@ class ServeHeroImagesTest {
     )
   }
 
-  @Test
-  fun `a framed card keeps its whole canvas, leaving the crop to the page`() {
+  test("a framed card keeps its whole canvas, leaving the crop to the page") {
     // The crop window shows a 1000x1000 component on a 2000x2000 canvas. A HERO would bake those
     // pixels down to the component alone; a grid card must not, because the same <img> is
     // re-pointed
@@ -314,8 +222,7 @@ class ServeHeroImagesTest {
     assertEquals(960, baked.height)
   }
 
-  @Test
-  fun `a render already small enough is served as-is rather than re-encoded larger`() {
+  test("a render already small enough is served as-is rather than re-encoded larger") {
     // Re-encoding costs CPU and can *grow* a tightly-packed PNG. This lane exists to cut bytes, so
     // it must never ship more of them than the render it replaces.
     val source = png(120, 120)
@@ -324,8 +231,7 @@ class ServeHeroImagesTest {
     assertEquals(120, decode(thumb.bytes).width, "and never upscaled")
   }
 
-  @Test
-  fun `grid thumbnails are content-addressed, so their URLs can be cached forever`() {
+  test("grid thumbnails are content-addressed, so their URLs can be cached forever") {
     val thumbs = ServeHeroImages()
     val a = thumbs.bakeGridThumb(png(600, 600), crop = null)!!
     val again = thumbs.bakeGridThumb(png(600, 600), crop = null)!!
@@ -335,8 +241,7 @@ class ServeHeroImagesTest {
     assertEquals("\"${a.hash}\"", a.etag, "the ETag is the content hash")
   }
 
-  @Test
-  fun `baking a grid thumbnail reads local pixels and never the render lane`() {
+  test("baking a grid thumbnail reads local pixels and never the render lane") {
     // The catalog page bakes one of these per card while building its HTML, on the request thread.
     // `render` fetches a cold preview over the network, so a page build that reached it would turn
     // into dozens of serial round-trips — the whole reason this lane is on `bakedRender`.
@@ -347,8 +252,7 @@ class ServeHeroImagesTest {
     assertEquals(0, host.renders, "building a page never reaches the fetching lane")
   }
 
-  @Test
-  fun `a card with no pixels yet gains a thumbnail once they land`() {
+  test("a card with no pixels yet gains a thumbnail once they land") {
     // Images are filled in after a catalog loads. A miss must not be memoised, or a card that was
     // cold on the first page build would stay full-resolution until the catalog is republished.
     val thumbs = ServeHeroImages()
@@ -358,8 +262,85 @@ class ServeHeroImagesTest {
     assertNotNull(thumbs.gridThumbFor(host, "hero", crop = null), "picked up on the next build")
   }
 
-  @Test
-  fun `undecodable pixels bake to no thumbnail so the card keeps the render lane`() {
+  test("undecodable pixels bake to no thumbnail so the card keeps the render lane") {
     assertNull(ServeHeroImages().bakeGridThumb("not a png".encodeToByteArray(), crop = null))
   }
+}
+
+/** A host that counts how many times its render lane was asked for the hero's bytes. */
+private class CountingHost(private val bytes: ByteArray) : ServeHost {
+  override val previews = listOf(ServePreview(id = "hero", label = "Hero"))
+  override val label = "counting"
+  var renders = 0
+
+  /**
+   * Pixels already on disk, as [bakedRender] answers them — null models a card whose image the
+   * catalog hasn't filled in yet. Deliberately separate from [bytes]: the grid lane must be shown
+   * to read *this*, never the render lane, which would fetch.
+   */
+  var baked: ByteArray? = null
+
+  override fun render(previewId: String, overrides: PreviewOverrides): RenderOutcome {
+    renders++
+    return if (previewId == "hero") RenderOutcome.Ok(bytes) else RenderOutcome.NotFound
+  }
+
+  override fun bakedRender(previewId: String, overrides: PreviewOverrides): RenderOutcome.Ok? =
+    baked?.takeIf { previewId == "hero" }?.let { RenderOutcome.Ok(it) }
+
+  override fun subscribeStream(
+    previewId: String,
+    overrides: PreviewOverrides,
+    codec: StreamCodec?,
+    maxFps: Int?,
+    onUnavailable: ((String) -> Unit)?,
+    onFrame: (StreamFrameParams) -> Unit,
+  ): StreamHandle? = null
+
+  override fun activeStreamCount(): Int = 0
+
+  override fun close() {}
+}
+
+private fun png(width: Int, height: Int, paint: (BufferedImage) -> Unit = {}): ByteArray {
+  val img = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
+  val g = img.createGraphics()
+  // A gradient, not a flat fill: a flat image compresses to nothing, which would make the
+  // "smaller than the source" assertion vacuous.
+  for (y in 0 until height) {
+    for (x in 0 until width) {
+      img.setRGB(x, y, Color(x * 7 % 256, y * 11 % 256, (x + y) % 256).rgb)
+    }
+  }
+  g.dispose()
+  paint(img)
+  val out = ByteArrayOutputStream()
+  ImageIO.write(img, "png", out)
+  return out.toByteArray()
+}
+
+private fun decode(bytes: ByteArray): BufferedImage = ImageIO.read(ByteArrayInputStream(bytes))!!
+
+/**
+ * A render-shaped image: flat panels on a plain surface, which is how a real preview compresses.
+ * [png]'s per-pixel gradient is deliberately the opposite — incompressible noise — which makes it
+ * the right source for "does the bake shrink it" but the wrong one anywhere the *chosen* encoding
+ * matters: a modest downscale of pure noise can legitimately encode larger than the original, and
+ * the bake then keeps the original (see `a render already small enough…`).
+ */
+private fun uiPng(width: Int, height: Int): ByteArray {
+  val img = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
+  val g = img.createGraphics()
+  g.color = Color(250, 250, 250)
+  g.fillRect(0, 0, width, height)
+  var row = 0
+  while (row * height / 10 < height) {
+    g.color = Color(30 + row * 37 % 200, 60 + row * 53 % 180, 90 + row * 29 % 160)
+    g.fillRect(width / 10, row * height / 10 + height / 40, width * 8 / 10, height / 16)
+    row++
+  }
+  g.dispose()
+  val out = ByteArrayOutputStream()
+  ImageIO.write(img, "png", out)
+  return out.toByteArray()
 }

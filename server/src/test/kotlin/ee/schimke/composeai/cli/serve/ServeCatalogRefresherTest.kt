@@ -1,26 +1,13 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class ServeCatalogRefresherTest {
-
-  private fun entry(system: String = "compose-m3") =
-    ServeCatalogRefresher.Entry(
-      system = system,
-      repo = "yschimke/compose-ai-tools",
-      branch = "design-artifacts/$system",
-    )
-
-  /** What the store hands back for a catalog that registered. */
-  private fun ok(incomplete: Boolean = false) =
-    ServeCatalogStore.Result.Ok("compose-m3", 1, "trusted", incomplete = incomplete)
-
-  @Test
-  fun `reloads only when the branch head changes`() {
+val ServeCatalogRefresherTest by testSuite {
+  test("reloads only when the branch head changes") {
     val head = ConcurrentHashMap(mapOf("compose-m3" to "aaaaaaa"))
     val reloads = mutableListOf<String>()
     val r =
@@ -45,8 +32,7 @@ class ServeCatalogRefresherTest {
     r.close()
   }
 
-  @Test
-  fun `manual refresh reports whether a later version was found`() {
+  test("manual refresh reports whether a later version was found") {
     var head = "aaaaaaa"
     val reloads = mutableListOf<String>()
     val r =
@@ -70,8 +56,7 @@ class ServeCatalogRefresherTest {
     r.close()
   }
 
-  @Test
-  fun `a failed reload keeps the old head and retries next tick`() {
+  test("a failed reload keeps the old head and retries next tick") {
     var head = "aaaaaaa"
     var succeed = false
     val reloads = AtomicInteger(0)
@@ -100,8 +85,7 @@ class ServeCatalogRefresherTest {
     r.close()
   }
 
-  @Test
-  fun `an unresolvable head is skipped, never reloading`() {
+  test("an unresolvable head is skipped, never reloading") {
     val reloads = AtomicInteger(0)
     val r =
       ServeCatalogRefresher(
@@ -121,8 +105,7 @@ class ServeCatalogRefresherTest {
     r.close()
   }
 
-  @Test
-  fun `seedInitialHeads prevents reloading an unchanged branch on the first tick`() {
+  test("seedInitialHeads prevents reloading an unchanged branch on the first tick") {
     val reloads = AtomicInteger(0)
     val r =
       ServeCatalogRefresher(
@@ -145,8 +128,7 @@ class ServeCatalogRefresherTest {
     r.close()
   }
 
-  @Test
-  fun `a catalog that failed at startup retries without a branch change`() {
+  test("a catalog that failed at startup retries without a branch change") {
     var succeed = false
     val reloads = AtomicInteger(0)
     val r =
@@ -174,8 +156,7 @@ class ServeCatalogRefresherTest {
     r.close()
   }
 
-  @Test
-  fun `each catalog is tracked independently`() {
+  test("each catalog is tracked independently") {
     val heads = ConcurrentHashMap(mapOf("compose-m3" to "a1", "cadence" to "c1"))
     val reloads = mutableListOf<String>()
     val r =
@@ -199,8 +180,7 @@ class ServeCatalogRefresherTest {
     r.close()
   }
 
-  @Test
-  fun `an incomplete reload keeps being retried until it comes back complete`() {
+  test("an incomplete reload keeps being retried until it comes back complete") {
     // The catalog IS the new revision — it registered and it is serving. What it is not is settled:
     // something optional could not be fetched *right now*. Recording the head here is what used to
     // make that permanent, so one throttled request cost a catalog its issue index, or its whole
@@ -234,8 +214,7 @@ class ServeCatalogRefresherTest {
     r.close()
   }
 
-  @Test
-  fun `an incomplete reload still reports that the catalog was updated`() {
+  test("an incomplete reload still reports that the catalog was updated") {
     // It withholds the head, not the truth: the catalog really is the newer revision, and a manual
     // refresh that answered FAILED would tell an operator their catalog had not moved when it had.
     val r =
@@ -250,8 +229,7 @@ class ServeCatalogRefresherTest {
     r.close()
   }
 
-  @Test
-  fun `an invalidation arriving before the startup seed survives it`() {
+  test("an invalidation arriving before the startup seed survives it") {
     // The post-publish lanes run on their own executor while the startup loader is still working
     // through the other catalogs, and `seedInitialHeads` only runs once every load has finished.
     // So the invalidation lands on an empty head map — nothing to forget — and the seed that
@@ -279,8 +257,7 @@ class ServeCatalogRefresherTest {
     r.close()
   }
 
-  @Test
-  fun `an invalidation arriving while the seed resolves a head survives it`() {
+  test("an invalidation arriving while the seed resolves a head survives it") {
     // One level in from the test above: the mark is not lost because it was never left, but because
     // it was *consumed too early*. `headResolver` is a `git ls-remote` — the widest window in this
     // class — and a post-publish lane reporting a throttle while the seed is blocked in it must
@@ -318,8 +295,7 @@ class ServeCatalogRefresherTest {
     r.close()
   }
 
-  @Test
-  fun `an invalidation arriving while a reload runs is not overwritten by its head`() {
+  test("an invalidation arriving while a reload runs is not overwritten by its head") {
     // The same window on the poller. The load comes back complete — it read everything it needed —
     // but a post-publish lane for the same revision failed while it ran, so the head must not be
     // recorded even though nothing about the load itself was incomplete.
@@ -352,8 +328,7 @@ class ServeCatalogRefresherTest {
     r.close()
   }
 
-  @Test
-  fun `an incomplete refresh before the startup seed is not settled by it`() {
+  test("an incomplete refresh before the startup seed is not settled by it") {
     // The admin refresh route is live while `InitialCatalogLoader` is still working through the
     // other catalogs, and the seed only runs once they all finish. So a catalog that booted
     // complete — and is therefore still in the loader's `loaded` set — can be refreshed
@@ -393,3 +368,14 @@ class ServeCatalogRefresherTest {
     r.close()
   }
 }
+
+private fun entry(system: String = "compose-m3") =
+  ServeCatalogRefresher.Entry(
+    system = system,
+    repo = "yschimke/compose-ai-tools",
+    branch = "design-artifacts/$system",
+  )
+
+/** What the store hands back for a catalog that registered. */
+private fun ok(incomplete: Boolean = false) =
+  ServeCatalogStore.Result.Ok("compose-m3", 1, "trusted", incomplete = incomplete)

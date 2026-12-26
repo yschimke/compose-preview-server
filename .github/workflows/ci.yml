@@ -174,7 +174,7 @@ jobs:
         with:
           rw-token: ${{ github.event_name == 'push' && (secrets.BUILDFETCH_COMPOSEAI_GRADLE_REMOTE_CACHE_TOKEN || secrets.BUILDFETCH_GRADLE_REMOTE_CACHE_TOKEN) || '' }}
           ro-token: ${{ secrets.BUILDFETCH_COMPOSEAI_GRADLE_REMOTE_CACHE_TOKEN_RO || secrets.BUILDFETCH_GRADLE_REMOTE_CACHE_TOKEN_RO }}
-      - run: ./gradlew :server:test -Pcomposeai.testForks=4
+      - run: ./gradlew :server:test
 
   # The check the "Protect Main" ruleset requires and Renovate's automerge waits on -- the ONLY CI
   # check it requires, so it is the verdict for every job in this workflow, not just the Gradle
@@ -292,7 +292,7 @@ jobs:
           set -euo pipefail
           tests=()
           while IFS= read -r name; do
-            tests+=(--tests "*${name}")
+            tests+=(--tests "*${name}*")
           done < <(
             {
               echo "RemoteNativeRenderProofTest"
@@ -302,7 +302,7 @@ jobs:
           )
           echo "Running ${#tests[@]} test filters: ${tests[*]}"
           ./gradlew -PcomposeUiBuilderDir=.compose-ui-builder -PuiBuilderRemoteCompose=true \
-            -Pcomposeai.testForks=4 :server:test "${tests[@]}"
+            :server:test "${tests[@]}"
 
   selector-fixtures:
     runs-on: ubuntu-latest

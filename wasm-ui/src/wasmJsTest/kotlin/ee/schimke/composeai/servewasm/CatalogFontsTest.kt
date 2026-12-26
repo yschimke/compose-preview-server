@@ -1,6 +1,6 @@
 package ee.schimke.composeai.servewasm
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -9,10 +9,8 @@ import kotlin.test.assertTrue
  * a browser, and the rule that matters most is the fail-soft one: a dropped face looks like a
  * working render, so nothing else in the system will report it.
  */
-class CatalogFontsTest {
-
-  @Test
-  fun `a well-formed manifest flattens to its faces`() {
+val CatalogFontsTest by testSuite {
+  test("a well-formed manifest flattens to its faces") {
     val faces =
       parseFontsManifest(
         """
@@ -32,8 +30,7 @@ class CatalogFontsTest {
     assertEquals(listOf(false, false, true), faces.map { it.italic })
   }
 
-  @Test
-  fun `one malformed family does not cost the others`() {
+  test("one malformed family does not cost the others") {
     // The regression this test exists for. `.jsonPrimitive` / `.jsonArray` THROW on a wrong-typed
     // element, and the only `runCatching` in this path wraps the whole call in `loadCatalogFonts` —
     // so a single family whose `name` was an object, or whose `fonts` was not an array, collapsed
@@ -60,8 +57,7 @@ class CatalogFontsTest {
     }
   }
 
-  @Test
-  fun `a malformed weight or italic falls back rather than dropping the face`() {
+  test("a malformed weight or italic falls back rather than dropping the face") {
     val faces =
       parseFontsManifest(
         """{"families":[{"role":"default","name":"R","fonts":[
@@ -72,8 +68,7 @@ class CatalogFontsTest {
     assertEquals(false, faces.single().italic)
   }
 
-  @Test
-  fun `an entry without a role or a file is skipped`() {
+  test("an entry without a role or a file is skipped") {
     // Both are load-bearing: the role is how a face is looked up, and the file is what is fetched.
     // A face missing either cannot be used, so it is dropped rather than half-registered.
     assertEquals(
@@ -94,8 +89,7 @@ class CatalogFontsTest {
     )
   }
 
-  @Test
-  fun `unparseable or unexpected json yields nothing rather than throwing`() {
+  test("unparseable or unexpected json yields nothing rather than throwing") {
     // `loadCatalogFonts` turns an empty manifest into today's bundled-font behaviour, which is the
     // correct degradation. Throwing would not be.
     assertEquals(emptyList(), parseFontsManifest("not json at all"))

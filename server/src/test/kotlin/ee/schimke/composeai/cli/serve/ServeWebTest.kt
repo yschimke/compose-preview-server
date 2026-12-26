@@ -1,8 +1,8 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.RemoteNamedValue
 import ee.schimke.composeai.data.remotecompose.RemoteComposeKnobDeclaration
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -15,35 +15,8 @@ import kotlinx.serialization.json.buildJsonObject
  * landing grid (one card per component), and the viewer grows a `.cp-axes-tree` subtree of links to
  * the component's other renders in the same theme. Stateless previews are untouched.
  */
-class ServeWebTest {
-
-  private fun jsonProps(vararg entries: Pair<String, String>): JsonObject = buildJsonObject {
-    for ((key, value) in entries) put(key, JsonPrimitive(value))
-  }
-
-  /**
-   * A themed, state-bearing preview (the id carries the theme token so the grid's theme swap pairs
-   * it).
-   */
-  private fun preview(slug: String, state: String, theme: String) =
-    ServePreview(
-      id = "${slug}__ideal__${state}__${theme}",
-      label = slug,
-      state = state,
-      theme = theme,
-    )
-
-  // A checkbox with a default + an unchecked render, each in light and dark.
-  private val checkbox =
-    listOf(
-      preview("checkbox", "default", "light"),
-      preview("checkbox", "default", "dark"),
-      preview("checkbox", "unchecked", "light"),
-      preview("checkbox", "unchecked", "dark"),
-    )
-
-  @Test
-  fun `catalog component ids become readable labels without changing preview routes`() {
+val ServeWebTest by testSuite {
+  test("catalog component ids become readable labels without changing preview routes") {
     val previews =
       listOf(
           "appcard" to "AppCard",
@@ -82,8 +55,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `the grid folds a non-default state into the default card`() {
+  test("the grid folds a non-default state into the default card") {
     val html = ServeWeb.landingPage("compose-m3", checkbox, token = "t", basePath = "/compose-m3")
 
     // Exactly one card — the default (a light/dark swap card), no separate 'unchecked' card.
@@ -92,8 +64,7 @@ class ServeWebTest {
     assertFalse(html.contains("unchecked"), "the non-default state is folded out of the grid")
   }
 
-  @Test
-  fun `the viewer renders a same-theme state switcher with the current state active`() {
+  test("the viewer renders a same-theme state switcher with the current state active") {
     val current = checkbox[0] // default, light
     val html =
       ServeWeb.viewerPage(current, token = "t", basePath = "/compose-m3", siblings = checkbox)
@@ -119,8 +90,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `a single-state component renders no switcher`() {
+  test("a single-state component renders no switcher") {
     val button = listOf(preview("button", "default", "light"), preview("button", "default", "dark"))
     val html =
       ServeWeb.viewerPage(button[0], token = "t", basePath = "/compose-m3", siblings = button)
@@ -131,50 +101,7 @@ class ServeWebTest {
     )
   }
 
-  // A component whose non-default states are published untagged on the light lane while their dark
-  // twins carry the theme: the shape an `@OverrideVariant` matrix exports (the synthetic capture
-  // inherits the base `@Preview`'s `uiMode` but not its `name`).
-  private val mixedTagging =
-    listOf(
-      ServePreview(
-        "button-filled__ideal__default__light",
-        "Filled",
-        state = "default",
-        theme = "light",
-      ),
-      ServePreview(
-        "button-filled__ideal__default__dark",
-        "Filled",
-        state = "default",
-        theme = "dark",
-      ),
-      ServePreview("button-filled__ideal__xs", "Filled", state = "xs"),
-      ServePreview("button-filled__ideal__xs__dark", "Filled", state = "xs", theme = "dark"),
-      ServePreview("button-filled__ideal__xl-square", "Filled", state = "xl-square"),
-      ServePreview(
-        "button-filled__ideal__xl-square__dark",
-        "Filled",
-        state = "xl-square",
-        theme = "dark",
-      ),
-    )
-
-  // An exhaustively drawn kit set: two cells a reader browses by, and one of the eighty-eight that
-  // exist to be compared against a kit node rather than navigated to.
-  private val exhaustive =
-    listOf(
-      ServePreview("progress__ideal__default", "Progress", state = "default"),
-      ServePreview("progress__ideal__disabled", "Progress", state = "disabled"),
-      ServePreview(
-        "progress__ideal__segments-13-small-stroke",
-        "Progress",
-        state = "segments-13-small-stroke",
-        secondary = true,
-      ),
-    )
-
-  @Test
-  fun `a second-tier cell stays out of the component subtree`() {
+  test("a second-tier cell stays out of the component subtree") {
     val html =
       ServeWeb.viewerPage(
         exhaustive[0],
@@ -191,8 +118,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `a second-tier cell reached by its own link still says where it is`() {
+  test("a second-tier cell reached by its own link still says where it is") {
     // The whole point of the tier is that the render stays addressable — a kit page links straight
     // to it — so the page it lands on has to be a page, tree and all, not a dead end.
     val html =
@@ -214,8 +140,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `the state switcher reaches untagged siblings from the primary-lane default`() {
+  test("the state switcher reaches untagged siblings from the primary-lane default") {
     val current = mixedTagging[0] // default, light
     val html =
       ServeWeb.viewerPage(current, token = "t", basePath = "/m3-catalog", siblings = mixedTagging)
@@ -233,8 +158,7 @@ class ServeWebTest {
     assertFalse(nav.contains("__xs__dark"), "the dark twin stays out of the light lane")
   }
 
-  @Test
-  fun `an untagged render links back to the primary-lane default`() {
+  test("an untagged render links back to the primary-lane default") {
     val current = mixedTagging[2] // xs, untagged
     val html =
       ServeWeb.viewerPage(current, token = "t", basePath = "/m3-catalog", siblings = mixedTagging)
@@ -248,8 +172,7 @@ class ServeWebTest {
     assertFalse(nav.contains("__dark"), "an untagged render stays on the primary lane")
   }
 
-  @Test
-  fun `the dark lane of a mixed-tagging component keeps only its dark siblings`() {
+  test("the dark lane of a mixed-tagging component keeps only its dark siblings") {
     val current = mixedTagging[1] // default, dark
     val html =
       ServeWeb.viewerPage(current, token = "t", basePath = "/m3-catalog", siblings = mixedTagging)
@@ -263,8 +186,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `a state named dark is not mistaken for a theme`() {
+  test("a state named dark is not mistaken for a theme") {
     // An unthemed component may call a state `dark`; reading the lane off the raw id would misfile
     // it and make it unreachable.
     val toggle =
@@ -282,8 +204,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `the variant switcher pairs a themed default with an untagged props sibling`() {
+  test("the variant switcher pairs a themed default with an untagged props sibling") {
     // The props-family key needs the same theme normalisation as the state key: the family check
     // runs before the lane comparison, so without it the lanes agreeing never gets to matter.
     val mixed =
@@ -306,8 +227,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `on a dark-first system an untagged render lanes with dark`() {
+  test("on a dark-first system an untagged render lanes with dark") {
     // Wear catalogs draw for a black watch face, so their untagged renders are the DARK lane — the
     // same rule the stage backing already uses (`bgTheme`), applied to switcher grouping.
     val wear =
@@ -324,8 +244,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `the state switcher stays within the current variant axis, not just the slug`() {
+  test("the state switcher stays within the current variant axis, not just the slug") {
     // Button/Filled varies on both a state axis and a content-props axis, all sharing the
     // `button-filled` slug, so keying on slug alone would cross-link them.
     val labelDefault =
@@ -386,8 +305,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `a plain stateless catalog renders grid and viewer unchanged`() {
+  test("a plain stateless catalog renders grid and viewer unchanged") {
     val plain =
       listOf(
         ServePreview(id = "com.example.Red", label = "Red"),
@@ -404,8 +322,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `spatial viewer loads only for a preview with a scene`() {
+  test("spatial viewer loads only for a preview with a scene") {
     val spatial = ServePreview(id = "com.example.Xr", label = "XR preview", spatial = true)
     val html =
       ServeWeb.viewerPage(
@@ -433,8 +350,7 @@ class ServeWebTest {
    * opaque (`alpha: false`) so `Transparent` is never seen, and zoom never sizes `cp-spatial-view`,
    * so they are omitted.
    */
-  @Test
-  fun `the stage view group is withheld from a spatial preview`() {
+  test("the stage view group is withheld from a spatial preview") {
     val spatial =
       ServeWeb.viewerPage(
         ServePreview(id = "com.example.Xr", label = "XR preview", spatial = true),
@@ -453,54 +369,7 @@ class ServeWebTest {
     assertTrue(flat.contains("Fit width"), flat)
   }
 
-  // Button/Filled with its default render plus two props-axis variants (an RTL render and an ar-XB
-  // pseudo-locale), each in light + dark — the shape the compose-m3 catalog folds via `variants`.
-  private val buttonVariants =
-    listOf(
-      ServePreview(
-        "button-filled__ideal__default__light",
-        "Filled",
-        state = "default",
-        theme = "light",
-      ),
-      ServePreview(
-        "button-filled__ideal__default__dark",
-        "Filled",
-        state = "default",
-        theme = "dark",
-      ),
-      ServePreview(
-        "button-filled__ideal__default__light__direction-rtl",
-        "Filled · RTL",
-        state = "default",
-        theme = "light",
-        props = jsonProps("direction" to "rtl"),
-      ),
-      ServePreview(
-        "button-filled__ideal__default__dark__direction-rtl",
-        "Filled · RTL",
-        state = "default",
-        theme = "dark",
-        props = jsonProps("direction" to "rtl"),
-      ),
-      ServePreview(
-        "button-filled__ideal__default__light__locale-ar-xb",
-        "Filled · ar-XB",
-        state = "default",
-        theme = "light",
-        props = jsonProps("locale" to "ar-XB"),
-      ),
-      ServePreview(
-        "button-filled__ideal__default__dark__locale-ar-xb",
-        "Filled · ar-XB",
-        state = "default",
-        theme = "dark",
-        props = jsonProps("locale" to "ar-XB"),
-      ),
-    )
-
-  @Test
-  fun `the grid folds props variants into the default card`() {
+  test("the grid folds props variants into the default card") {
     val html =
       ServeWeb.landingPage("compose-m3", buttonVariants, token = "t", basePath = "/compose-m3")
 
@@ -511,8 +380,7 @@ class ServeWebTest {
     assertFalse(html.contains("locale-ar-xb"), "the locale variant is folded out of the grid")
   }
 
-  @Test
-  fun `the viewer renders a same-theme variant switcher with the current variant active`() {
+  test("the viewer renders a same-theme variant switcher with the current variant active") {
     val current = buttonVariants[0] // default, light
     val html =
       ServeWeb.viewerPage(current, token = "t", basePath = "/compose-m3", siblings = buttonVariants)
@@ -537,8 +405,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `a component with no props variants renders no variant switcher`() {
+  test("a component with no props variants renders no variant switcher") {
     val plain =
       listOf(
         ServePreview("button__ideal__default__light", "button", state = "default", theme = "light"),
@@ -552,8 +419,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `viewer advertises its rendered png to link unfurlers`() {
+  test("viewer advertises its rendered png to link unfurlers") {
     val html =
       ServeWeb.viewerPage(
         preview = ServePreview("red", "Red & \"Blue\""),
@@ -594,8 +460,7 @@ class ServeWebTest {
   }
 
   /** Declared dimensions let an unfurler lay out the card without fetching the image first. */
-  @Test
-  fun `a known image size is declared, and sizes the card honestly`() {
+  test("a known image size is declared, and sizes the card honestly") {
     fun viewerWith(w: Int?, h: Int?): String =
       ServeWeb.viewerPage(
         preview = ServePreview("red", "Red"),
@@ -638,8 +503,7 @@ class ServeWebTest {
    * Size alone isn't enough: a large-image card is ~1.91:1 and crops to fill, so a portrait render
    * shows only a horizontal band.
    */
-  @Test
-  fun `a large card is claimed only for a shape that can fill one`() {
+  test("a large card is claimed only for a shape that can fill one") {
     fun cardFor(w: Int, h: Int): String {
       val html =
         ServeWeb.viewerPage(
@@ -673,8 +537,7 @@ class ServeWebTest {
   }
 
   /** Every page carries the site icon links, or unfurl cards show a generic globe. */
-  @Test
-  fun `every page advertises the site icon`() {
+  test("every page advertises the site icon") {
     val html = ServeWeb.viewerPage(preview = ServePreview("red", "Red"), token = "unused")
 
     assertTrue(
@@ -688,8 +551,7 @@ class ServeWebTest {
   }
 
   /** The front door names itself consistently in the tab and the Open Graph block. */
-  @Test
-  fun `the front door's tab and card agree on its name`() {
+  test("the front door's tab and card agree on its name") {
     val html =
       ServeWeb.homeIndexPage(
         systems = emptyList(),
@@ -703,31 +565,11 @@ class ServeWebTest {
     assertTrue(html.contains("<meta name=\"twitter:title\" content=\"Design systems\">"), html)
   }
 
-  private fun builderSystem(id: String) =
-    ServeWeb.HomeSystem(
-      system = id,
-      title = id,
-      subtitle = null,
-      previewCount = 1,
-      trust = null,
-      heroPreviewId = null,
-    )
-
-  private fun builderHome(invite: ServeWeb.UiBuilderInvite?, componentBrowser: Boolean = false) =
-    ServeWeb.homeIndexPage(
-      listOf(builderSystem("m3-catalog"), builderSystem("plain")),
-      token = "unused",
-      isPublic = true,
-      uiBuilder = invite,
-      componentBrowser = componentBrowser,
-    )
-
   /**
    * The header offers the builder once, to visitors whose credential the create route accepts, on a
    * host that runs it for a listed catalog.
    */
-  @Test
-  fun `the front-door header offers the UI builder to a permitted visitor`() {
+  test("the front-door header offers the UI builder to a permitted visitor") {
     val html =
       builderHome(
         ServeWeb.UiBuilderInvite(
@@ -749,8 +591,7 @@ class ServeWebTest {
     assertFalse(html.contains("?catalog="), html)
   }
 
-  @Test
-  fun `the front-door builder link uses its configured editor origin and preserves the token`() {
+  test("the front-door builder link uses its configured editor origin and preserves the token") {
     val html =
       ServeWeb.homeIndexPage(
         listOf(builderSystem("m3-catalog")),
@@ -775,8 +616,7 @@ class ServeWebTest {
   }
 
   /** A host whose builder serves none of the listed catalogs has nothing to offer from here. */
-  @Test
-  fun `no header builder link when the builder serves no listed catalog`() {
+  test("no header builder link when the builder serves no listed catalog") {
     val html =
       builderHome(
         ServeWeb.UiBuilderInvite(systems = setOf("elsewhere"), signedIn = true, permitted = true),
@@ -786,8 +626,7 @@ class ServeWebTest {
   }
 
   /** A signed-in visitor without the write capability gets an explanation rather than nothing. */
-  @Test
-  fun `a visitor without access gets the reason rather than an absence`() {
+  test("a visitor without access gets the reason rather than an absence") {
     val html =
       builderHome(
         ServeWeb.UiBuilderInvite(
@@ -813,8 +652,7 @@ class ServeWebTest {
   }
 
   /** Creating a design is a write, so an anonymous visitor is offered the header's sign-in only. */
-  @Test
-  fun `a signed-out visitor is offered no builder action at all`() {
+  test("a signed-out visitor is offered no builder action at all") {
     val html =
       builderHome(
         ServeWeb.UiBuilderInvite(
@@ -831,8 +669,7 @@ class ServeWebTest {
   }
 
   /** Catalog mode is for browsing components, not authoring against them — as with the compare. */
-  @Test
-  fun `component-browser mode drops the builder action`() {
+  test("component-browser mode drops the builder action") {
     val html =
       builderHome(
         ServeWeb.UiBuilderInvite(
@@ -850,8 +687,7 @@ class ServeWebTest {
    * The front door's search covers both the catalog cards and the cross-catalog component index
    * (the command palette's), since cards don't name their components.
    */
-  @Test
-  fun `the front-door search reaches component names, and collapses into the bar`() {
+  test("the front-door search reaches component names, and collapses into the bar") {
     val html =
       ServeWeb.homeIndexPage(
         listOf(builderSystem("m3-catalog")),
@@ -883,8 +719,7 @@ class ServeWebTest {
   }
 
   /** The design comparison is offered on the front door, not only on a catalog's landing. */
-  @Test
-  fun `a front-door card offers the comparison, named after the tool the catalog names`() {
+  test("a front-door card offers the comparison, named after the tool the catalog names") {
     fun system(id: String, compares: Boolean, tool: String?) =
       ServeWeb.HomeSystem(
         system = id,
@@ -941,8 +776,7 @@ class ServeWebTest {
    * The paired catalog's comparison, on the card (`docs/design/COMPARE_NAVIGATION.md` §1): e.g.
    * `remote-m3` vs `wear-m3-catalog`, adjacent cards with nothing saying they were a pair.
    */
-  @Test
-  fun `a front-door card offers the paired catalog's comparison, named after the sibling`() {
+  test("a front-door card offers the paired catalog's comparison, named after the sibling") {
     fun system(id: String, sibling: ServeWeb.ParallelComparison?) =
       ServeWeb.HomeSystem(
         system = id,
@@ -997,8 +831,7 @@ class ServeWebTest {
    * Several catalogs may name the same tool, so each chip's accessible name carries its catalog;
    * otherwise a link list or voice command can't tell them apart.
    */
-  @Test
-  fun `front-door comparison links are told apart by catalog, keeping their visible text`() {
+  test("front-door comparison links are told apart by catalog, keeping their visible text") {
     fun system(id: String, title: String) =
       ServeWeb.HomeSystem(
         system = id,
@@ -1042,8 +875,7 @@ class ServeWebTest {
   }
 
   /** The token has to ride the compare link too, or a gated box 403s the destination. */
-  @Test
-  fun `the front door's comparison link carries the token on a gated box`() {
+  test("the front door's comparison link carries the token on a gated box") {
     val system =
       ServeWeb.HomeSystem(
         system = "compose-m3",
@@ -1061,8 +893,7 @@ class ServeWebTest {
   }
 
   /** Catalog mode strips format comparisons from landings, so the front door agrees. */
-  @Test
-  fun `catalog mode offers no comparison on the front door`() {
+  test("catalog mode offers no comparison on the front door") {
     val system =
       ServeWeb.HomeSystem(
         system = "compose-m3",
@@ -1089,8 +920,7 @@ class ServeWebTest {
    * The chip is inside the card, so the card can't be one `<a>` (no nested links); the tile stays
    * one click target via the title link's stretched overlay.
    */
-  @Test
-  fun `the front door's card is a div whose title links, with the chip outside that link`() {
+  test("the front door's card is a div whose title links, with the chip outside that link") {
     val html =
       ServeWeb.homeIndexPage(
         listOf(
@@ -1125,8 +955,7 @@ class ServeWebTest {
     assertFalse(html.contains("cp-sys-cell"), html)
   }
 
-  @Test
-  fun `the front door advertises lazy global component search only when catalogs exist`() {
+  test("the front door advertises lazy global component search only when catalogs exist") {
     val system =
       ServeWeb.HomeSystem(
         system = "compose-m3",
@@ -1146,8 +975,7 @@ class ServeWebTest {
     assertFalse(empty.contains("data-cp-global-components"), empty)
   }
 
-  @Test
-  fun `global component search collapses catalog render variants like the landing grid`() {
+  test("global component search collapses catalog render variants like the landing grid") {
     val entries =
       ServeWeb.componentSearchEntries(
         listOf(
@@ -1180,8 +1008,7 @@ class ServeWebTest {
    * knobs, theme), so they belong together. Order: what specifies this render, what the other
    * implementation does, then the ways this one can be drawn.
    */
-  @Test
-  fun `the comparison destinations are one menu, in reading order`() {
+  test("the comparison destinations are one menu, in reading order") {
     val preview =
       ServePreview(
         id = "widget.Chip",
@@ -1232,8 +1059,7 @@ class ServeWebTest {
    * `role="group" aria-label="Renderer"`. A Remote Compose preview with `--github-auth` serves both
    * at once.
    */
-  @Test
-  fun `the sign-in affordance is never joined to the renderer caret`() {
+  test("the sign-in affordance is never joined to the renderer caret") {
     val preview = ServePreview(id = "widget.Chip", label = "chip")
     val html =
       ServeWeb.viewerPage(
@@ -1255,8 +1081,7 @@ class ServeWebTest {
     assertFalse(html.contains("cp-renderer-more"), "and there is no caret segment: $html")
   }
 
-  @Test
-  fun `the renderer combo lists every player with the unavailable ones disabled`() {
+  test("the renderer combo lists every player with the unavailable ones disabled") {
     // A Remote Compose preview on an Android daemon: camaelon-js, androidx-view and
     // androidx-embedded enabled; CMP Wasm, CMP Android and cmp-jvm disabled.
     val preview = ServePreview(id = "widget.Chip", label = "chip")
@@ -1341,8 +1166,7 @@ class ServeWebTest {
     assertFalse(html.contains("cp-detail-menu"), "one destination stays a link, not a menu")
   }
 
-  @Test
-  fun `a configured default player opens the viewer on it only where the preview enables it`() {
+  test("a configured default player opens the viewer on it only where the preview enables it") {
     val preview = ServePreview(id = "widget.Chip", label = "chip")
     fun page(enabled: List<String>, preferred: String?) =
       ServeWeb.viewerPage(
@@ -1376,8 +1200,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `a js-only host disables the server-side player options and offers no comparison`() {
+  test("a js-only host disables the server-side player options and offers no comparison") {
     // A static bundle carries the `.rc` (camaelon-js works client-side) but no daemon, so the
     // server-side lanes are disabled.
     val preview = ServePreview(id = "widget.Chip", label = "chip")
@@ -1406,8 +1229,7 @@ class ServeWebTest {
     assertFalse(html.contains("compare players"), "no comparison link with a single player")
   }
 
-  @Test
-  fun `cmp wasm backend gets its own iframe and mode`() {
+  test("cmp wasm backend gets its own iframe and mode") {
     val preview =
       ServePreview(
         id = "widget.Chip",
@@ -1443,8 +1265,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `a non-rc preview renders no backend selector`() {
+  test("a non-rc preview renders no backend selector") {
     val preview = ServePreview(id = "plain.Button", label = "button")
     val html =
       ServeWeb.viewerPage(
@@ -1456,8 +1277,7 @@ class ServeWebTest {
     assertFalse(html.contains("id=\"cp-lane-select\""), "no combo for a single-lane preview")
   }
 
-  @Test
-  fun `the viewer links the preview source when a source href is supplied`() {
+  test("the viewer links the preview source when a source href is supplied") {
     val preview = ServePreview(id = "plain.Button", label = "button", sourceFile = "src/main/A.kt")
     val html =
       ServeWeb.viewerPage(
@@ -1476,8 +1296,7 @@ class ServeWebTest {
     assertTrue(html.contains("title=\"src/main/A.kt\""), "source path shown as tooltip")
   }
 
-  @Test
-  fun `landing and viewer surface preview engagement counts`() {
+  test("landing and viewer surface preview engagement counts") {
     val previews =
       listOf(
         ServePreview(id = "plain.Button", label = "button"),
@@ -1517,8 +1336,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `home cards subtly surface catalog engagement`() {
+  test("home cards subtly surface catalog engagement") {
     val html =
       ServeWeb.homeIndexPage(
         systems =
@@ -1541,8 +1359,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `the viewer offers a prefilled issue link beside the source link`() {
+  test("the viewer offers a prefilled issue link beside the source link") {
     val preview = ServePreview(id = "plain.Button", label = "button", sourceFile = "src/main/A.kt")
     val html =
       ServeWeb.viewerPage(
@@ -1605,8 +1422,7 @@ class ServeWebTest {
     assertTrue(html.contains("<em>not</em> the preview server"), html)
   }
 
-  @Test
-  fun `the report form asks where the difference belongs, and files the answer as a label`() {
+  test("the report form asks where the difference belongs, and files the answer as a label") {
     val preview = ServePreview(id = "plain.Button", label = "button")
     val html =
       ServeWeb.viewerPage(
@@ -1638,8 +1454,7 @@ class ServeWebTest {
     assertTrue(html.contains("data-cp-sentence=\"Upstream: the framework"), html)
   }
 
-  @Test
-  fun `the report form chooses component-wide or exact-variant issue scope`() {
+  test("the report form chooses component-wide or exact-variant issue scope") {
     val preview = ServePreview(id = "button__ideal__large", label = "button")
     val locator =
       ServeIssueReport.locatorBlock(
@@ -1675,8 +1490,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `the report body carries a classification line pointing at the label`() {
+  test("the report body carries a classification line pointing at the label") {
     // Server-written in both the plain body and the template, pointing at the label rather than
     // pre-writing an answer that the label could contradict for a no-JS visitor.
     val body =
@@ -1691,8 +1505,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `the viewer links the figma node a preview is specified by`() {
+  test("the viewer links the figma node a preview is specified by") {
     val preview = ServePreview(id = "plain.Button", label = "button")
     val html =
       ServeWeb.viewerPage(
@@ -1717,8 +1530,7 @@ class ServeWebTest {
     assertTrue(html.contains("specified by — Contact chat"), "the tooltip names the reference")
   }
 
-  @Test
-  fun `the viewer offers the imported spec as a lane beside the renderers`() {
+  test("the viewer offers the imported spec as a lane beside the renderers") {
     val preview = ServePreview(id = "com.example.ProfileScreenPreview", label = "Profile")
     val html =
       ServeWeb.viewerPage(
@@ -1778,8 +1590,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `a static catalog's published typography offers the Typography layer but not Theme`() {
+  test("a static catalog's published typography offers the Typography layer but not Theme") {
     // Two lanes behind one layer: a published bundle's typography answers `.annotations` without a
     // daemon, but theme attributes need a live semantics tree, so that row stays off.
     val preview = ServePreview(id = "com.example.ProfileScreenPreview", label = "Profile")
@@ -1814,28 +1625,7 @@ class ServeWebTest {
     assertTrue(live.contains("id=\"cp-inspect-theme\""), live)
   }
 
-  /** A viewer page for one preview carrying a Figma reference with [match]. */
-  private fun chipHtmlFor(match: DesignReferenceMatch?): String {
-    val preview = ServePreview(id = "com.example.ProfileScreenPreview", label = "Profile")
-    return ServeWeb.viewerPage(
-      preview,
-      token = "t",
-      basePath = "/meshcore-mobile",
-      siblings = listOf(preview),
-      designReference =
-        DesignReference(
-          id = "contact-chat-figma",
-          previewId = preview.id,
-          label = "Contact chat",
-          raster = DesignReferenceRaster(path = "references/contact-chat-figma.png"),
-          source = DesignReferenceSource(provider = "figma"),
-          match = match,
-        ),
-    )
-  }
-
-  @Test
-  fun `the design-spec chip states the published match score`() {
+  test("the design-spec chip states the published match score") {
     val html = chipHtmlFor(DesignReferenceMatch(percent = 71.52, changedPercent = 29.7))
     // The chip states the score at rest.
     assertTrue(html.contains(">Figma 71.5%</button>"), "the chip states the score: $html")
@@ -1855,8 +1645,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `a preview with no published match has no stale tooltip to swap in`() {
+  test("a preview with no published match has no stale tooltip to swap in") {
     // Nothing to suppress: the chip already shows the plain provider label, and an off-baseline
     // tooltip there would announce a verdict that was never taken.
     val html = chipHtmlFor(null)
@@ -1864,8 +1653,7 @@ class ServeWebTest {
     assertFalse(html.contains("data-spec-chip-stale-tip"), html)
   }
 
-  @Test
-  fun `a disabled theme control keeps the published spec verdict at baseline`() {
+  test("a disabled theme control keeps the published spec verdict at baseline") {
     // Static viewers can't apply a URL-selected or remembered theme, so the score still describes
     // the baked pixels and must not be suppressed.
     val html = chipHtmlFor(DesignReferenceMatch(percent = 99.6))
@@ -1882,28 +1670,24 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `the match band colours the chip without deciding whether the number shows`() {
-    // Bands follow a real catalog's distribution (wear-m3-catalog median ~91, scored over drawn
-    // content), so `match` is 95 and up.
-    listOf(100.0 to "match", 95.0 to "match", 94.99 to "close", 85.0 to "close", 84.99 to "off")
-      .forEach { (percent, band) ->
-        val html = chipHtmlFor(DesignReferenceMatch(percent = percent))
-        assertTrue(
-          html.contains("data-spec-match=\"$band\""),
-          "$percent%% falls in the $band band: $html",
-        )
-        // Always printed, never hidden behind a "clean" threshold — suppressing it would make its
-        // absence ambiguous with "not scored".
-        assertTrue(
-          html.contains(">Figma ${"%.1f".format(java.util.Locale.ROOT, percent)}%</button>"),
-          "$percent%% is printed on the chip: $html",
-        )
-      }
+  for ((percent, band) in
+    listOf(100.0 to "match", 95.0 to "match", 94.99 to "close", 85.0 to "close", 84.99 to "off")) {
+    test("the match band colours the chip without deciding whether the number shows: $percent") {
+      val html = chipHtmlFor(DesignReferenceMatch(percent = percent))
+      assertTrue(
+        html.contains("data-spec-match=\"$band\""),
+        "$percent%% falls in the $band band: $html",
+      )
+      // Always printed, never hidden behind a "clean" threshold — suppressing it would make its
+      // absence ambiguous with "not scored".
+      assertTrue(
+        html.contains(">Figma ${"%.1f".format(java.util.Locale.ROOT, percent)}%</button>"),
+        "$percent%% is printed on the chip: $html",
+      )
+    }
   }
 
-  @Test
-  fun `a reference with no published score keeps the plain provider chip`() {
+  test("a reference with no published score keeps the plain provider chip") {
     // Catalogs without a published score degrade to the plain chip (the lane still scores live).
     val html = chipHtmlFor(null)
     assertTrue(html.contains(">Figma</button>"), "the chip is the bare provider name: $html")
@@ -1914,8 +1698,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `the spec lane offers diff triptych and slider beside the plain spec`() {
+  test("the spec lane offers diff triptych and slider beside the plain spec") {
     val preview = ServePreview(id = "com.example.ProfileScreenPreview", label = "Profile")
     val html =
       ServeWeb.viewerPage(
@@ -2000,8 +1783,7 @@ class ServeWebTest {
     assertTrue(formatCompare in 1 until viewer, "format-compare.js precedes viewer.js")
   }
 
-  @Test
-  fun `the viewer offers no spec lane when the catalog publishes no reference`() {
+  test("the viewer offers no spec lane when the catalog publishes no reference") {
     // Every catalog that has not adopted design-parity: no lane, no stage image, no mode radio.
     val preview = ServePreview(id = "plain.Button", label = "button")
     val html =
@@ -2021,8 +1803,7 @@ class ServeWebTest {
     assertFalse(html.contains("cp-spec-compare"), "no <cp-spec-compare> without a lane")
   }
 
-  @Test
-  fun `a non-figma design reference is still offered as a spec lane`() {
+  test("a non-figma design reference is still offered as a spec lane") {
     // design-parity's other adapters (a committed PNG bundle, an HTML export, Stitch) publish the
     // same canonical raster, so the lane is provider-neutral — only the chip's wording changes.
     val preview = ServePreview(id = "plain.Button", label = "button")
@@ -2048,8 +1829,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `the spec lane offers the compareWith sibling as a second source`() {
+  test("the spec lane offers the compareWith sibling as a second source") {
     // The cross-system pairing as a second source for the lane, not a second mode; the kit
     // reference stays the default.
     val preview = ServePreview(id = "remote.FilledRemoteButton", label = "filled")
@@ -2108,8 +1888,7 @@ class ServeWebTest {
     assertTrue(kitAt in 0 until parallelAt, "the imported spec is still the default pair")
   }
 
-  @Test
-  fun `a catalog with no parallel keeps exactly the lane it had`() {
+  test("a catalog with no parallel keeps exactly the lane it had") {
     // Most catalogs declare no `compareWith`: one source means no picker and no group heading.
     val preview = ServePreview(id = "plain.Button", label = "button")
     val html =
@@ -2137,8 +1916,7 @@ class ServeWebTest {
     assertTrue(html.contains("data-spec-src=\"/compose-m3/reference/"), "the carrier is intact")
   }
 
-  @Test
-  fun `the viewer renders no figma link when the catalog names no spec`() {
+  test("the viewer renders no figma link when the catalog names no spec") {
     // The common case: a catalog with no references, or whose references are HTML/PNG exports.
     val preview = ServePreview(id = "plain.Button", label = "button")
     val html =
@@ -2155,8 +1933,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `the viewer renders no report link without a report target`() {
+  test("the viewer renders no report link without a report target") {
     val preview = ServePreview(id = "plain.Button", label = "button")
     val html =
       ServeWeb.viewerPage(
@@ -2172,8 +1949,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `the viewer renders no source link without a source href`() {
+  test("the viewer renders no source link without a source href") {
     // A local / unprovenanced session (or a preview with no recorded source) passes sourceHref
     // null.
     val preview = ServePreview(id = "plain.Button", label = "button", sourceFile = "src/main/A.kt")
@@ -2187,8 +1963,7 @@ class ServeWebTest {
     assertFalse(html.contains("class=\"cp-source\""), "no source link when no href is supplied")
   }
 
-  @Test
-  fun `the viewer carries history attributes when the catalog has delivery provenance`() {
+  test("the viewer carries history attributes when the catalog has delivery provenance") {
     val html =
       ServeWeb.viewerPage(
         checkbox[0],
@@ -2212,8 +1987,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `the viewer omits history attributes without delivery provenance`() {
+  test("the viewer omits history attributes without delivery provenance") {
     // An uploaded bundle or local project has no branch to read history from. Emitting the
     // attributes anyway would ship a timeline that can only fail to load.
     val html = ServeWeb.viewerPage(checkbox[0], token = "t", basePath = "/compose-m3")
@@ -2222,8 +1996,7 @@ class ServeWebTest {
     assertFalse(html.contains("data-history-repo"))
   }
 
-  @Test
-  fun `a half-configured history is omitted rather than half-rendered`() {
+  test("a half-configured history is omitted rather than half-rendered") {
     // A timeline the visitor cannot click through to an old render is worse than no timeline.
     val html =
       ServeWeb.viewerPage(
@@ -2237,8 +2010,7 @@ class ServeWebTest {
     assertFalse(html.contains("data-history-url"))
   }
 
-  @Test
-  fun `an inline history payload is embedded for offline rendering`() {
+  test("an inline history payload is embedded for offline rendering") {
     val html =
       ServeWeb.viewerPage(
         checkbox[0],
@@ -2252,8 +2024,7 @@ class ServeWebTest {
     assertTrue(html.contains("""{"previews":{}}"""))
   }
 
-  @Test
-  fun `an inline payload cannot close the script element early`() {
+  test("an inline payload cannot close the script element early") {
     // The only sequence that can break out of <script> is `</`. A payload carrying it verbatim
     // would end the element and spill the rest into the document as markup.
     val html =
@@ -2269,16 +2040,14 @@ class ServeWebTest {
     assertTrue(html.contains("<\\/script>"), "it is escaped, not dropped")
   }
 
-  @Test
-  fun `no inline payload emits no data element`() {
+  test("no inline payload emits no data element") {
     val html =
       ServeWeb.viewerPage(checkbox[0], token = "t", basePath = "/compose-m3", historyRepo = "o/r")
 
     assertFalse(html.contains("cp-history-data"))
   }
 
-  @Test
-  fun `failed renders are diagnostic cards grouped by their error`() {
+  test("failed renders are diagnostic cards grouped by their error") {
     val failure =
       CatalogRenderFailure(
         id = "render-failed--button",
@@ -2316,8 +2085,7 @@ class ServeWebTest {
     assertFalse(html.contains("/render/render-failed--button.png"))
   }
 
-  @Test
-  fun `representative preview ignores render failures`() {
+  test("representative preview ignores render failures") {
     val failure = CatalogRenderFailure(id = "failed", message = "boom")
     assertEquals(
       "working",
@@ -2336,20 +2104,9 @@ class ServeWebTest {
     )
   }
 
-  /**
-   * A design reference for [previewId], so the comparison page keeps that variant as its own row.
-   */
-  private fun referenceFor(previewId: String) =
-    DesignReference(
-      id = previewId,
-      previewId = previewId,
-      label = previewId,
-      raster = DesignReferenceRaster("references/$previewId.png", 320, 160),
-      source = DesignReferenceSource(provider = "figma"),
-    )
-
-  @Test
-  fun `a component with a reference per state gets a row per state, each named and each selectable`() {
+  test(
+    "a component with a reference per state gets a row per state, each named and each selectable",
+  ) {
     // A design reference names one exact state/props mapping, so each referenced variant gets its
     // own comparison row, labelled with its variant in a stated order.
     val previews =
@@ -2391,8 +2148,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `a folded-out variant still aliases onto exactly one row`() {
+  test("a folded-out variant still aliases onto exactly one row") {
     // The alias exists for ids with no row of their own, pointing at the first row of their
     // comparison card.
     val previews =
@@ -2440,8 +2196,7 @@ class ServeWebTest {
     assertFalse(rowed.contains("direction-rtl"), "a folded id has no row: $table")
   }
 
-  @Test
-  fun `the comparison wall carries the catalog report the launcher's catalog half needs`() {
+  test("the comparison wall carries the catalog report the launcher's catalog half needs") {
     // The launcher unhides its catalog choice only with `#cp-report`, so this page must carry one.
     val preview = ServePreview(id = "button-elevated__ideal__default", label = "Button")
     val html =
@@ -2474,8 +2229,7 @@ class ServeWebTest {
     assertTrue(html.contains("class=\"cp-preview-links cp-compare-links\""), html)
   }
 
-  @Test
-  fun `the viewer compares every variant of the component on its stage`() {
+  test("the viewer compares every variant of the component on its stage") {
     // The compare strip: every variant of the component against the baseline, from the viewer
     // (`docs/design/COMPARE_NAVIGATION.md` F4, §3.1).
     val html =
@@ -2527,8 +2281,7 @@ class ServeWebTest {
     assertTrue(html.contains("/m3/compare?format=reference&amp;component=Card"), html)
   }
 
-  @Test
-  fun `the compare strip carries both baselines and shows the lane's own`() {
+  test("the compare strip carries both baselines and shows the lane's own") {
     // Both baselines are rendered and tagged, one shown; `viewer.ts` moves the attribute and
     // `?specSource=` restores it.
     val html =
@@ -2588,8 +2341,7 @@ class ServeWebTest {
     assertTrue(html.contains("format=parallel&amp;component=Card"), html)
   }
 
-  @Test
-  fun `an unpaired catalog's compare strip is the single-baseline strip it always was`() {
+  test("an unpaired catalog's compare strip is the single-baseline strip it always was") {
     // The tagging is what CSS hides a column with, so a catalog that declares no pairing must not
     // carry it at all — otherwise one attribute typo hides half of every row on every viewer page.
     val html =
@@ -2615,8 +2367,7 @@ class ServeWebTest {
     assertFalse(html.contains("data-cp-strip-source"), html)
   }
 
-  @Test
-  fun `a compare strip with no design reference anywhere leaves the baseline column out`() {
+  test("a compare strip with no design reference anywhere leaves the baseline column out") {
     // An imported catalog has no design file: no empty reference frames or reference-wall link.
     val html =
       ServeWeb.viewerPage(
@@ -2648,8 +2399,7 @@ class ServeWebTest {
     assertFalse(html.contains("cp-strip-more"), html)
   }
 
-  @Test
-  fun `the viewer draws no compare strip for a component with one unmapped variant`() {
+  test("the viewer draws no compare strip for a component with one unmapped variant") {
     // Nothing to compare and nothing to navigate between. An empty panel under every one-off
     // preview is worse than no panel.
     val html =
@@ -2669,8 +2419,7 @@ class ServeWebTest {
     assertFalse(plain.contains("cp-compare-strip"), plain)
   }
 
-  @Test
-  fun `the viewer bar keeps its view controls in one group`() {
+  test("the viewer bar keeps its view controls in one group") {
     // The stage-presentation toggles are grouped rather than wrapping beside the growing spec lane
     // (`docs/design/COMPARE_NAVIGATION.md` F1).
     val html =
@@ -2686,8 +2435,7 @@ class ServeWebTest {
     }
   }
 
-  @Test
-  fun `the wall writes every folded preview id once, in one table`() {
+  test("the wall writes every folded preview id once, in one table") {
     // Rows used to carry their card's whole id list twice, bloating large walls; ids are now
     // written once (`docs/design/COMPARE_NAVIGATION.md` F2).
     val previews =
@@ -2726,8 +2474,7 @@ class ServeWebTest {
     assertTrue(hay.none { it.contains("__ideal__") }, "no ids in the haystack: $hay")
   }
 
-  @Test
-  fun `the alias table names both facts, because the two walls apply different rules`() {
+  test("the alias table names both facts, because the two walls apply different rules") {
     // `rowed` is what the comparison wall subtracts (a referenced variant has its own row); the RC
     // lane wall doesn't. Publishing both facts lets each caller choose.
     val html =
@@ -2752,8 +2499,7 @@ class ServeWebTest {
     assertFalse(table.contains("</"), table)
   }
 
-  @Test
-  fun `the baseline leads the pair on every lane`() {
+  test("the baseline leads the pair on every lane") {
     // One order on every lane: baseline · diff · ours (`docs/design/COMPARE_NAVIGATION.md` F3).
     val reference =
       ServeWeb.comparisonPage(
@@ -2786,8 +2532,7 @@ class ServeWebTest {
     assertTrue(reference.contains(">Figma ↔ PNG</button>"), reference)
   }
 
-  @Test
-  fun `the render column is named after the catalog, and each column says which half it is`() {
+  test("the render column is named after the catalog, and each column says which half it is") {
     // "Rendered PNG" named a FILE FORMAT where the reader wanted to know whose picture this is,
     // and it was the odd one out in a row whose other header is a design tool's name.
     val html =
@@ -2809,8 +2554,7 @@ class ServeWebTest {
     assertTrue(html.contains("<span class=\"cp-compare-head-role\">baseline</span>"), html)
   }
 
-  @Test
-  fun `each picture cell carries an empty caption for its own pixel size`() {
+  test("each picture cell carries an empty caption for its own pixel size") {
     // Each panel is one fixed frame; `<cp-compare-wall>` fills sizes from the decoded raster, since
     // it chooses which theme variant is on screen.
     val html =
@@ -2827,8 +2571,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `a comparison wall with no catalog to file against renders no report affordance`() {
+  test("a comparison wall with no catalog to file against renders no report affordance") {
     val html =
       ServeWeb.comparisonPage(
         "m3-catalog",
@@ -2840,19 +2583,7 @@ class ServeWebTest {
     assertFalse(html.contains("cp-compare-links"), html)
   }
 
-  /** [referenceFor], carrying the score the delivery branch bakes in at publish time. */
-  private fun scoredReferenceFor(previewId: String, percent: Double): DesignReference =
-    referenceFor(previewId)
-      .copy(
-        match =
-          DesignReferenceMatch(
-            percent = percent,
-            scoreVersion = ServeDesignReferenceStore.SCORE_VERSION,
-          ),
-      )
-
-  @Test
-  fun `the reference wall is served worst first, on the scores the branch already measured`() {
+  test("the reference wall is served worst first, on the scores the branch already measured") {
     // The server serves rows worst-first, rather than only after the browser has scored every row.
     val previews =
       listOf("good" to 98.5, "awful" to 41.0, "middling" to 84.25).map { (id, _) ->
@@ -2873,8 +2604,7 @@ class ServeWebTest {
     assertTrue(html.contains("data-match-neutral=\"41.00\""), html)
   }
 
-  @Test
-  fun `a pair the branch never scored trails the ones it did`() {
+  test("a pair the branch never scored trails the ones it did") {
     // Unscored rows aren't findings, so they don't lead.
     val previews = listOf("unscored", "scored").map { ServePreview(id = it, label = it) }
     val html =
@@ -2890,8 +2620,7 @@ class ServeWebTest {
     assertEquals(listOf("scored", "unscored"), labels, "a 30% pair still outranks silence: $html")
   }
 
-  @Test
-  fun `the vector lanes keep catalog order rather than borrowing the design lane's`() {
+  test("the vector lanes keep catalog order rather than borrowing the design lane's") {
     // `svg` and `rc` publish no score of their own, so their rows keep catalog order. A catalog
     // with no references, the only one served on the vector lane by default now.
     val previews = listOf("alpha", "beta").map { ServePreview(id = it, label = it) }
@@ -2900,8 +2629,7 @@ class ServeWebTest {
     assertEquals(listOf("alpha", "beta"), labels, html)
   }
 
-  @Test
-  fun `the wall opens on a raster pair, not on the SVG lane`() {
+  test("the wall opens on a raster pair, not on the SVG lane") {
     // The vector lane no longer leads: it is the slowest to render and can show tofu for fonts the
     // browser lacks (`docs/design/COMPARE_NAVIGATION.md` §3.2).
     val previews = listOf("alpha", "beta").map { ServePreview(id = it, label = it) }
@@ -2933,8 +2661,7 @@ class ServeWebTest {
     assertTrue(svgOnly.contains("data-default-format=\"svg\""), svgOnly)
   }
 
-  @Test
-  fun `the Bugs column names what is already filed, and offers a route to file more`() {
+  test("the Bugs column names what is already filed, and offers a route to file more") {
     val preview = ServePreview(id = "button", label = "Button", componentId = "Button/Filled")
     val html =
       ServeWeb.comparisonPage(
@@ -3033,8 +2760,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `the Bugs column serializes an inactive theme's exact issue but keeps it hidden`() {
+  test("the Bugs column serializes an inactive theme's exact issue but keeps it hidden") {
     val light =
       ServePreview(
         id = "button__ideal__default__light",
@@ -3083,8 +2809,7 @@ class ServeWebTest {
     )
   }
 
-  @Test
-  fun `the wall offers a picker per row, and the facts a browser needs to write its locator`() {
+  test("the wall offers a picker per row, and the facts a browser needs to write its locator") {
     val preview =
       ServePreview(
         id = "button__ideal__default__light",
@@ -3123,8 +2848,7 @@ class ServeWebTest {
     assertTrue(html.contains("id=\"cp-compare-picked\""), html)
   }
 
-  @Test
-  fun `a page report names no locator until a page can pick one`() {
+  test("a page report names no locator until a page can pick one") {
     // The placeholder is only written where the browser fills it (the wall); elsewhere it would be
     // filed verbatim.
     val context = ServeIssueReport.Context(repo = "yschimke/m3-catalog", system = "m3-catalog")
@@ -3138,8 +2862,7 @@ class ServeWebTest {
     assertEquals(plain, pickable.replace("${ServeIssueReport.LOCATORS_PLACEHOLDER}\n", ""))
   }
 
-  @Test
-  fun `a catalog with no published issue index carries no Bugs column at all`() {
+  test("a catalog with no published issue index carries no Bugs column at all") {
     // With nothing to join, the column would be a row of bare "+ file" links — a route every
     // reference row already has by opening its focused comparison.
     val html =
@@ -3152,3 +2875,176 @@ class ServeWebTest {
     assertFalse(html.contains("cp-compare-bugs"), html)
   }
 }
+
+private fun jsonProps(vararg entries: Pair<String, String>): JsonObject = buildJsonObject {
+  for ((key, value) in entries) put(key, JsonPrimitive(value))
+}
+
+/**
+ * A themed, state-bearing preview (the id carries the theme token so the grid's theme swap pairs
+ * it).
+ */
+private fun preview(slug: String, state: String, theme: String) =
+  ServePreview(
+    id = "${slug}__ideal__${state}__${theme}",
+    label = slug,
+    state = state,
+    theme = theme,
+  )
+
+// A checkbox with a default + an unchecked render, each in light and dark.
+private val checkbox =
+  listOf(
+    preview("checkbox", "default", "light"),
+    preview("checkbox", "default", "dark"),
+    preview("checkbox", "unchecked", "light"),
+    preview("checkbox", "unchecked", "dark"),
+  )
+
+// A component whose non-default states are published untagged on the light lane while their dark
+// twins carry the theme: the shape an `@OverrideVariant` matrix exports (the synthetic capture
+// inherits the base `@Preview`'s `uiMode` but not its `name`).
+private val mixedTagging =
+  listOf(
+    ServePreview(
+      "button-filled__ideal__default__light",
+      "Filled",
+      state = "default",
+      theme = "light",
+    ),
+    ServePreview(
+      "button-filled__ideal__default__dark",
+      "Filled",
+      state = "default",
+      theme = "dark",
+    ),
+    ServePreview("button-filled__ideal__xs", "Filled", state = "xs"),
+    ServePreview("button-filled__ideal__xs__dark", "Filled", state = "xs", theme = "dark"),
+    ServePreview("button-filled__ideal__xl-square", "Filled", state = "xl-square"),
+    ServePreview(
+      "button-filled__ideal__xl-square__dark",
+      "Filled",
+      state = "xl-square",
+      theme = "dark",
+    ),
+  )
+
+// An exhaustively drawn kit set: two cells a reader browses by, and one of the eighty-eight that
+// exist to be compared against a kit node rather than navigated to.
+private val exhaustive =
+  listOf(
+    ServePreview("progress__ideal__default", "Progress", state = "default"),
+    ServePreview("progress__ideal__disabled", "Progress", state = "disabled"),
+    ServePreview(
+      "progress__ideal__segments-13-small-stroke",
+      "Progress",
+      state = "segments-13-small-stroke",
+      secondary = true,
+    ),
+  )
+
+// Button/Filled with its default render plus two props-axis variants (an RTL render and an ar-XB
+// pseudo-locale), each in light + dark — the shape the compose-m3 catalog folds via `variants`.
+private val buttonVariants =
+  listOf(
+    ServePreview(
+      "button-filled__ideal__default__light",
+      "Filled",
+      state = "default",
+      theme = "light",
+    ),
+    ServePreview(
+      "button-filled__ideal__default__dark",
+      "Filled",
+      state = "default",
+      theme = "dark",
+    ),
+    ServePreview(
+      "button-filled__ideal__default__light__direction-rtl",
+      "Filled · RTL",
+      state = "default",
+      theme = "light",
+      props = jsonProps("direction" to "rtl"),
+    ),
+    ServePreview(
+      "button-filled__ideal__default__dark__direction-rtl",
+      "Filled · RTL",
+      state = "default",
+      theme = "dark",
+      props = jsonProps("direction" to "rtl"),
+    ),
+    ServePreview(
+      "button-filled__ideal__default__light__locale-ar-xb",
+      "Filled · ar-XB",
+      state = "default",
+      theme = "light",
+      props = jsonProps("locale" to "ar-XB"),
+    ),
+    ServePreview(
+      "button-filled__ideal__default__dark__locale-ar-xb",
+      "Filled · ar-XB",
+      state = "default",
+      theme = "dark",
+      props = jsonProps("locale" to "ar-XB"),
+    ),
+  )
+
+private fun builderSystem(id: String) =
+  ServeWeb.HomeSystem(
+    system = id,
+    title = id,
+    subtitle = null,
+    previewCount = 1,
+    trust = null,
+    heroPreviewId = null,
+  )
+
+private fun builderHome(invite: ServeWeb.UiBuilderInvite?, componentBrowser: Boolean = false) =
+  ServeWeb.homeIndexPage(
+    listOf(builderSystem("m3-catalog"), builderSystem("plain")),
+    token = "unused",
+    isPublic = true,
+    uiBuilder = invite,
+    componentBrowser = componentBrowser,
+  )
+
+/** A viewer page for one preview carrying a Figma reference with [match]. */
+private fun chipHtmlFor(match: DesignReferenceMatch?): String {
+  val preview = ServePreview(id = "com.example.ProfileScreenPreview", label = "Profile")
+  return ServeWeb.viewerPage(
+    preview,
+    token = "t",
+    basePath = "/meshcore-mobile",
+    siblings = listOf(preview),
+    designReference =
+      DesignReference(
+        id = "contact-chat-figma",
+        previewId = preview.id,
+        label = "Contact chat",
+        raster = DesignReferenceRaster(path = "references/contact-chat-figma.png"),
+        source = DesignReferenceSource(provider = "figma"),
+        match = match,
+      ),
+  )
+}
+
+/** A design reference for [previewId], so the comparison page keeps that variant as its own row. */
+private fun referenceFor(previewId: String) =
+  DesignReference(
+    id = previewId,
+    previewId = previewId,
+    label = previewId,
+    raster = DesignReferenceRaster("references/$previewId.png", 320, 160),
+    source = DesignReferenceSource(provider = "figma"),
+  )
+
+/** [referenceFor], carrying the score the delivery branch bakes in at publish time. */
+private fun scoredReferenceFor(previewId: String, percent: Double): DesignReference =
+  referenceFor(previewId)
+    .copy(
+      match =
+        DesignReferenceMatch(
+          percent = percent,
+          scoreVersion = ServeDesignReferenceStore.SCORE_VERSION,
+        ),
+    )

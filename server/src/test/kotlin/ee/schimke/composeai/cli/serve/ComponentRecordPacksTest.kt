@@ -1,5 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.discovery.ComponentCode
 import ee.schimke.composeai.discovery.ComponentOrigin
 import ee.schimke.composeai.discovery.ComponentRecord
@@ -9,19 +10,20 @@ import ee.schimke.composeai.discovery.ComponentSymbol
 import ee.schimke.composeai.discovery.TargetParameter
 import ee.schimke.composeai.uibuilder.export.UiBuilderCatalogPlatform
 import ee.schimke.composeai.uibuilder.protocol.WasmAdapterStatusV1
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.jsonPrimitive
 
 /** The record → pack projection: what it offers, what it leaves out, and that both agree on ids. */
-class ComponentRecordPacksTest {
-
-  @Test
-  fun `only the project's own proven composables become components`() {
+val ComponentRecordPacksTest by testSuite {
+  test("only the project's own proven composables become components") {
     val derived =
-      ComponentRecordPacks.derive("confetti-mobile", UiBuilderCatalogPlatform.MOBILE, record())
+      ComponentRecordPacks.derive(
+        "confetti-mobile",
+        UiBuilderCatalogPlatform.MOBILE,
+        packedComponentRecord(),
+      )
 
     assertEquals(
       listOf("confetti-mobile/session-card", "confetti-mobile/speaker-row"),
@@ -42,8 +44,7 @@ class ComponentRecordPacksTest {
     )
   }
 
-  @Test
-  fun `a Remote text size is a number property, and an unmapped type is still none`() {
+  test("a Remote text size is a number property, and an unmapped type is still none") {
     // Left out, a published Remote Compose text component offered `text`, `color` and `maxLines`
     // out of twelve parameters, so a design moving onto it lost the size it was authored with.
     // `RemoteContentEmitter` writes it as `<Int>.rsp` and refuses a fractional one by name.
@@ -62,8 +63,7 @@ class ComponentRecordPacksTest {
     )
   }
 
-  @Test
-  fun `Compose value conventions derive JSON types and preserve unit names`() {
+  test("Compose value conventions derive JSON types and preserve unit names") {
     val cases =
       listOf(
         "androidx.compose.ui.graphics.Color" to "string",
@@ -93,18 +93,13 @@ class ComponentRecordPacksTest {
     )
   }
 
-  private fun parameter(name: String, typeFqn: String) =
-    targetParameter(
-      name = name,
-      type = typeFqn.substringAfterLast('.'),
-      typeFqn = typeFqn,
-      hasDefault = true,
-    )
-
-  @Test
-  fun `a component's literal parameters are its properties and its lambdas are its slots`() {
+  test("a component's literal parameters are its properties and its lambdas are its slots") {
     val derived =
-      ComponentRecordPacks.derive("confetti-mobile", UiBuilderCatalogPlatform.MOBILE, record())
+      ComponentRecordPacks.derive(
+        "confetti-mobile",
+        UiBuilderCatalogPlatform.MOBILE,
+        packedComponentRecord(),
+      )
     val card = derived.source.components.first { it.componentId == "confetti-mobile/session-card" }
 
     assertEquals("Session Card", card.displayName)
@@ -130,11 +125,14 @@ class ComponentRecordPacksTest {
     assertTrue("fillMaxSize" !in row.modifierCapabilities)
   }
 
-  @Test
-  fun `the aliased record names exactly the offered components, under the same ids`() {
-    val aliased = ComponentRecordPacks.aliasedRecord("confetti-mobile", record())
+  test("the aliased record names exactly the offered components, under the same ids") {
+    val aliased = ComponentRecordPacks.aliasedRecord("confetti-mobile", packedComponentRecord())
     val derived =
-      ComponentRecordPacks.derive("confetti-mobile", UiBuilderCatalogPlatform.MOBILE, record())
+      ComponentRecordPacks.derive(
+        "confetti-mobile",
+        UiBuilderCatalogPlatform.MOBILE,
+        packedComponentRecord(),
+      )
 
     assertEquals(
       derived.source.components.map { it.componentId },
@@ -160,10 +158,13 @@ class ComponentRecordPacksTest {
    * written, so it is left out by name. That is what a Wear pack of Confetti is worth, and the
    * number is the finding rather than a disappointment: a pack is the record's proven subset.
    */
-  @Test
-  fun `a wear record projects its proven components onto a wear pack and names the rest`() {
+  test("a wear record projects its proven components onto a wear pack and names the rest") {
     val derived =
-      ComponentRecordPacks.derive("confetti-wear", UiBuilderCatalogPlatform.WEAR, wearRecord())
+      ComponentRecordPacks.derive(
+        "confetti-wear",
+        UiBuilderCatalogPlatform.WEAR,
+        packedWearComponentRecord(),
+      )
 
     assertEquals(
       listOf(
@@ -193,244 +194,249 @@ class ComponentRecordPacksTest {
     assertEquals(listOf("isBookmarked"), card.properties.map { it.name })
   }
 
-  @Test
-  fun `a label is spelled from the pack id`() {
+  test("a label is spelled from the pack id") {
     assertEquals("Confetti Wear", ComponentRecordPacks.labelFor("confetti-wear"))
     assertEquals("Jetnews", ComponentRecordPacks.labelFor("jetnews"))
     assertEquals("Home Assistant Rc", ComponentRecordPacks.labelFor("home_assistant.rc"))
   }
-
-  companion object {
-    /** Confetti's Wear record, as far as a pack reads it; see the Wear projection test above. */
-    fun wearRecord(): ComponentRecordFile =
-      componentRecordFile(
-        module = "wearApp",
-        variant = "debug",
-        components =
-          listOf(
-            wear(
-              "SectionHeader",
-              parameters = stringHeader("text"),
-              call = "SectionHeader(text = \"\")",
-            ),
-            wear(
-              "ScreenHeader",
-              owner = "dev.johnoreilly.confetti.wear.components.SectionHeaderKt",
-              parameters = stringHeader("text"),
-              call = "ScreenHeader(text = \"\")",
-            ),
-            wear(
-              "PlaceholderButton",
-              parameters =
-                listOf(
-                  modifier(),
-                  targetParameter(name = "onClick", type = "() -> Unit", hasDefault = true),
-                  targetParameter(
-                    name = "enabled",
-                    type = "Boolean",
-                    typeFqn = "kotlin.Boolean",
-                    hasDefault = true,
-                  ),
-                  transformation(),
-                ),
-              call = "PlaceholderButton()",
-            ),
-            wear(
-              "SessionCard",
-              parameters =
-                listOf(
-                  targetParameter(
-                    name = "session",
-                    type = "SessionDetails?",
-                    typeFqn = "dev.johnoreilly.confetti.fragment.SessionDetails",
-                    nullable = true,
-                  ),
-                  targetParameter(name = "sessionSelected", type = "(String) -> Unit"),
-                  targetParameter(
-                    name = "isBookmarked",
-                    type = "Boolean",
-                    typeFqn = "kotlin.Boolean",
-                  ),
-                  modifier(),
-                  transformation(),
-                ),
-              call = "SessionCard(session = null, sessionSelected = {}, isBookmarked = false)",
-            ),
-            wear(
-              "SessionSpeakerChip",
-              parameters =
-                listOf(
-                  modifier(),
-                  targetParameter(
-                    name = "speaker",
-                    type = "SessionSpeakerDetails",
-                    typeFqn = "dev.johnoreilly.confetti.fragment.SessionSpeakerDetails",
-                  ),
-                  targetParameter(name = "navigateToSpeaker", type = "(String) -> Unit"),
-                  transformation(),
-                ),
-              call = null,
-              refusedReason =
-                "no placeholder can be written for required parameter " +
-                  "`speaker: SessionSpeakerDetails`",
-            ),
-          ),
-      )
-
-    private fun stringHeader(name: String): List<TargetParameter> =
-      listOf(
-        targetParameter(name = name, type = "String", typeFqn = "kotlin.String"),
-        modifier(),
-        transformation(),
-      )
-
-    private fun modifier(): TargetParameter =
-      targetParameter(
-        name = "modifier",
-        type = "Modifier",
-        typeFqn = "androidx.compose.ui.Modifier",
-        hasDefault = true,
-      )
-
-    private fun transformation(): TargetParameter =
-      targetParameter(
-        name = "transformation",
-        type = "SurfaceTransformation?",
-        typeFqn = "androidx.wear.compose.material3.SurfaceTransformation",
-        hasDefault = true,
-        nullable = true,
-      )
-
-    private fun wear(
-      name: String,
-      owner: String = "dev.johnoreilly.confetti.wear.components.${name}Kt",
-      parameters: List<TargetParameter>,
-      call: String?,
-      refusedReason: String? = null,
-    ): ComponentRecord =
-      project(
-        name,
-        owner = owner,
-        parameters = parameters,
-        call = call,
-        refusedReason = refusedReason,
-      )
-
-    fun record(): ComponentRecordFile =
-      componentRecordFile(
-        module = "confetti",
-        variant = "debug",
-        components =
-          listOf(
-            project(
-              "SessionCard",
-              parameters =
-                listOf(
-                  targetParameter(name = "title", type = "String", typeFqn = "kotlin.String"),
-                  targetParameter(
-                    name = "count",
-                    type = "Int",
-                    typeFqn = "kotlin.Int",
-                    hasDefault = true,
-                  ),
-                  targetParameter(
-                    name = "highlighted",
-                    type = "Boolean?",
-                    typeFqn = "kotlin.Boolean",
-                    nullable = true,
-                  ),
-                  targetParameter(
-                    name = "modifier",
-                    type = "Modifier",
-                    typeFqn = "androidx.compose.ui.Modifier",
-                    hasDefault = true,
-                  ),
-                  targetParameter(name = "onClick", type = "() -> Unit", hasDefault = true),
-                  targetParameter(
-                    name = "speaker",
-                    type = "Speaker?",
-                    typeFqn = "dev.confetti.model.Speaker",
-                    hasDefault = true,
-                    nullable = true,
-                  ),
-                  targetParameter(
-                    name = "content",
-                    type = "@Composable () -> Unit",
-                    composableSlot = true,
-                    hasDefault = true,
-                  ),
-                ),
-              slots = listOf(componentSlot(name = "content", required = false)),
-              call = "SessionCard(title = \"\")",
-            ),
-            project(
-              "SpeakerRow",
-              parameters =
-                listOf(targetParameter(name = "name", type = "String", typeFqn = "kotlin.String")),
-              call = "SpeakerRow(name = \"\")",
-            ),
-            componentRecord(
-              canonicalId = "confetti/androidx.compose.material3.TextKt.Text",
-              componentIds = emptyList(),
-              symbol =
-                componentSymbol(
-                  jvmOwner = "androidx.compose.material3.TextKt",
-                  callable = "androidx.compose.material3.Text",
-                  name = "Text",
-                  origin = ComponentOrigin.LIBRARY,
-                ),
-              code =
-                componentCode(
-                  call = "Text(text = \"\")",
-                  imports = listOf("androidx.compose.material3.Text"),
-                ),
-              signatureKnown = true,
-            ),
-            project(
-              "Broken",
-              call = null,
-              refusedReason = "`state: SessionState` has no placeholder",
-            ),
-            // A second `SessionCard` in another file: same name, another owner. First one wins.
-            project(
-              "SessionCard",
-              owner = "dev.confetti.ui.legacy.SessionCardKt",
-              call = "SessionCard()",
-            ),
-          ),
-      )
-
-    private fun project(
-      name: String,
-      owner: String = "dev.confetti.ui.${name}Kt",
-      parameters: List<TargetParameter> = emptyList(),
-      slots: List<ComponentSlot> = emptyList(),
-      call: String?,
-      refusedReason: String? = null,
-    ): ComponentRecord =
-      componentRecord(
-        canonicalId = "confetti/$owner.$name",
-        componentIds = emptyList(),
-        symbol =
-          componentSymbol(
-            jvmOwner = owner,
-            callable = "${owner.substringBeforeLast('.')}.$name",
-            name = name,
-            origin = ComponentOrigin.PROJECT,
-          ),
-        parameters = parameters,
-        slots = slots,
-        code =
-          componentCode(
-            call = call,
-            imports =
-              if (call == null) emptyList() else listOf("${owner.substringBeforeLast('.')}.$name"),
-            refusedReason = refusedReason,
-          ),
-        signatureKnown = true,
-      )
-  }
 }
+
+/** Confetti's Wear record, as far as a pack reads it; see the Wear projection test above. */
+internal fun packedWearComponentRecord(): ComponentRecordFile =
+  componentRecordFile(
+    module = "wearApp",
+    variant = "debug",
+    components =
+      listOf(
+        wear(
+          "SectionHeader",
+          parameters = stringHeader("text"),
+          call = "SectionHeader(text = \"\")",
+        ),
+        wear(
+          "ScreenHeader",
+          owner = "dev.johnoreilly.confetti.wear.components.SectionHeaderKt",
+          parameters = stringHeader("text"),
+          call = "ScreenHeader(text = \"\")",
+        ),
+        wear(
+          "PlaceholderButton",
+          parameters =
+            listOf(
+              modifier(),
+              targetParameter(name = "onClick", type = "() -> Unit", hasDefault = true),
+              targetParameter(
+                name = "enabled",
+                type = "Boolean",
+                typeFqn = "kotlin.Boolean",
+                hasDefault = true,
+              ),
+              transformation(),
+            ),
+          call = "PlaceholderButton()",
+        ),
+        wear(
+          "SessionCard",
+          parameters =
+            listOf(
+              targetParameter(
+                name = "session",
+                type = "SessionDetails?",
+                typeFqn = "dev.johnoreilly.confetti.fragment.SessionDetails",
+                nullable = true,
+              ),
+              targetParameter(name = "sessionSelected", type = "(String) -> Unit"),
+              targetParameter(
+                name = "isBookmarked",
+                type = "Boolean",
+                typeFqn = "kotlin.Boolean",
+              ),
+              modifier(),
+              transformation(),
+            ),
+          call = "SessionCard(session = null, sessionSelected = {}, isBookmarked = false)",
+        ),
+        wear(
+          "SessionSpeakerChip",
+          parameters =
+            listOf(
+              modifier(),
+              targetParameter(
+                name = "speaker",
+                type = "SessionSpeakerDetails",
+                typeFqn = "dev.johnoreilly.confetti.fragment.SessionSpeakerDetails",
+              ),
+              targetParameter(name = "navigateToSpeaker", type = "(String) -> Unit"),
+              transformation(),
+            ),
+          call = null,
+          refusedReason =
+            "no placeholder can be written for required parameter " +
+              "`speaker: SessionSpeakerDetails`",
+        ),
+      ),
+  )
+
+private fun stringHeader(name: String): List<TargetParameter> =
+  listOf(
+    targetParameter(name = name, type = "String", typeFqn = "kotlin.String"),
+    modifier(),
+    transformation(),
+  )
+
+private fun modifier(): TargetParameter =
+  targetParameter(
+    name = "modifier",
+    type = "Modifier",
+    typeFqn = "androidx.compose.ui.Modifier",
+    hasDefault = true,
+  )
+
+private fun transformation(): TargetParameter =
+  targetParameter(
+    name = "transformation",
+    type = "SurfaceTransformation?",
+    typeFqn = "androidx.wear.compose.material3.SurfaceTransformation",
+    hasDefault = true,
+    nullable = true,
+  )
+
+private fun wear(
+  name: String,
+  owner: String = "dev.johnoreilly.confetti.wear.components.${name}Kt",
+  parameters: List<TargetParameter>,
+  call: String?,
+  refusedReason: String? = null,
+): ComponentRecord =
+  project(
+    name,
+    owner = owner,
+    parameters = parameters,
+    call = call,
+    refusedReason = refusedReason,
+  )
+
+internal fun packedComponentRecord(): ComponentRecordFile =
+  componentRecordFile(
+    module = "confetti",
+    variant = "debug",
+    components =
+      listOf(
+        project(
+          "SessionCard",
+          parameters =
+            listOf(
+              targetParameter(name = "title", type = "String", typeFqn = "kotlin.String"),
+              targetParameter(
+                name = "count",
+                type = "Int",
+                typeFqn = "kotlin.Int",
+                hasDefault = true,
+              ),
+              targetParameter(
+                name = "highlighted",
+                type = "Boolean?",
+                typeFqn = "kotlin.Boolean",
+                nullable = true,
+              ),
+              targetParameter(
+                name = "modifier",
+                type = "Modifier",
+                typeFqn = "androidx.compose.ui.Modifier",
+                hasDefault = true,
+              ),
+              targetParameter(name = "onClick", type = "() -> Unit", hasDefault = true),
+              targetParameter(
+                name = "speaker",
+                type = "Speaker?",
+                typeFqn = "dev.confetti.model.Speaker",
+                hasDefault = true,
+                nullable = true,
+              ),
+              targetParameter(
+                name = "content",
+                type = "@Composable () -> Unit",
+                composableSlot = true,
+                hasDefault = true,
+              ),
+            ),
+          slots = listOf(componentSlot(name = "content", required = false)),
+          call = "SessionCard(title = \"\")",
+        ),
+        project(
+          "SpeakerRow",
+          parameters =
+            listOf(targetParameter(name = "name", type = "String", typeFqn = "kotlin.String")),
+          call = "SpeakerRow(name = \"\")",
+        ),
+        componentRecord(
+          canonicalId = "confetti/androidx.compose.material3.TextKt.Text",
+          componentIds = emptyList(),
+          symbol =
+            componentSymbol(
+              jvmOwner = "androidx.compose.material3.TextKt",
+              callable = "androidx.compose.material3.Text",
+              name = "Text",
+              origin = ComponentOrigin.LIBRARY,
+            ),
+          code =
+            componentCode(
+              call = "Text(text = \"\")",
+              imports = listOf("androidx.compose.material3.Text"),
+            ),
+          signatureKnown = true,
+        ),
+        project(
+          "Broken",
+          call = null,
+          refusedReason = "`state: SessionState` has no placeholder",
+        ),
+        // A second `SessionCard` in another file: same name, another owner. First one wins.
+        project(
+          "SessionCard",
+          owner = "dev.confetti.ui.legacy.SessionCardKt",
+          call = "SessionCard()",
+        ),
+      ),
+  )
+
+private fun project(
+  name: String,
+  owner: String = "dev.confetti.ui.${name}Kt",
+  parameters: List<TargetParameter> = emptyList(),
+  slots: List<ComponentSlot> = emptyList(),
+  call: String?,
+  refusedReason: String? = null,
+): ComponentRecord =
+  componentRecord(
+    canonicalId = "confetti/$owner.$name",
+    componentIds = emptyList(),
+    symbol =
+      componentSymbol(
+        jvmOwner = owner,
+        callable = "${owner.substringBeforeLast('.')}.$name",
+        name = name,
+        origin = ComponentOrigin.PROJECT,
+      ),
+    parameters = parameters,
+    slots = slots,
+    code =
+      componentCode(
+        call = call,
+        imports =
+          if (call == null) emptyList() else listOf("${owner.substringBeforeLast('.')}.$name"),
+        refusedReason = refusedReason,
+      ),
+    signatureKnown = true,
+  )
+
+private fun parameter(name: String, typeFqn: String) =
+  targetParameter(
+    name = name,
+    type = typeFqn.substringAfterLast('.'),
+    typeFqn = typeFqn,
+    hasDefault = true,
+  )
 
 // The contracts' record types keep their constructors internal and publish a builder each; these
 // read like the constructors the fixtures above were written against.

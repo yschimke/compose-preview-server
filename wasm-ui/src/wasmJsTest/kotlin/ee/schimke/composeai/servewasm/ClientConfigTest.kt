@@ -1,14 +1,13 @@
 package ee.schimke.composeai.servewasm
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class ClientConfigTest {
-  @Test
-  fun `catalog path selects canonical server routes`() {
+val ClientConfigTest by testSuite {
+  test("catalog path selects canonical server routes") {
     val config =
       ClientConfig.fromLocation(
         search = "?token=secret&session=wrong&preview=button",
@@ -38,8 +37,7 @@ class ClientConfigTest {
     )
   }
 
-  @Test
-  fun `legacy query selection remains usable outside a catalog path`() {
+  test("legacy query selection remains usable outside a catalog path") {
     val config = ClientConfig.fromLocation("?session=wear-m3&token=secret", "/wasm/preview-ui/")
 
     assertEquals("wear-m3", config.session)
@@ -48,15 +46,13 @@ class ClientConfigTest {
     assertEquals("?session=wear-m3&token=secret", config.suffix())
   }
 
-  @Test
-  fun `only wasm catalog paths supply a session`() {
+  test("only wasm catalog paths supply a session") {
     assertEquals("wear m3", catalogFromWasmPath("/wasm/wear%20m3/"))
     assertNull(catalogFromWasmPath("/wear-m3/"))
     assertNull(catalogFromWasmPath("/wasm/preview-ui/"))
   }
 
-  @Test
-  fun `app locations restore catalog preview and composer screens`() {
+  test("app locations restore catalog preview and composer screens") {
     assertEquals(AppLocation(), AppLocation.fromSearch(""))
     assertEquals(
       AppLocation(previewId = "button/fill", live = true),

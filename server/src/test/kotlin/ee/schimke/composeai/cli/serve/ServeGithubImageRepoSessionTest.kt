@@ -1,10 +1,10 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -25,200 +25,205 @@ import okhttp3.ResponseBody.Companion.toResponseBody
  * are independent, the second costs nothing when the repositories are the same, and it survives
  * into the cookie the approval page later reads.
  */
-class ServeGithubImageRepoSessionTest {
+val ServeGithubImageRepoSessionTest by testSuite {
+  testFixture {
+    object {
+      /** Every `/repos/…` path the verifier asked about, in order. */
+      val repoCalls = CopyOnWriteArrayList<String>()
 
-  private val AUTH_REPO = "yschimke/compose-ai-tools"
-  private val IMAGE_REPO = "yschimke/compose-preview-server"
-
-  /** Every `/repos/…` path the verifier asked about, in order. */
-  private val repoCalls = CopyOnWriteArrayList<String>()
-
-  /**
-   * Grants push on [AUTH_REPO] and refuses it on [IMAGE_REPO], both public — so the two questions
-   * have genuinely different answers and a test cannot pass by conflating them.
-   */
-  private fun gitHub(
-    authPush: Boolean = true,
-    imagePush: Boolean = false,
-  ): OkHttpClient =
-    OkHttpClient.Builder()
-      .addInterceptor { chain ->
-        val request = chain.request()
-        val path = request.url.encodedPath
-        val body =
-          when {
-            path == "/login/oauth/access_token" -> """{"access_token":"token"}"""
-            path == "/user" -> """{"login":"octo"}"""
-            path.startsWith("/repos/") -> {
-              repoCalls += path
-              val push = if (path.contains(IMAGE_REPO)) imagePush else authPush
-              """{"private":false,"permissions":{"push":$push}}"""
-            }
-            else -> "{}"
+      /**
+       * Grants push on [AUTH_REPO] and refuses it on [IMAGE_REPO], both public — so the two
+       * questions have genuinely different answers and a test cannot pass by conflating them.
+       */
+      fun gitHub(
+        authPush: Boolean = true,
+        imagePush: Boolean = false,
+      ): OkHttpClient =
+        OkHttpClient.Builder()
+          .addInterceptor { chain ->
+            val request = chain.request()
+            val path = request.url.encodedPath
+            val body =
+              when {
+                path == "/login/oauth/access_token" -> """{"access_token":"token"}"""
+                path == "/user" -> """{"login":"octo"}"""
+                path.startsWith("/repos/") -> {
+                  repoCalls += path
+                  val push = if (path.contains(IMAGE_REPO)) imagePush else authPush
+                  """{"private":false,"permissions":{"push":$push}}"""
+                }
+                else -> "{}"
+              }
+            Response.Builder()
+              .request(request)
+              .protocol(Protocol.HTTP_1_1)
+              .code(200)
+              .message("OK")
+              .body(body.toResponseBody("application/json".toMediaType()))
+              .build()
           }
-        Response.Builder()
-          .request(request)
-          .protocol(Protocol.HTTP_1_1)
-          .code(200)
-          .message("OK")
-          .body(body.toResponseBody("application/json".toMediaType()))
           .build()
+    }
+  }
+    .asContextForEach {
+      test("the two repositories are asked about separately") {
+        val user =
+          GitHubOAuthVerifier(gitHub())
+            .verify("code", "http://localhost/callback", config(IMAGE_REPO))
+            .getOrThrow()
+        assertEquals("octo", user.login)
+        assertTrue(user.repositoryAccess, "push on the sign-in repo")
+        assertFalse(user.imageRepositoryAccess, "no push on the image repo")
+        assertTrue(repoCalls.any { it.contains(AUTH_REPO) })
+        assertTrue(repoCalls.any { it.contains(IMAGE_REPO) })
       }
-      .build()
 
-  private fun config(imageRepository: String? = null) =
-    ServeGithubAuthConfig(
-      clientId = "client",
-      clientSecret = "secret",
-      cookieSecret = "x".repeat(32),
-      repository = AUTH_REPO,
-      imageRepository = imageRepository,
-    )
+      test("access to the image repo alone does not confer access to the sign-in repo") {
+        val user =
+          GitHubOAuthVerifier(gitHub(authPush = false, imagePush = true))
+            .verify("code", "http://localhost/callback", config(IMAGE_REPO))
+            .getOrThrow()
+        assertFalse(user.repositoryAccess)
+        assertTrue(user.imageRepositoryAccess)
+      }
 
-  @Test
-  fun `the two repositories are asked about separately`() {
-    val user =
-      GitHubOAuthVerifier(gitHub())
-        .verify("code", "http://localhost/callback", config(IMAGE_REPO))
-        .getOrThrow()
-    assertEquals("octo", user.login)
-    assertTrue(user.repositoryAccess, "push on the sign-in repo")
-    assertFalse(user.imageRepositoryAccess, "no push on the image repo")
-    assertTrue(repoCalls.any { it.contains(AUTH_REPO) })
-    assertTrue(repoCalls.any { it.contains(IMAGE_REPO) })
-  }
+      test("one repository for both lanes costs no second round trip") {
+        val user =
+          GitHubOAuthVerifier(gitHub())
+            .verify("code", "http://localhost/callback", config(imageRepository = AUTH_REPO))
+            .getOrThrow()
+        assertTrue(user.imageRepositoryAccess)
+        assertEquals(1, repoCalls.size, "the same repository is not looked up twice")
+      }
 
-  @Test
-  fun `access to the image repo alone does not confer access to the sign-in repo`() {
-    val user =
-      GitHubOAuthVerifier(gitHub(authPush = false, imagePush = true))
-        .verify("code", "http://localhost/callback", config(IMAGE_REPO))
-        .getOrThrow()
-    assertFalse(user.repositoryAccess)
-    assertTrue(user.imageRepositoryAccess)
-  }
+      test("an unconfigured image repository mirrors the sign-in answer") {
+        val user =
+          GitHubOAuthVerifier(gitHub(authPush = false))
+            .verify("code", "http://localhost/callback", config(imageRepository = null))
+            .getOrThrow()
+        assertFalse(user.repositoryAccess)
+        assertFalse(user.imageRepositoryAccess)
+        assertEquals(1, repoCalls.size)
+      }
 
-  @Test
-  fun `one repository for both lanes costs no second round trip`() {
-    val user =
-      GitHubOAuthVerifier(gitHub())
-        .verify("code", "http://localhost/callback", config(imageRepository = AUTH_REPO))
-        .getOrThrow()
-    assertTrue(user.imageRepositoryAccess)
-    assertEquals(1, repoCalls.size, "the same repository is not looked up twice")
-  }
+      /**
+       * The bit has to reach the approval page, and the only thing that carries it there is the
+       * cookie. Read back through the signed payload rather than a route, because that is where the
+       * wire shape — an appended field, so the earlier fields keep their positions — actually
+       * lives.
+       */
+      test("the session cookie carries the image bit") {
+        val cookie = signInCookie(gitHub(authPush = true, imagePush = true))
+        assertEquals("image-repo", cookie.split("|")[4], cookie)
+        val refused = signInCookie(gitHub(authPush = true, imagePush = false))
+        assertEquals("no-image-repo", refused.split("|")[4], refused)
+        // The sign-in bit is still its own field, unmoved.
+        assertTrue(refused.split("|")[1] == "repo", refused)
+      }
 
-  @Test
-  fun `an unconfigured image repository mirrors the sign-in answer`() {
-    val user =
-      GitHubOAuthVerifier(gitHub(authPush = false))
-        .verify("code", "http://localhost/callback", config(imageRepository = null))
-        .getOrThrow()
-    assertFalse(user.repositoryAccess)
-    assertFalse(user.imageRepositoryAccess)
-    assertEquals(1, repoCalls.size)
-  }
+      /**
+       * A cookie minted before sessions recorded the sign-in configuration they were decided under
+       * is refused, whichever repository the image lane gates on: the visitor signs in again and
+       * gets a cookie whose image bit was computed for this box.
+       */
+      for (imageRepository in listOf(null, AUTH_REPO.uppercase(), IMAGE_REPO)) {
+        test("a legacy cookie confers nothing: $imageRepository") {
+          val auth = ServeGithubAuth(config(imageRepository))
+          assertFalse(auth.hasImageRepositoryAccess(legacyCookie(repositoryAccess = true)))
+          assertEquals(null, auth.sessionLogin(legacyCookie(repositoryAccess = true)))
+        }
+      }
 
-  /**
-   * The bit has to reach the approval page, and the only thing that carries it there is the cookie.
-   * Read back through the signed payload rather than a route, because that is where the wire shape
-   * — an appended field, so the earlier fields keep their positions — actually lives.
-   */
-  @Test
-  fun `the session cookie carries the image bit`() {
-    val cookie = signInCookie(gitHub(authPush = true, imagePush = true))
-    assertEquals("image-repo", cookie.split("|")[4], cookie)
-    val refused = signInCookie(gitHub(authPush = true, imagePush = false))
-    assertEquals("no-image-repo", refused.split("|")[4], refused)
-    // The sign-in bit is still its own field, unmoved.
-    assertTrue(refused.split("|")[1] == "repo", refused)
-  }
-
-  /**
-   * A cookie minted before sessions recorded the sign-in configuration they were decided under is
-   * refused, whichever repository the image lane gates on: the visitor signs in again and gets a
-   * cookie whose image bit was computed for this box.
-   */
-  @Test
-  fun `a legacy cookie confers nothing`() {
-    for (imageRepository in listOf(null, AUTH_REPO.uppercase(), IMAGE_REPO)) {
-      val auth = ServeGithubAuth(config(imageRepository))
-      assertFalse(auth.hasImageRepositoryAccess(legacyCookie(repositoryAccess = true)))
-      assertEquals(null, auth.sessionLogin(legacyCookie(repositoryAccess = true)))
-    }
-  }
-
-  /** The repository a session's image verdict speaks for — what an upload path compares against. */
-  @Test
-  fun `the image verdict names the image repository, falling back to the sign-in one`() {
-    assertEquals(IMAGE_REPO, ServeGithubAuth(config(IMAGE_REPO)).imageAccessRepository())
-    assertEquals(AUTH_REPO, ServeGithubAuth(config(imageRepository = null)).imageAccessRepository())
-    assertEquals(AUTH_REPO, ServeGithubAuth(config(imageRepository = "  ")).imageAccessRepository())
-  }
-
-  /**
-   * A 4-part cookie — login, repo flag, expiry, sign-in stamp — signed the way the server signs.
-   */
-  private fun legacyCookie(repositoryAccess: Boolean): String {
-    val now = System.currentTimeMillis()
-    val expiry = now + ServeGithubAuth.SESSION_TTL_SECONDS * 1000
-    val payload = "octo|${if (repositoryAccess) "repo" else "no-repo"}|$expiry|$now"
-    val encoded =
-      Base64.getUrlEncoder().withoutPadding().encodeToString(payload.toByteArray(Charsets.UTF_8))
-    val mac = Mac.getInstance("HmacSHA256")
-    mac.init(SecretKeySpec("x".repeat(32).toByteArray(Charsets.UTF_8), "HmacSHA256"))
-    val sig =
-      Base64.getUrlEncoder()
-        .withoutPadding()
-        .encodeToString(mac.doFinal(encoded.toByteArray(Charsets.UTF_8)))
-    return "$encoded.$sig"
-  }
-
-  /** Runs the callback against [client] and returns the decoded session payload. */
-  private fun signInCookie(client: OkHttpClient): String {
-    val auth =
-      ServeGithubAuth(
-        config(IMAGE_REPO),
-        verifier = GitHubOAuthVerifier(client),
-      )
-    val server =
-      ServeHttpServer(
-          host = "127.0.0.1",
-          requestedPort = 0,
-          token = "unused-in-public",
-          sessions = ServeSessionRegistry(open = { null }),
-          defaultSessionId = "none",
-          isPublic = true,
-          githubAuth = auth,
+      /**
+       * The repository a session's image verdict speaks for — what an upload path compares against.
+       */
+      test("the image verdict names the image repository, falling back to the sign-in one") {
+        assertEquals(IMAGE_REPO, ServeGithubAuth(config(IMAGE_REPO)).imageAccessRepository())
+        assertEquals(
+          AUTH_REPO,
+          ServeGithubAuth(config(imageRepository = null)).imageAccessRepository(),
         )
-        .also { it.start() }
-    try {
-      val http = OkHttpClient.Builder().followRedirects(false).build()
-      val start =
-        http
-          .newCall(
-            Request.Builder().url("http://127.0.0.1:${server.port}/auth/github/start").build(),
-          )
-          .execute()
-          .use { resp ->
-            resp.header("Location").orEmpty() to
-              resp.header("Set-Cookie").orEmpty().substringBefore(";")
-          }
-      val state = start.first.substringAfter("state=").substringBefore("&")
-      val session =
-        http
-          .newCall(
-            Request.Builder()
-              .url("http://127.0.0.1:${server.port}/auth/github/callback?code=ok&state=$state")
-              .header("Cookie", start.second)
-              .build(),
-          )
-          .execute()
-          .use { resp -> resp.headers("Set-Cookie").first { it.startsWith("cp_gh_auth=") } }
-      val value = session.substringAfter("cp_gh_auth=").substringBefore(";")
-      return String(Base64.getUrlDecoder().decode(value.substringBefore(".")))
-    } finally {
-      runCatching { server.stop() }
+        assertEquals(
+          AUTH_REPO,
+          ServeGithubAuth(config(imageRepository = "  ")).imageAccessRepository(),
+        )
+      }
     }
+}
+
+private val AUTH_REPO = "yschimke/compose-ai-tools"
+
+private val IMAGE_REPO = "yschimke/compose-preview-server"
+
+private fun config(imageRepository: String? = null) =
+  ServeGithubAuthConfig(
+    clientId = "client",
+    clientSecret = "secret",
+    cookieSecret = "x".repeat(32),
+    repository = AUTH_REPO,
+    imageRepository = imageRepository,
+  )
+
+/** A 4-part cookie — login, repo flag, expiry, sign-in stamp — signed the way the server signs. */
+private fun legacyCookie(repositoryAccess: Boolean): String {
+  val now = System.currentTimeMillis()
+  val expiry = now + ServeGithubAuth.SESSION_TTL_SECONDS * 1000
+  val payload = "octo|${if (repositoryAccess) "repo" else "no-repo"}|$expiry|$now"
+  val encoded =
+    Base64.getUrlEncoder().withoutPadding().encodeToString(payload.toByteArray(Charsets.UTF_8))
+  val mac = Mac.getInstance("HmacSHA256")
+  mac.init(SecretKeySpec("x".repeat(32).toByteArray(Charsets.UTF_8), "HmacSHA256"))
+  val sig =
+    Base64.getUrlEncoder()
+      .withoutPadding()
+      .encodeToString(mac.doFinal(encoded.toByteArray(Charsets.UTF_8)))
+  return "$encoded.$sig"
+}
+
+/** Runs the callback against [client] and returns the decoded session payload. */
+private fun signInCookie(client: OkHttpClient): String {
+  val auth =
+    ServeGithubAuth(
+      config(IMAGE_REPO),
+      verifier = GitHubOAuthVerifier(client),
+    )
+  val server =
+    ServeHttpServer(
+        host = "127.0.0.1",
+        requestedPort = 0,
+        token = "unused-in-public",
+        sessions = ServeSessionRegistry(open = { null }),
+        defaultSessionId = "none",
+        isPublic = true,
+        githubAuth = auth,
+      )
+      .also { it.start() }
+  try {
+    val http = OkHttpClient.Builder().followRedirects(false).build()
+    val start =
+      http
+        .newCall(
+          Request.Builder().url("http://127.0.0.1:${server.port}/auth/github/start").build(),
+        )
+        .execute()
+        .use { resp ->
+          resp.header("Location").orEmpty() to
+            resp.header("Set-Cookie").orEmpty().substringBefore(";")
+        }
+    val state = start.first.substringAfter("state=").substringBefore("&")
+    val session =
+      http
+        .newCall(
+          Request.Builder()
+            .url("http://127.0.0.1:${server.port}/auth/github/callback?code=ok&state=$state")
+            .header("Cookie", start.second)
+            .build(),
+        )
+        .execute()
+        .use { resp -> resp.headers("Set-Cookie").first { it.startsWith("cp_gh_auth=") } }
+    val value = session.substringAfter("cp_gh_auth=").substringBefore(";")
+    return String(Base64.getUrlDecoder().decode(value.substringBefore(".")))
+  } finally {
+    runCatching { server.stop() }
   }
 }

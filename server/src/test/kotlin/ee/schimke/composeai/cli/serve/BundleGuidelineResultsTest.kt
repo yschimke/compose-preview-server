@@ -1,36 +1,17 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class BundleGuidelineResultsTest {
-  private fun report(vararg previewIds: String, reason: String = "Fixed width.") =
-    previewIds.joinToString(
-      separator = ",\n",
-      prefix =
-        """{"module":"catalog","catalog":"wear-m3","model":"deepseek/deepseek-v4.1-flash","results":[""",
-      postfix = "]}",
-    ) { previewId ->
-      """
-      {"previewId":"$previewId","record":{
-        "schema":"compose-ui-builder/guidelines-result/v1","revision":0,
-        "model":"deepseek/deepseek-v4.1-flash","rulesVersion":3,
-        "asked":["wear.layout.responsive-width"],
-        "verdicts":[{"ruleId":"wear.layout.responsive-width","verdict":"fail","confidence":0.9,
-          "nodeIds":[],"reason":"$reason"}]}}
-      """
-        .trimIndent()
-    }
-
-  @Test
-  fun `a result is found by the bundle id it was written under`() {
+val BundleGuidelineResultsTest by testSuite {
+  test("a result is found by the bundle id it was written under") {
     val results =
       BundleGuidelineResults(
         ServeGuidelineResultsStore.parse(report("ee.x.ListsKt.WearList_192dp")),
@@ -42,8 +23,7 @@ class BundleGuidelineResultsTest {
     assertNull(results.forPreview("ee.x.ListsKt.Other_192dp"))
   }
 
-  @Test
-  fun `a report written under raw preview ids still answers for the bundle's safe ids`() {
+  test("a report written under raw preview ids still answers for the bundle's safe ids") {
     val results =
       BundleGuidelineResults(
         ServeGuidelineResultsStore.parse(report("com.example.CardKt.Card:dark mode")),
@@ -55,8 +35,7 @@ class BundleGuidelineResultsTest {
     )
   }
 
-  @Test
-  fun `raw ids that differ only by non-ASCII letters stay distinct, as the bundle keeps them`() {
+  test("raw ids that differ only by non-ASCII letters stay distinct, as the bundle keeps them") {
     val results =
       BundleGuidelineResults(
         ServeGuidelineResultsStore.parse(report("p.Über:dark", "p.Äber:dark", reason = "both")),
@@ -66,16 +45,14 @@ class BundleGuidelineResultsTest {
     assertTrue(results.forPreview("p.Äber_dark") != null)
   }
 
-  @Test
-  fun `a malformed or absent file is no results, not an error`() {
+  test("a malformed or absent file is no results, not an error") {
     assertNull(
       BundleGuidelineResults(ServeGuidelineResultsStore.parse("{not json")).forPreview("a"),
     )
     assertNull(BundleGuidelineResults(null).forPreview("a"))
   }
 
-  @Test
-  fun `a safe id two raw ids share answers nothing rather than the wrong preview`() {
+  test("a safe id two raw ids share answers nothing rather than the wrong preview") {
     val twoResults = report("p.Card:dark", "p.Card;dark")
     val results = BundleGuidelineResults(ServeGuidelineResultsStore.parse(twoResults))
     assertNull(results.forPreview("p.Card_dark"))
@@ -85,8 +62,7 @@ class BundleGuidelineResultsTest {
     )
   }
 
-  @Test
-  fun `a hosted catalog lifts the results out of its live bundle`() {
+  test("a hosted catalog lifts the results out of its live bundle") {
     val dir = Files.createTempDirectory("guidelines-lift").toFile()
     try {
       fun bundle(name: String, entry: String?): File =
@@ -125,3 +101,21 @@ class BundleGuidelineResultsTest {
     }
   }
 }
+
+private fun report(vararg previewIds: String, reason: String = "Fixed width.") =
+  previewIds.joinToString(
+    separator = ",\n",
+    prefix =
+      """{"module":"catalog","catalog":"wear-m3","model":"deepseek/deepseek-v4.1-flash","results":[""",
+    postfix = "]}",
+  ) { previewId ->
+    """
+      {"previewId":"$previewId","record":{
+        "schema":"compose-ui-builder/guidelines-result/v1","revision":0,
+        "model":"deepseek/deepseek-v4.1-flash","rulesVersion":3,
+        "asked":["wear.layout.responsive-width"],
+        "verdicts":[{"ruleId":"wear.layout.responsive-width","verdict":"fail","confidence":0.9,
+          "nodeIds":[],"reason":"$reason"}]}}
+      """
+      .trimIndent()
+  }

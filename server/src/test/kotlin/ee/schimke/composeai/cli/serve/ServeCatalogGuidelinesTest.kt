@@ -1,28 +1,15 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.uibuilder.guidelines.DesignGuidelineRuleSet
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class ServeCatalogGuidelinesTest {
-  private fun guidelines(
-    catalog: String,
-    schema: String = "compose-ui-builder/catalog-guidelines/v1",
-  ) =
-    """
-    {"schema": "$schema", "catalog": "$catalog", "platform": "wear", "version": 2,
-     "frames": [{"kind": "device"}],
-     "rules": [{"id": "own.rule", "kind": "structure", "severity": "info", "guidance": "g",
-                "check": "ok?", "source": "https://developer.android.com/x"}]}
-    """
-      .trimIndent()
-
-  @Test
-  fun `a catalog's own guidelines are kept, and anything else is ignored`() {
+val ServeCatalogGuidelinesTest by testSuite {
+  test("a catalog's own guidelines are kept, and anything else is ignored") {
     val logged = mutableListOf<String>()
     val store = ServeCatalogGuidelines(log = { logged += it })
 
@@ -39,8 +26,7 @@ class ServeCatalogGuidelinesTest {
     assertNull(store.forCatalog("wear-m3"))
   }
 
-  @Test
-  fun `a result may name the catalog's own rules and the bundled ones`() {
+  test("a result may name the catalog's own rules and the bundled ones") {
     val store = ServeCatalogGuidelines(log = {})
     assertEquals(DesignGuidelineRuleSet.Bundled, store.ruleSetFor("wear-m3"))
     store.accept("wear-m3", guidelines("wear-m3").toByteArray(), "url")
@@ -50,8 +36,7 @@ class ServeCatalogGuidelinesTest {
     assertEquals(2, store.ruleSetFor("wear-m3").version)
   }
 
-  @Test
-  fun `a local module's guidelines are keyed by the catalog its ui-builder json declares`() {
+  test("a local module's guidelines are keyed by the catalog its ui-builder json declares") {
     val dir = Files.createTempDirectory("catalog-guidelines").toFile()
     try {
       dir.resolve("ui-builder.json").writeText("""{"schema":"x","catalog":{"id":"wear-m3"}}""")
@@ -65,8 +50,7 @@ class ServeCatalogGuidelinesTest {
     }
   }
 
-  @Test
-  fun `the published file sits beside the catalog's ui-builder json`() {
+  test("the published file sits beside the catalog's ui-builder json") {
     assertEquals("ui-builder.guidelines.json", ServeCatalogGuidelines.siblingOf("ui-builder.json"))
     assertEquals(
       "catalog/ui-builder.guidelines.json",
@@ -78,3 +62,15 @@ class ServeCatalogGuidelinesTest {
     )
   }
 }
+
+private fun guidelines(
+  catalog: String,
+  schema: String = "compose-ui-builder/catalog-guidelines/v1",
+) =
+  """
+    {"schema": "$schema", "catalog": "$catalog", "platform": "wear", "version": 2,
+     "frames": [{"kind": "device"}],
+     "rules": [{"id": "own.rule", "kind": "structure", "severity": "info", "guidance": "g",
+                "check": "ok?", "source": "https://developer.android.com/x"}]}
+    """
+    .trimIndent()

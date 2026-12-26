@@ -1,15 +1,14 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class ServeCommandOptionsTest {
-  @Test
-  fun `the render guest runner is opt in`() {
+val ServeCommandOptionsTest by testSuite {
+  test("the render guest runner is opt in") {
     assertNull(options(emptyList()).renderRunner)
     val runner =
       options(
@@ -31,8 +30,7 @@ class ServeCommandOptionsTest {
     )
   }
 
-  @Test
-  fun `builder hostname and guide redirect are opt in and validated`() {
+  test("builder hostname and guide redirect are opt in and validated") {
     assertNull(options(emptyList()).uiBuilderHost)
     assertNull(options(emptyList()).uiBuilderStartUrl)
     val configured =
@@ -55,8 +53,7 @@ class ServeCommandOptionsTest {
     }
   }
 
-  @Test
-  fun `the CLI guide redirect is opt in and validated`() {
+  test("the CLI guide redirect is opt in and validated") {
     assertNull(options(emptyList()).cliStartUrl)
     assertEquals(
       "https://yschimke.github.io/compose-ai-tools/",
@@ -71,8 +68,7 @@ class ServeCommandOptionsTest {
     }
   }
 
-  @Test
-  fun `rooting the builder on its host is opt in and needs the host`() {
+  test("rooting the builder on its host is opt in and needs the host") {
     assertFalse(options(emptyList()).uiBuilderHostRoot)
     assertFalse(options(listOf("--ui-builder-host", "ui.coo.ee")).uiBuilderHostRoot)
     assertTrue(
@@ -81,8 +77,7 @@ class ServeCommandOptionsTest {
     assertFailsWith<IllegalArgumentException> { options(listOf("--ui-builder-host-root")) }
   }
 
-  @Test
-  fun `constructor normalises network and capacity arguments`() {
+  test("constructor normalises network and capacity arguments") {
     val options =
       options(
         listOf(
@@ -141,8 +136,7 @@ class ServeCommandOptionsTest {
     assertTrue(options.catalogMcp)
   }
 
-  @Test
-  fun `defaults remain loopback token gated and non discovering`() {
+  test("defaults remain loopback token gated and non discovering") {
     val options = options(emptyList())
 
     assertEquals(ServeUrls.LOOPBACK, options.host)
@@ -163,8 +157,7 @@ class ServeCommandOptionsTest {
     )
   }
 
-  @Test
-  fun `the default Remote Compose player is unset unless named, and read in canonical ids`() {
+  test("the default Remote Compose player is unset unless named, and read in canonical ids") {
     assertNull(options(emptyList()).rcDefaultPlayer)
     assertEquals(
       "cmp-android",
@@ -175,8 +168,7 @@ class ServeCommandOptionsTest {
     assertNull(options(listOf("--rc-default-player", "nope")).rcDefaultPlayer)
   }
 
-  @Test
-  fun `the widget player defaults to cmp-android and refuses a player it does not know`() {
+  test("the widget player defaults to cmp-android and refuses a player it does not know") {
     assertEquals(UiBuilderWidgetPlayer.CMP, options(emptyList()).uiBuilderWidgetPlayer)
     assertEquals(
       UiBuilderWidgetPlayer.ANDROIDX,
@@ -192,8 +184,7 @@ class ServeCommandOptionsTest {
     }
   }
 
-  @Test
-  fun `the diagnostic admin token is parsed separately and blanks stay disabled`() {
+  test("the diagnostic admin token is parsed separately and blanks stay disabled") {
     assertEquals(
       "read-secret",
       options(listOf("--admin-token", "write-secret", "--admin-read-token", "read-secret"))
@@ -202,8 +193,7 @@ class ServeCommandOptionsTest {
     assertNull(options(listOf("--admin-read-token", " ")).adminReadToken)
   }
 
-  @Test
-  fun `UI builder administrators are parsed as GitHub actor ids`() {
+  test("UI builder administrators are parsed as GitHub actor ids") {
     assertEquals(
       setOf("github:yschimke", "github:octocat"),
       options(listOf("--ui-builder-admin-actors", "github:yschimke, github:octocat"))
@@ -217,8 +207,7 @@ class ServeCommandOptionsTest {
     }
   }
 
-  @Test
-  fun `webhook events are a checked list, and a typo is refused rather than narrowed`() {
+  test("webhook events are a checked list, and a typo is refused rather than narrowed") {
     assertNull(options(emptyList()).uiBuilderWebhookEvents)
     assertEquals(
       "comments,decision",
@@ -229,8 +218,7 @@ class ServeCommandOptionsTest {
     }
   }
 
-  @Test
-  fun `runtime bundle arguments reject duplicates and malformed entries`() {
+  test("runtime bundle arguments reject duplicates and malformed entries") {
     assertFailsWith<IllegalArgumentException> {
       options(listOf("--ui-builder-runtime-dir", "runtime="))
     }
@@ -239,8 +227,7 @@ class ServeCommandOptionsTest {
     }
   }
 
-  @Test
-  fun `component record arguments are catalog-keyed, and malformed ones are rejected`() {
+  test("component record arguments are catalog-keyed, and malformed ones are rejected") {
     val options =
       options(
         listOf("--ui-builder-components", "m3-catalog=/srv/m3.json,remote-m3=/srv/remote.json"),
@@ -268,8 +255,7 @@ class ServeCommandOptionsTest {
     }
   }
 
-  @Test
-  fun `component packs are keyed by served catalog and name a platform the builder knows`() {
+  test("component packs are keyed by served catalog and name a platform the builder knows") {
     assertEquals(
       mapOf("confetti-mobile" to "mobile", "confetti-wear" to "wear"),
       options(listOf("--ui-builder-packs", "confetti-mobile=Mobile, confetti-wear=wear"))
@@ -291,8 +277,7 @@ class ServeCommandOptionsTest {
     }
   }
 
-  @Test
-  fun `UI builder catalog allowlist rejects duplicates and unsafe ids`() {
+  test("UI builder catalog allowlist rejects duplicates and unsafe ids") {
     assertFailsWith<IllegalArgumentException> {
       options(listOf("--ui-builder-catalogs", "remote-m3,remote-m3"))
     }
@@ -301,8 +286,7 @@ class ServeCommandOptionsTest {
     }
   }
 
-  @Test
-  fun `published-catalog lever distinguishes all, none and a named subset`() {
+  test("published-catalog lever distinguishes all, none and a named subset") {
     // Absent is `all`, which is what the loader shipped with — a bump that changed this silently
     // would flip every catalog that publishes without anybody choosing to.
     assertNull(
@@ -339,8 +323,7 @@ class ServeCommandOptionsTest {
     )
   }
 
-  @Test
-  fun `published-catalog lever refuses a catalog this host does not serve`() {
+  test("published-catalog lever refuses a catalog this host does not serve") {
     // The typo with a silent failure mode: the operator opts a catalog in and nothing happens,
     // because the name is not one this host serves. Refused rather than ignored.
     val unknown =
@@ -371,8 +354,7 @@ class ServeCommandOptionsTest {
     }
   }
 
-  @Test
-  fun `unlisted catalogs are none unless named`() {
+  test("unlisted catalogs are none unless named") {
     assertEquals(emptySet(), options(emptyList()).uiBuilderUnlistedCatalogs)
     assertEquals(
       emptySet(),
@@ -390,8 +372,7 @@ class ServeCommandOptionsTest {
     }
   }
 
-  @Test
-  fun `open path defaults to the landing page and refuses a URL that would not open`() {
+  test("open path defaults to the landing page and refuses a URL that would not open") {
     assertEquals("/", options(emptyList()).openBrowserPath)
     assertEquals(
       "/ui-builder/m3-catalog/",
@@ -402,8 +383,7 @@ class ServeCommandOptionsTest {
     assertFailsWith<IllegalArgumentException> { options(listOf("--open-path", "ui-builder/")) }
   }
 
-  @Test
-  fun `web push is on by default, and its VAPID flags are validated without echoing a key`() {
+  test("web push is on by default, and its VAPID flags are validated without echoing a key") {
     assertTrue(options(emptyList()).webPush)
     assertFalse(options(listOf("--no-web-push")).webPush)
     assertNull(options(emptyList()).vapidSubject)
@@ -434,8 +414,7 @@ class ServeCommandOptionsTest {
     assertFalse("not-a-key" in refused.message.orEmpty())
   }
 
-  @Test
-  fun `browse watches sources unless told not to, serve only when asked`() {
+  test("browse watches sources unless told not to, serve only when asked") {
     fun browse(vararg args: String) =
       ServeCommandOptions(
         args = args.toList(),
@@ -449,15 +428,7 @@ class ServeCommandOptionsTest {
     assertTrue(options(listOf("--discover", "--watch")).watchSources)
   }
 
-  private fun options(args: List<String>): ServeCommandOptions =
-    ServeCommandOptions(
-      args = args,
-      defaultTimeoutSeconds = 600L,
-      previewMatcher = { _, _, _, _, _, _ -> true },
-    )
-
-  @Test
-  fun `the guidelines check's allowlists and model are read, lowercased, blanks dropped`() {
+  test("the guidelines check's allowlists and model are read, lowercased, blanks dropped") {
     val parsed =
       options(
         listOf(
@@ -493,8 +464,7 @@ class ServeCommandOptionsTest {
     )
   }
 
-  @Test
-  fun `the playground role and external playground are read, and an unknown role is refused`() {
+  test("the playground role and external playground are read, and an unknown role is refused") {
     assertFalse(options(emptyList()).playgroundRole)
     assertFalse(options(emptyList()).playgroundExternal)
     assertTrue(options(listOf("--role", "playground")).playgroundRole)
@@ -503,3 +473,10 @@ class ServeCommandOptionsTest {
     assertFailsWith<IllegalArgumentException> { options(listOf("--role", "catalog")) }
   }
 }
+
+private fun options(args: List<String>): ServeCommandOptions =
+  ServeCommandOptions(
+    args = args,
+    defaultTimeoutSeconds = 600L,
+    previewMatcher = { _, _, _, _, _, _ -> true },
+  )

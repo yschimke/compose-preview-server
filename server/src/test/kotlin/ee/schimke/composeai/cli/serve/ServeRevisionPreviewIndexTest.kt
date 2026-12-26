@@ -1,12 +1,11 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-class ServeRevisionPreviewIndexTest {
-  @Test
-  fun `valid index maps historic commits to preview sets`() {
+val ServeRevisionPreviewIndexTest by testSuite {
+  test("valid index maps historic commits to preview sets") {
     val index =
       ServeRevisionPreviewIndex.parse(
         """
@@ -24,8 +23,7 @@ class ServeRevisionPreviewIndexTest {
     )
   }
 
-  @Test
-  fun `missing malformed and unknown indexes fail open`() {
+  test("missing malformed and unknown indexes fail open") {
     assertNull(ServeRevisionPreviewIndex.parse(null))
     assertNull(ServeRevisionPreviewIndex.parse("nope".encodeToByteArray()))
     assertNull(
@@ -34,8 +32,7 @@ class ServeRevisionPreviewIndexTest {
     )
   }
 
-  @Test
-  fun `invalid current commit fails open instead of dropping every revision`() {
+  test("invalid current commit fails open instead of dropping every revision") {
     val index =
       ServeRevisionPreviewIndex.parse(
         """{"schema":"compose-preview-revision-index/v1","current":["today"]}"""

@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -19,28 +19,8 @@ import kotlin.test.assertTrue
  * row below 640px and moves the filter and the pills into it, which `catalogToolbar.test.ts`
  * covers.
  */
-class ServeCatalogToolsRowTest {
-
-  private fun sectioned(vararg sections: String) = sections.mapIndexed { i, section ->
-    ServePreview(
-      id = "preview-$i",
-      label = "Preview $i",
-      componentId = "Component/$i",
-      section = section,
-      group = "Buttons",
-    )
-  }
-
-  private fun landing(previews: List<ServePreview>) =
-    ServeWeb.landingPage(
-      moduleLabel = "wear-m3-catalog",
-      previews = previews,
-      token = "t",
-      hasSvgComparison = true,
-    )
-
-  @Test
-  fun `a sectioned catalog carries its pills on the identity row, not in a band of their own`() {
+val ServeCatalogToolsRowTest by testSuite {
+  test("a sectioned catalog carries its pills on the identity row, not in a band of their own") {
     val html = landing(sectioned("Actions", "Actions", "Communication"))
 
     assertTrue(html.contains("class=\"cp-catalog-body\""), "the catalog renders its tree sidebar")
@@ -57,8 +37,7 @@ class ServeCatalogToolsRowTest {
     assertTrue(html.indexOf("class=\"cp-searchbar\"") > body)
   }
 
-  @Test
-  fun `a flat catalog keeps its pills in the toolbar, beside the filter field`() {
+  test("a flat catalog keeps its pills in the toolbar, beside the filter field") {
     // Two previews: too few to synthesize families from, so there is no tree and the filter field
     // is emitted into the toolbar — which is then a toolbar, not a band of pills.
     val html =
@@ -79,3 +58,21 @@ class ServeCatalogToolsRowTest {
     assertTrue(headRow in 0 until tools, "the identity row keeps none of them")
   }
 }
+
+private fun sectioned(vararg sections: String) = sections.mapIndexed { i, section ->
+  ServePreview(
+    id = "preview-$i",
+    label = "Preview $i",
+    componentId = "Component/$i",
+    section = section,
+    group = "Buttons",
+  )
+}
+
+private fun landing(previews: List<ServePreview>) =
+  ServeWeb.landingPage(
+    moduleLabel = "wear-m3-catalog",
+    previews = previews,
+    token = "t",
+    hasSvgComparison = true,
+  )

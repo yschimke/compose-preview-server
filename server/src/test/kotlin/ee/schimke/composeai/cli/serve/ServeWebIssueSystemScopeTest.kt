@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -11,22 +11,8 @@ import kotlin.test.assertTrue
  * rows of one were reaching the pages of the other because the display join matches on component id
  * and preview id, both of which two catalogs built from one repository share.
  */
-class ServeWebIssueSystemScopeTest {
-
-  private fun issue(number: Int, system: String?, component: String = "Button/Filled") =
-    ParityIssue(
-      repository = "yschimke/wear-m3-catalog",
-      number = number,
-      title = "Issue $number",
-      url = "https://github.com/yschimke/wear-m3-catalog/issues/$number",
-      state = "open",
-      system = system,
-      component = component,
-      previewIds = listOf("button-filled__ideal__default"),
-    )
-
-  @Test
-  fun `a row filed against a sibling system is not this catalog's`() {
+val ServeWebIssueSystemScopeTest by testSuite {
+  test("a row filed against a sibling system is not this catalog's") {
     val mine = issue(10, "wear-m3-catalog")
     val theirs = issue(20, "remote-m3")
     assertEquals(
@@ -35,8 +21,7 @@ class ServeWebIssueSystemScopeTest {
     )
   }
 
-  @Test
-  fun `a row naming no system is kept`() {
+  test("a row naming no system is kept") {
     // Positive evidence only. The field is optional on the wire, and an index published before the
     // producer emitted one carries badges that are still this catalog's best guess — dropping them
     // would blank the column on exactly the catalogs the feature already served.
@@ -44,15 +29,13 @@ class ServeWebIssueSystemScopeTest {
     assertEquals(listOf(unscoped), ServeWeb.issuesForSystem(listOf(unscoped), "wear-m3-catalog"))
   }
 
-  @Test
-  fun `a session with no system of its own filters nothing`() {
+  test("a session with no system of its own filters nothing") {
     val rows = listOf(issue(10, "wear-m3-catalog"), issue(20, "remote-m3"))
     assertEquals(rows, ServeWeb.issuesForSystem(rows, null))
     assertEquals(rows, ServeWeb.issuesForSystem(rows, ""))
   }
 
-  @Test
-  fun `the parity dashboard's lifecycle join keeps the rows its bands do not draw`() {
+  test("the parity dashboard's lifecycle join keeps the rows its bands do not draw") {
     // Mirrors [ServeWebKnownDifferenceContextTest] for the catalog-wide walk: an acceptance
     // committed here may cite an issue filed against the sibling system, and the join reads state
     // by URL. Scoping it would answer `unknown` where the index says `closed`.
@@ -93,3 +76,15 @@ class ServeWebIssueSystemScopeTest {
     assertFalse("#99 Issue 99" in html, "a sibling system's issue must not reach the bands")
   }
 }
+
+private fun issue(number: Int, system: String?, component: String = "Button/Filled") =
+  ParityIssue(
+    repository = "yschimke/wear-m3-catalog",
+    number = number,
+    title = "Issue $number",
+    url = "https://github.com/yschimke/wear-m3-catalog/issues/$number",
+    state = "open",
+    system = system,
+    component = component,
+    previewIds = listOf("button-filled__ideal__default"),
+  )

@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonObject
@@ -12,32 +12,8 @@ import kotlinx.serialization.json.buildJsonObject
  * drawer), operated together from the title row. Rule: a fold never costs information — every
  * closed toggle names its row's value (`State · M wide`, `Theme · Night`).
  */
-class ServeViewerDisclosuresTest {
-
-  private val token = "t"
-
-  private fun jsonProps(vararg entries: Pair<String, String>): JsonObject = buildJsonObject {
-    for ((key, value) in entries) put(key, JsonPrimitive(value))
-  }
-
-  /** A component with `n` baked states, in one theme lane. */
-  private fun statePreviews(n: Int): List<ServePreview> =
-    (0 until n).map { i ->
-      val state = if (i == 0) "default" else "state-$i"
-      ServePreview("button__ideal__${state}__light", "Button · $state", state = state)
-    }
-
-  private fun viewer(
-    previews: List<ServePreview>,
-    current: ServePreview = previews.first(),
-    themes: List<ServeTheme> = emptyList(),
-  ) = ServeWeb.viewerPage(current, token, siblings = previews, declaredThemes = themes)
-
-  private fun head(html: String) =
-    html.substringAfter("<div class=\"cp-preview-head\">").substringBefore("</div>")
-
-  @Test
-  fun `viewer menus are operated from the title row`() {
+val ServeViewerDisclosuresTest by testSuite {
+  test("viewer menus are operated from the title row") {
     val html =
       viewer(statePreviews(3) + ServePreview("checkbox__ideal__default__light", "Checkbox"))
     val primaryStart = html.indexOf("class=\"cp-preview-primary\"")
@@ -52,8 +28,7 @@ class ServeViewerDisclosuresTest {
     }
   }
 
-  @Test
-  fun `each disclosure points at the surface it folds`() {
+  test("each disclosure points at the surface it folds") {
     val html =
       viewer(statePreviews(3) + ServePreview("checkbox__ideal__default__light", "Checkbox"))
     for ((toggle, target) in
@@ -70,8 +45,7 @@ class ServeViewerDisclosuresTest {
     }
   }
 
-  @Test
-  fun `variants live inside Components and the current component is first`() {
+  test("variants live inside Components and the current component is first") {
     val previews = statePreviews(5) + ServePreview("checkbox__ideal__default__light", "Checkbox")
     val html = viewer(previews, current = previews[2])
     val drawer = html.substringAfter("<aside class=\"cp-nav\"").substringBefore("</aside>")
@@ -81,8 +55,7 @@ class ServeViewerDisclosuresTest {
     assertFalse(html.contains("id=\"cp-axes-toggle\""), "variants have no standalone toggle")
   }
 
-  @Test
-  fun `a cross-product component can walk both axes from wherever it was entered`() {
+  test("a cross-product component can walk both axes from wherever it was entered") {
     // State × props baked as a full matrix. The landing tree's canonical variant set walks one axis
     // at a time, so a subtree built from it alone would leave combinations like `default + RTL`
     // unreachable.
@@ -124,8 +97,7 @@ class ServeViewerDisclosuresTest {
     assertFalse(tree.contains(">Default</a>"), "no two rows may share one name: $tree")
   }
 
-  @Test
-  fun `a single-axis component keeps the terse label`() {
+  test("a single-axis component keeps the terse label") {
     // The other side of the rule above: repeating "· Default" on every row of the components that
     // vary on one axis — nearly all of them — would be noise for a distinction they cannot make.
     val html = viewer(statePreviews(3))
@@ -140,15 +112,13 @@ class ServeViewerDisclosuresTest {
     assertFalse(rows.contains(">Default</a>"), "the default is the parent row, not a child: $rows")
   }
 
-  @Test
-  fun `a component with no second state or variant has no axes disclosure at all`() {
+  test("a component with no second state or variant has no axes disclosure at all") {
     val html = viewer(listOf(ServePreview("button__ideal__default__light", "Button")))
     assertFalse(html.contains("cp-axes-toggle"), "nothing to fold, so no control to fold it")
     assertFalse(html.contains("class=\"cp-axes\""), html)
   }
 
-  @Test
-  fun `the theme choices always live in a dropdown`() {
+  test("the theme choices always live in a dropdown") {
     val previews = listOf(ServePreview("button__ideal__default__light", "Button"))
     // Day + Night + two declared: still a readable row.
     val few =
@@ -169,8 +139,7 @@ class ServeViewerDisclosuresTest {
     assertFalse(many.contains("aria-label=\"Preview theme\" hidden"), many)
   }
 
-  @Test
-  fun `the theme toggle names the lane the preview is baked in, then follows the chips`() {
+  test("the theme toggle names the lane the preview is baked in, then follows the chips") {
     val dark =
       viewer(listOf(ServePreview("button__ideal__default__dark", "Button", theme = "dark")))
     assertTrue(
@@ -200,8 +169,7 @@ class ServeViewerDisclosuresTest {
     // asserted in `cli/serve-web/test/viewerDrawers.test.ts`.
   }
 
-  @Test
-  fun `the component list is collapsible on a desktop too, and every fold is remembered`() {
+  test("the component list is collapsible on a desktop too, and every fold is remembered") {
     val css = ServeWebAssets.load("serve.css")!!.bytes.decodeToString()
     // Three states: no class (open on desktop, closed below), `cp-nav-open`, `cp-nav-closed`;
     // without the third the toggle is inert on desktop.
@@ -223,11 +191,26 @@ class ServeViewerDisclosuresTest {
       "the viewer names the catalog its folds belong to",
     )
   }
-
-  // Drawer behaviour is tested in `cli/serve-web/test/drawerState.test.ts` (viewport band × stored
-  // preference × server default) and `test/viewerDrawers.test.ts`:
-  // - "stores nothing about the drawers on a phone"
-  // - "is closed on a phone whatever a desktop visit stored"
-  // - "restores a stored choice over the server default"
-  // - "drops the nav when a wide window narrows to a phone"
 }
+
+private val token = "t"
+
+private fun jsonProps(vararg entries: Pair<String, String>): JsonObject = buildJsonObject {
+  for ((key, value) in entries) put(key, JsonPrimitive(value))
+}
+
+/** A component with `n` baked states, in one theme lane. */
+private fun statePreviews(n: Int): List<ServePreview> =
+  (0 until n).map { i ->
+    val state = if (i == 0) "default" else "state-$i"
+    ServePreview("button__ideal__${state}__light", "Button · $state", state = state)
+  }
+
+private fun viewer(
+  previews: List<ServePreview>,
+  current: ServePreview = previews.first(),
+  themes: List<ServeTheme> = emptyList(),
+) = ServeWeb.viewerPage(current, token, siblings = previews, declaredThemes = themes)
+
+private fun head(html: String) =
+  html.substringAfter("<div class=\"cp-preview-head\">").substringBefore("</div>")

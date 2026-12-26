@@ -1,8 +1,8 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -20,29 +20,14 @@ import okio.FileSystem
  * Each is a divergence between two consumers if it is got wrong, not merely a bug: a file this host
  * serves and a checkout cannot open, or bytes one record is hashed against and another record owns.
  */
-class ServeKnownDifferencesTest {
-  private fun bundle(): File =
-    Files.createTempDirectory("known-differences").toFile().also { it.deleteOnExit() }
-
-  private fun write(root: File, relative: String, text: String): File {
-    val file = File(root, relative)
-    file.parentFile.mkdirs()
-    file.writeText(text)
-    return file
-  }
-
-  private fun artifactPath(id: String, name: String) =
-    "${ServeKnownDifferences.DIRECTORY}/${ServeKnownDifferences.ARTIFACT_DIRECTORY}/$id/$name"
+val ServeKnownDifferencesTest by testSuite {
 
   // -- the document --------------------------------------------------------------------------
-
-  @Test
-  fun `a catalog with no document publishes none`() {
+  test("a catalog with no document publishes none") {
     assertNull(ServeKnownDifferences.document(bundle(), FileSystem.SYSTEM))
   }
 
-  @Test
-  fun `the document is carried verbatim, malformed or not`() {
+  test("the document is carried verbatim, malformed or not") {
     // The point of the whole class: `document-unreadable` is a verdict the *engine* must be able to
     // reach, and it can only reach it if the bytes arrive intact. A host that parsed on the way out
     // would answer this case by dropping the document, which reads as "this catalog accepts
@@ -54,8 +39,7 @@ class ServeKnownDifferencesTest {
     assertEquals(ServeKnownDifferences.Document.Text(text), document)
   }
 
-  @Test
-  fun `a document past the ceiling is refused rather than reported absent`() {
+  test("a document past the ceiling is refused rather than reported absent") {
     val root = bundle()
     write(
       root,
@@ -68,8 +52,7 @@ class ServeKnownDifferencesTest {
     )
   }
 
-  @Test
-  fun `a document exactly at the ceiling is legal`() {
+  test("a document exactly at the ceiling is legal") {
     // Inclusive at both ends, like every other cap in this contract. A `>=` check would refuse what
     // the engine calls legal, and the two consumers would disagree about the case in between.
     val root = bundle()
@@ -85,9 +68,7 @@ class ServeKnownDifferencesTest {
   }
 
   // -- the artifacts -------------------------------------------------------------------------
-
-  @Test
-  fun `an artifact is read from its acceptance's own directory`() {
+  test("an artifact is read from its acceptance's own directory") {
     val root = bundle()
     write(root, artifactPath("glyph", "mask.png"), "not really a png")
     val artifact = ServeKnownDifferences.artifact(root, "glyph/mask.png", FileSystem.SYSTEM)
@@ -98,8 +79,7 @@ class ServeKnownDifferencesTest {
     )
   }
 
-  @Test
-  fun `a nested path inside the acceptance is allowed`() {
+  test("a nested path inside the acceptance is allowed") {
     val root = bundle()
     write(root, artifactPath("glyph", "nested/mask.png"), "bytes")
     assertTrue(
@@ -108,8 +88,7 @@ class ServeKnownDifferencesTest {
     )
   }
 
-  @Test
-  fun `a missing artifact is unreadable, not contained`() {
+  test("a missing artifact is unreadable, not contained") {
     val root = bundle()
     write(root, artifactPath("glyph", "mask.png"), "bytes")
     assertEquals(
@@ -118,8 +97,7 @@ class ServeKnownDifferencesTest {
     )
   }
 
-  @Test
-  fun `a directory is unreadable rather than bytes`() {
+  test("a directory is unreadable rather than bytes") {
     val root = bundle()
     File(root, artifactPath("glyph", "mask.png")).mkdirs()
     assertEquals(
@@ -128,8 +106,7 @@ class ServeKnownDifferencesTest {
     )
   }
 
-  @Test
-  fun `a traversal never reaches the filesystem`() {
+  test("a traversal never reaches the filesystem") {
     val root = bundle()
     write(root, "secret.txt", "not yours")
     for (path in
@@ -142,8 +119,7 @@ class ServeKnownDifferencesTest {
     }
   }
 
-  @Test
-  fun `a bare path with no acceptance directory is refused`() {
+  test("a bare path with no acceptance directory is refused") {
     // The `<id>` is the first segment and is what makes an artifact *someone's*. A path with no
     // directory names no record, so there is nothing to bound it to.
     val root = bundle()
@@ -153,8 +129,7 @@ class ServeKnownDifferencesTest {
     )
   }
 
-  @Test
-  fun `a symlink into a sibling acceptance is not contained`() {
+  test("a symlink into a sibling acceptance is not contained") {
     // The bound that matters, and the one a root-only check misses. A link from `a/` into `b/`
     // resolves comfortably inside the artifact root while letting record `a` read bytes record `b`
     // owns — and `a`'s recorded hash is then checked against `b`'s file.
@@ -166,7 +141,7 @@ class ServeKnownDifferencesTest {
     try {
       Files.createSymbolicLink(link, target)
     } catch (_: UnsupportedOperationException) {
-      return // A filesystem without symlinks cannot express the case; nothing to assert.
+      return@test // A filesystem without symlinks cannot express the case; nothing to assert.
     }
     assertEquals(
       ServeKnownDifferences.Artifact.NotContained,
@@ -174,8 +149,7 @@ class ServeKnownDifferencesTest {
     )
   }
 
-  @Test
-  fun `an artifact past the ceiling is refused from its length`() {
+  test("an artifact past the ceiling is refused from its length") {
     val root = bundle()
     write(
       root,
@@ -188,8 +162,7 @@ class ServeKnownDifferencesTest {
     )
   }
 
-  @Test
-  fun `a path segment a checkout cannot create is refused`() {
+  test("a path segment a checkout cannot create is refused") {
     // Portability, not tidiness. `CON.png` commits fine and evaluates fine on POSIX and cannot be
     // created under that name on Windows at all, so the offline engine would report
     // `artifact-unreadable` for a file this host served — the host-versus-checkout divergence the
@@ -206,9 +179,7 @@ class ServeKnownDifferencesTest {
   }
 
   // -- the mirror ----------------------------------------------------------------------------
-
-  @Test
-  fun `the ceilings agree with the contract's reference implementation`() {
+  test("the ceilings agree with the contract's reference implementation") {
     // Two copies of a constant are fine while something fails when they disagree. These are
     // versioned with the schema and are deliberately not per-catalog settings, so a host that
     // guessed one would refuse what the engine calls legal — and the disagreement would surface as
@@ -245,10 +216,21 @@ class ServeKnownDifferencesTest {
     // artifacts belonging to records the engine rejects the whole document for.
     assertEquals(ServeKnownDifferences.MAX_ACCEPTANCES.toLong(), acceptances)
   }
-
-  /**
-   * `1024 * 1024` and `8 * 1024 * 1024` as written in the JavaScript — products of integers only.
-   */
-  private fun evaluate(expression: String): Long =
-    expression.replace("_", "").split("*").map { it.trim().toLong() }.reduce(Long::times)
 }
+
+private fun bundle(): File =
+  Files.createTempDirectory("known-differences").toFile().also { it.deleteOnExit() }
+
+private fun write(root: File, relative: String, text: String): File {
+  val file = File(root, relative)
+  file.parentFile.mkdirs()
+  file.writeText(text)
+  return file
+}
+
+private fun artifactPath(id: String, name: String) =
+  "${ServeKnownDifferences.DIRECTORY}/${ServeKnownDifferences.ARTIFACT_DIRECTORY}/$id/$name"
+
+/** `1024 * 1024` and `8 * 1024 * 1024` as written in the JavaScript — products of integers only. */
+private fun evaluate(expression: String): Long =
+  expression.replace("_", "").split("*").map { it.trim().toLong() }.reduce(Long::times)

@@ -1,7 +1,7 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.web.WebEscaping
-import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -16,34 +16,8 @@ import kotlin.test.assertTrue
  * holder (viewer.js, the sticky script and URL hydration all read and write it) but is visually
  * removed so the page never shows two controls for one value.
  */
-class ServeViewerThemeBarTest {
-
-  private val declared =
-    listOf(
-      ServeTheme(name = "High Contrast", providerFqn = "com.example.HighContrastThemeCatalog"),
-      ServeTheme(
-        name = "Brand Light",
-        providerFqn = "com.example.BrandLightTheme",
-        group = "Brand",
-      ),
-    )
-
-  private fun viewer(
-    preview: ServePreview,
-    themes: List<ServeTheme> = declared,
-    basePath: String = "/compose-m3",
-  ) =
-    ServeWeb.viewerPage(
-      preview,
-      token = "t",
-      siblings = listOf(preview),
-      canApplyOverrides = true,
-      basePath = basePath,
-      declaredThemes = themes,
-    )
-
-  @Test
-  fun `the viewer bar carries a chip per theme, valued like the select's options`() {
+val ServeViewerThemeBarTest by testSuite {
+  test("the viewer bar carries a chip per theme, valued like the select's options") {
     val html = viewer(ServePreview("plain.Button", "Button"))
     assertTrue(
       html.contains(
@@ -79,8 +53,7 @@ class ServeViewerThemeBarTest {
     }
   }
 
-  @Test
-  fun `the theme select stays the state holder, visually removed and out of the tab order`() {
+  test("the theme select stays the state holder, visually removed and out of the tab order") {
     val html = viewer(ServePreview("plain.Button", "Button"))
     assertTrue(html.contains("<span class=\"cp-modes-inputs\" aria-hidden=\"true\">"), html)
     assertTrue(html.contains("<select id=\"cp-theme\""), "the select must remain — it is the state")
@@ -94,8 +67,7 @@ class ServeViewerThemeBarTest {
     )
   }
 
-  @Test
-  fun `a dark-first system offers Dark alone`() {
+  test("a dark-first system offers Dark alone") {
     val html =
       viewer(ServePreview("wear.Chip", "Chip"), basePath = "/wear-m3", themes = emptyList())
     assertTrue(html.contains("""data-theme-choice="dark">Dark</button>"""), html)
@@ -105,8 +77,7 @@ class ServeViewerThemeBarTest {
     )
   }
 
-  @Test
-  fun `a theme specimen's bar withholds the declared themes its select withholds`() {
+  test("a theme specimen's bar withholds the declared themes its select withholds") {
     val html = viewer(ServePreview("theme-brand", "Theme", section = "Themes"))
     assertTrue(html.contains("data-fixed-theme=\"true\""), html)
     assertFalse(
@@ -115,8 +86,7 @@ class ServeViewerThemeBarTest {
     )
   }
 
-  @Test
-  fun `the viewer offers the same Transparent toggle as the grid, and one Fit width toggle`() {
+  test("the viewer offers the same Transparent toggle as the grid, and one Fit width toggle") {
     val html = viewer(ServePreview("plain.Button", "Button"))
     // A two-state axis with a default is ONE aria-pressed button, not a pair whose other half is
     // always a no-op. Both toolbars emit the identical `<cp-bg-toggle>`; the button itself (and its
@@ -136,8 +106,7 @@ class ServeViewerThemeBarTest {
     assertFalse(html.contains("data-bg-choice="), "…and so is Background / Transparent")
   }
 
-  @Test
-  fun `a pinned toolbar keeps current-only controls visible and explains why they are disabled`() {
+  test("a pinned toolbar keeps current-only controls visible and explains why they are disabled") {
     val preview = ServePreview("plain.Button", "Button", sourceFile = "Button.kt")
     val html =
       ServeWeb.viewerPage(
@@ -163,8 +132,7 @@ class ServeViewerThemeBarTest {
     assertFalse(html.contains("id=\"cp-source-panel\""), html)
   }
 
-  @Test
-  fun `the select names the theme its preview is baked in`() {
+  test("the select names the theme its preview is baked in") {
     // `data-default-theme` is what makes "has the visitor pinned a theme?" answerable. Without it
     // the only record of the baked theme is the `selected` option, which stops answering the
     // moment the sticky script writes `el.value` — so a URL that merely spells the default out
@@ -187,8 +155,7 @@ class ServeViewerThemeBarTest {
     )
   }
 
-  @Test
-  fun `a catalog theme reaches the viewer's attributes escaped`() {
+  test("a catalog theme reaches the viewer's attributes escaped") {
     // The theme is catalog metadata, so it is untrusted text like a label: it must not be able to
     // close the attribute it is written into.
     val hostile = "\"><script>alert(1)</script>"
@@ -199,8 +166,7 @@ class ServeViewerThemeBarTest {
     assertTrue(html.contains("data-default-theme=\"$escaped\""), "data-default-theme")
   }
 
-  @Test
-  fun `a preview whose theme the catalog cannot name claims no default`() {
+  test("a preview whose theme the catalog cannot name claims no default") {
     // Empty is "the server could not say", NOT "light". The select still displays Light (its
     // `selected` option), but the baked pixels are not known to be a light render, so
     // `uiMode=light`
@@ -212,8 +178,7 @@ class ServeViewerThemeBarTest {
     )
   }
 
-  @Test
-  fun `the sticky bootstrap displays a default-valued choice without marking it a pick`() {
+  test("the sticky bootstrap displays a default-valued choice without marking it a pick") {
     val html = viewer(ServePreview("button-filled__ideal__default__light", "Button"))
     assertTrue(
       html.contains("var bakedTheme = el.getAttribute(\"data-default-theme\") || \"\";") &&
@@ -233,8 +198,7 @@ class ServeViewerThemeBarTest {
     )
   }
 
-  @Test
-  fun `the viewer asks the shared rule whether a theme choice is a pin`() {
+  test("the viewer asks the shared rule whether a theme choice is a pin") {
     val script = viewerSource()
     assertTrue(
       script.contains("defaultValue: defaultThemeValue(),"),
@@ -246,8 +210,7 @@ class ServeViewerThemeBarTest {
     )
   }
 
-  @Test
-  fun `viewer js drives the select from the chips rather than rendering themes itself`() {
+  test("viewer js drives the select from the chips rather than rendering themes itself") {
     val script = viewerSource()
     assertTrue(
       script.contains("const themeBarBtns = document.querySelectorAll<HTMLButtonElement>(") &&
@@ -271,3 +234,27 @@ class ServeViewerThemeBarTest {
     assertTrue(script.contains("syncThemeBar();"), script)
   }
 }
+
+private val declared =
+  listOf(
+    ServeTheme(name = "High Contrast", providerFqn = "com.example.HighContrastThemeCatalog"),
+    ServeTheme(
+      name = "Brand Light",
+      providerFqn = "com.example.BrandLightTheme",
+      group = "Brand",
+    ),
+  )
+
+private fun viewer(
+  preview: ServePreview,
+  themes: List<ServeTheme> = declared,
+  basePath: String = "/compose-m3",
+) =
+  ServeWeb.viewerPage(
+    preview,
+    token = "t",
+    siblings = listOf(preview),
+    canApplyOverrides = true,
+    basePath = basePath,
+    declaredThemes = themes,
+  )

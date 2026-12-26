@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -19,45 +19,46 @@ import kotlin.test.assertTrue
  * browser" vs "the daemon cannot recompose this"), and a host that ever serves a document for a
  * class-backed preview must not grey that preview's live controls.
  */
-class ServeViewerIrReplayControlsTest {
+val ServeViewerIrReplayControlsTest by testSuite {
+  testFixture {
+    object {
+      val preview = ServePreview(id = "button-namedlabel__ideal__default__light", label = "Btn")
 
-  private val preview = ServePreview(id = "button-namedlabel__ideal__default__light", label = "Btn")
-
-  private fun viewer(irReplay: Boolean) =
-    ServeWeb.viewerPage(
-      preview,
-      token = "t",
-      siblings = listOf(preview),
-      canApplyOverrides = true,
-      irReplay = irReplay,
-    )
-
-  @Test
-  fun `an IR-replayed preview carries the flag`() {
-    assertTrue(viewer(irReplay = true).contains("data-ir-replay=\"1\""))
+      fun viewer(irReplay: Boolean) =
+        ServeWeb.viewerPage(
+          preview,
+          token = "t",
+          siblings = listOf(preview),
+          canApplyOverrides = true,
+          irReplay = irReplay,
+        )
+    }
   }
+    .asContextForEach {
+      test("an IR-replayed preview carries the flag") {
+        assertTrue(viewer(irReplay = true).contains("data-ir-replay=\"1\""))
+      }
 
-  @Test
-  fun `an ordinary preview does not`() {
-    assertFalse(viewer(irReplay = false).contains("data-ir-replay"))
-  }
+      test("an ordinary preview does not") {
+        assertFalse(viewer(irReplay = false).contains("data-ir-replay"))
+      }
 
-  /**
-   * The flag has to be independent of the RC canvas lane's own gate, or the viewer would grey
-   * controls for any preview that merely carries a document.
-   */
-  @Test
-  fun `the flag is independent of the RC canvas lane's doc gate`() {
-    val docOnly =
-      ServeWeb.viewerPage(
-        preview,
-        token = "t",
-        siblings = listOf(preview),
-        canApplyOverrides = true,
-        hasRemoteComposeDoc = true,
-        irReplay = false,
-      )
-    assertTrue(docOnly.contains("data-has-rc-doc=\"1\""))
-    assertFalse(docOnly.contains("data-ir-replay"))
-  }
+      /**
+       * The flag has to be independent of the RC canvas lane's own gate, or the viewer would grey
+       * controls for any preview that merely carries a document.
+       */
+      test("the flag is independent of the RC canvas lane's doc gate") {
+        val docOnly =
+          ServeWeb.viewerPage(
+            preview,
+            token = "t",
+            siblings = listOf(preview),
+            canApplyOverrides = true,
+            hasRemoteComposeDoc = true,
+            irReplay = false,
+          )
+        assertTrue(docOnly.contains("data-has-rc-doc=\"1\""))
+        assertFalse(docOnly.contains("data-ir-replay"))
+      }
+    }
 }

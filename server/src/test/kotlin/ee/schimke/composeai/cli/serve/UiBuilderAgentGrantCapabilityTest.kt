@@ -1,12 +1,11 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.agentgrants.AgentGrantCapability
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class UiBuilderAgentGrantCapabilityTest {
-  @Test
-  fun `released contracts expose independent UI builder capabilities`() {
+val UiBuilderAgentGrantCapabilityTest by testSuite {
+  test("released contracts expose independent UI builder capabilities") {
     assertEquals(
       AgentGrantCapability.UI_BUILDER_READ,
       AgentGrantCapability.parse("ui-builder-read"),

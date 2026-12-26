@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -10,15 +10,8 @@ import kotlin.test.assertTrue
  * The picker is a menu because catalog captions are prose, and the menu only stays narrow if the
  * cut lands in the right place. Each case below is a caption shape a real catalog writes.
  */
-class MotionCaptureLabelsTest {
-  private fun capture(caption: String? = null, kind: String? = null, id: String = "x") =
-    ServeMotion(id = id, kind = kind, caption = caption)
-
-  private fun titleOf(caption: String) =
-    MotionCaptureLabels.of(listOf(capture(caption))).single().title
-
-  @Test
-  fun `a caption that is already a name is left alone`() {
+val MotionCaptureLabelsTest by testSuite {
+  test("a caption that is already a name is left alone") {
     val label = MotionCaptureLabels.of(listOf(capture("Tap the avatar"))).single()
     assertEquals("Tap the avatar", label.title)
     // The detail is still the caption, in full — it is [ServeWeb] that decides not to print words
@@ -26,8 +19,7 @@ class MotionCaptureLabelsTest {
     assertEquals("Tap the avatar", label.detail)
   }
 
-  @Test
-  fun `the instruction survives and the explanation behind it moves to the detail`() {
+  test("the instruction survives and the explanation behind it moves to the detail") {
     val caption =
       "Toggle repeatedly. The container morphs between its unchecked and checked shapes " +
         "through the theme's spatial animation — Baseline swaps the shape, Expressive travels " +
@@ -37,15 +29,13 @@ class MotionCaptureLabelsTest {
     assertEquals(caption, label.detail)
   }
 
-  @Test
-  fun `a dash or a colon introduces the explanation just as a full stop does`() {
+  test("a dash or a colon introduces the explanation just as a full stop does") {
     assertEquals("Press and hold", titleOf("Press and hold — the ripple settles under the finger"))
     assertEquals("Press and hold", titleOf("Press and hold: the ripple settles under the finger"))
     assertEquals("Scroll", titleOf("Scroll; the app bar collapses on the first pixel"))
   }
 
-  @Test
-  fun `a terminator inside a word is not a sentence ending`() {
+  test("a terminator inside a word is not a sentence ending") {
     // "1.5dp" and "e.g." would each cut the title to nothing if a bare `.` ended a sentence, and a
     // hyphenated word would lose everything after its first hyphen.
     assertEquals("Nudge the thumb 1.5dp", titleOf("Nudge the thumb 1.5dp"))
@@ -53,15 +43,13 @@ class MotionCaptureLabelsTest {
     assertEquals("Crop to 1:1", titleOf("Crop to 1:1"))
   }
 
-  @Test
-  fun `an abbreviation does not end the instruction clause`() {
+  test("an abbreviation does not end the instruction clause") {
     assertEquals("Use e.g. a swipe to dismiss", titleOf("Use e.g. a swipe to dismiss"))
     assertEquals("Compare i.e. the two states", titleOf("Compare i.e. the two states"))
     assertEquals("Open at 9 a.m. and wait", titleOf("Open at 9 a.m. and wait"))
   }
 
-  @Test
-  fun `a first clause that is itself long is cut on a word boundary`() {
+  test("a first clause that is itself long is cut on a word boundary") {
     val caption =
       "Drag the sheet up past the halfway mark and let go so it completes on its own momentum"
     val title = titleOf(caption)
@@ -76,8 +64,7 @@ class MotionCaptureLabelsTest {
     )
   }
 
-  @Test
-  fun `a caption-less capture falls back to its kind`() {
+  test("a caption-less capture falls back to its kind") {
     assertEquals(
       "Interaction",
       MotionCaptureLabels.of(listOf(capture(kind = "interaction"))).single().title,
@@ -90,8 +77,7 @@ class MotionCaptureLabelsTest {
     assertEquals("", MotionCaptureLabels.of(listOf(capture())).single().detail)
   }
 
-  @Test
-  fun `titles that collide are numbered and the detail says what differs`() {
+  test("titles that collide are numbered and the detail says what differs") {
     // The case the cut makes MORE likely, not less: two recordings of one component opening with
     // the same instruction and differing only in the paragraph behind it.
     val labels =
@@ -111,22 +97,19 @@ class MotionCaptureLabelsTest {
     )
   }
 
-  @Test
-  fun `a title that stands alone is not numbered`() {
+  test("a title that stands alone is not numbered") {
     val labels = MotionCaptureLabels.of(listOf(capture("Toggle on"), capture("Toggle off")))
     assertEquals(listOf("Toggle on", "Toggle off"), labels.map { it.title })
   }
 
-  @Test
-  fun `a caption wrapped in source reaches the row as one line`() {
+  test("a caption wrapped in source reaches the row as one line") {
     val label =
       MotionCaptureLabels.of(listOf(capture("Toggle on.\n  The thumb\n  travels."))).single()
     assertEquals("Toggle on", label.title)
     assertEquals("Toggle on. The thumb travels.", label.detail)
   }
 
-  @Test
-  fun `a colliding pair that is one gesture per theme is named by theme, not numbered`() {
+  test("a colliding pair that is one gesture per theme is named by theme, not numbered") {
     // What a catalog recording each gesture once per theme publishes — the whole `compose-m3`
     // catalog, in fact. "1" and "2" name nothing a reader can act on; the ids know which is which.
     val labels =
@@ -142,8 +125,7 @@ class MotionCaptureLabelsTest {
     )
   }
 
-  @Test
-  fun `ids that cannot name the whole set apart fall back to numbering`() {
+  test("ids that cannot name the whole set apart fall back to numbering") {
     // One themed id and one without: half a group labelled by theme and half numbered would read
     // "Press and hold (Light)" beside "Press and hold 2", which is worse than either scheme alone.
     assertEquals(
@@ -169,8 +151,7 @@ class MotionCaptureLabelsTest {
     )
   }
 
-  @Test
-  fun `a theme word in the component's own name is not a theme token`() {
+  test("a theme word in the component's own name is not a theme token") {
     // `theme-meshcore-light` is ONE segment — a component slug, not a `__light` variant — so a pair
     // of captures under it has no theme to be named by and is numbered.
     assertEquals(
@@ -185,3 +166,9 @@ class MotionCaptureLabelsTest {
     )
   }
 }
+
+private fun capture(caption: String? = null, kind: String? = null, id: String = "x") =
+  ServeMotion(id = id, kind = kind, caption = caption)
+
+private fun titleOf(caption: String) =
+  MotionCaptureLabels.of(listOf(capture(caption))).single().title

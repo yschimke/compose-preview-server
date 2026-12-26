@@ -1,10 +1,10 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.agentgrants.AgentGrantCapability
 import ee.schimke.composeai.agentgrants.AgentGrantScope
 import java.security.MessageDigest
 import java.util.Base64
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -19,38 +19,17 @@ import kotlin.test.assertTrue
  * wrong is silent — an open redirector and a PKCE check that accepts anything both look exactly
  * like a working login.
  */
-class ServeMcpOAuthTest {
-
-  private fun client(vararg redirectUris: String) =
-    ServeMcpOAuth.RegisteredClient(
-      clientId = "cid",
-      clientName = "test client",
-      redirectUris = redirectUris.toList(),
-      issuedAtMillis = 0,
-    )
-
-  private fun challengeFor(verifier: String): String =
-    Base64.getUrlEncoder()
-      .withoutPadding()
-      .encodeToString(
-        MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)),
-      )
-
-  /** RFC 7636 §4.1 wants 43..128 chars; this is the shortest legal one. */
-  private val verifier = "a".repeat(43)
+val ServeMcpOAuthTest by testSuite {
 
   // ------------------------------------------------------------- redirect URIs
-
-  @Test
-  fun `a redirect URI must match the registered one exactly`() {
+  test("a redirect URI must match the registered one exactly") {
     val c = client("http://127.0.0.1:8976/callback")
     assertTrue(ServeMcpOAuth.isRegisteredRedirect(c, "http://127.0.0.1:8976/callback"))
     assertFalse(ServeMcpOAuth.isRegisteredRedirect(c, "http://127.0.0.1:8976/callback/evil"))
     assertFalse(ServeMcpOAuth.isRegisteredRedirect(c, "https://127.0.0.1:8976/callback"))
   }
 
-  @Test
-  fun `a loopback client may bind a different port than it registered`() {
+  test("a loopback client may bind a different port than it registered") {
     // RFC 8252 §7.3: the port is chosen at bind time, so it cannot be known at registration.
     val c = client("http://127.0.0.1:1/callback")
     assertTrue(ServeMcpOAuth.isRegisteredRedirect(c, "http://127.0.0.1:54321/callback"))
@@ -58,17 +37,14 @@ class ServeMcpOAuthTest {
     assertFalse(ServeMcpOAuth.isRegisteredRedirect(c, "http://127.0.0.1:54321/other"))
   }
 
-  @Test
-  fun `the loopback concession never applies to a named host`() {
+  test("the loopback concession never applies to a named host") {
     val c = client("https://app.example.com/callback")
     assertFalse(ServeMcpOAuth.isRegisteredRedirect(c, "https://app.example.com:8443/callback"))
     assertFalse(ServeMcpOAuth.isRegisteredRedirect(c, "https://evil.example.com/callback"))
   }
 
   // -------------------------------------------------------------- authorize
-
-  @Test
-  fun `an unusable redirect target is never redirected to`() {
+  test("an unusable redirect target is never redirected to") {
     // The whole point: an error about the redirect URI must be RENDERED, because redirecting it
     // would make this server an open redirector (RFC 6749 4.1.2.1).
     val unknownClient =
@@ -86,8 +62,7 @@ class ServeMcpOAuthTest {
     assertTrue(unregistered is ServeMcpOAuth.AuthorizeRejection.Unredirectable)
   }
 
-  @Test
-  fun `errors after the redirect URI is trusted go back to the client`() {
+  test("errors after the redirect URI is trusted go back to the client") {
     val c = client("https://good.example/cb")
     val badResponseType =
       ServeMcpOAuth.validateAuthorize(c, "https://good.example/cb", "token", "ch", "S256")
@@ -95,8 +70,7 @@ class ServeMcpOAuthTest {
     assertEquals("unsupported_response_type", badResponseType.error)
   }
 
-  @Test
-  fun `PKCE is mandatory and plain is refused`() {
+  test("PKCE is mandatory and plain is refused") {
     val c = client("https://good.example/cb")
     val missing =
       ServeMcpOAuth.validateAuthorize(c, "https://good.example/cb", "code", null, "S256")
@@ -107,8 +81,7 @@ class ServeMcpOAuthTest {
     assertTrue(plain.description.contains("plain"))
   }
 
-  @Test
-  fun `a well formed authorization request is accepted`() {
+  test("a well formed authorization request is accepted") {
     assertNull(
       ServeMcpOAuth.validateAuthorize(
         client("https://good.example/cb"),
@@ -121,9 +94,7 @@ class ServeMcpOAuthTest {
   }
 
   // ------------------------------------------------------------------ PKCE
-
-  @Test
-  fun `the verifier must hash to the challenge`() {
+  test("the verifier must hash to the challenge") {
     val challenge = challengeFor(verifier)
     assertTrue(ServeMcpOAuth.verifyPkce(challenge, verifier))
     assertFalse(ServeMcpOAuth.verifyPkce(challenge, "b".repeat(43)))
@@ -131,8 +102,7 @@ class ServeMcpOAuthTest {
     assertFalse(ServeMcpOAuth.verifyPkce(challenge, ""))
   }
 
-  @Test
-  fun `a verifier outside the RFC's length bounds is rejected before it is hashed`() {
+  test("a verifier outside the RFC's length bounds is rejected before it is hashed") {
     val short = "a".repeat(42)
     val long = "a".repeat(129)
     assertFalse(ServeMcpOAuth.verifyPkce(challengeFor(short), short))
@@ -140,9 +110,7 @@ class ServeMcpOAuthTest {
   }
 
   // ----------------------------------------------------------------- codes
-
-  @Test
-  fun `a code redeems once and never again`() {
+  test("a code redeems once and never again") {
     val store = ServeMcpOAuth.Store()
     val authorization =
       assertNotNull(store.open("req", "cid", "https://good.example/cb", "ch", "st", ""))
@@ -150,15 +118,13 @@ class ServeMcpOAuthTest {
     assertNull(store.redeem(authorization.code))
   }
 
-  @Test
-  fun `an unknown code redeems to nothing`() {
+  test("an unknown code redeems to nothing") {
     val store = ServeMcpOAuth.Store()
     assertNull(store.redeem("nope"))
     assertNull(store.redeem(null))
   }
 
-  @Test
-  fun `an expired authorization is neither findable nor redeemable`() {
+  test("an expired authorization is neither findable nor redeemable") {
     var now = 0L
     val store = ServeMcpOAuth.Store { now }
     val authorization =
@@ -169,8 +135,7 @@ class ServeMcpOAuthTest {
     assertNull(store.redeem(authorization.code))
   }
 
-  @Test
-  fun `the decision handler finds the return leg by the request id it holds`() {
+  test("the decision handler finds the return leg by the request id it holds") {
     val store = ServeMcpOAuth.Store()
     val authorization =
       assertNotNull(store.open("req-7", "cid", "https://good.example/cb", "ch", "st", ""))
@@ -179,8 +144,7 @@ class ServeMcpOAuthTest {
     assertNull(store.forRequest(null))
   }
 
-  @Test
-  fun `pending authorizations are bounded`() {
+  test("pending authorizations are bounded") {
     val store = ServeMcpOAuth.Store()
     repeat(ServeMcpOAuth.MAX_PENDING_AUTHORIZATIONS) {
       assertNotNull(store.open("req-$it", "cid", "https://good.example/cb", "ch", "", ""))
@@ -188,8 +152,7 @@ class ServeMcpOAuthTest {
     assertNull(store.open("one-too-many", "cid", "https://good.example/cb", "ch", "", ""))
   }
 
-  @Test
-  fun `a full map reclaims authorizations whose request is gone`() {
+  test("a full map reclaims authorizations whose request is gone") {
     // The window is six hours; an authorization for a denied or replaced request can never be
     // redeemed and must not hold its slot that long.
     val store = ServeMcpOAuth.Store()
@@ -208,8 +171,7 @@ class ServeMcpOAuthTest {
     )
   }
 
-  @Test
-  fun `registered clients are bounded`() {
+  test("registered clients are bounded") {
     val store = ServeMcpOAuth.Store()
     repeat(ServeMcpOAuth.MAX_REGISTERED_CLIENTS) {
       assertNotNull(store.register("client $it", listOf("https://good.example/cb")))
@@ -217,8 +179,7 @@ class ServeMcpOAuthTest {
     assertNull(store.register("one too many", listOf("https://good.example/cb")))
   }
 
-  @Test
-  fun `the client cap bounds concurrent use, not the lifetime of the process`() {
+  test("the client cap bounds concurrent use, not the lifetime of the process") {
     // The bug this pins down: with no expiry, MAX_REGISTERED_CLIENTS was a countdown that ORDINARY
     // use ran down. Every client that ever registered held its slot forever, so after 256 of them
     // `/oauth/register` answered 429 for good — telling callers to "try again shortly" when
@@ -236,8 +197,7 @@ class ServeMcpOAuthTest {
     )
   }
 
-  @Test
-  fun `an aged-out registration no longer resolves`() {
+  test("an aged-out registration no longer resolves") {
     var now = 0L
     val store = ServeMcpOAuth.Store { now }
     val client = assertNotNull(store.register("c", listOf("https://good.example/cb")))
@@ -249,9 +209,7 @@ class ServeMcpOAuthTest {
   }
 
   // ------------------------------------------------------------- redirects
-
-  @Test
-  fun `state is echoed when present and omitted when not`() {
+  test("state is echoed when present and omitted when not") {
     val with = ServeMcpOAuth.redirectWithCode("https://good.example/cb", "CODE", "xyz")
     assertTrue(with.contains("code=CODE"))
     assertTrue(with.contains("state=xyz"))
@@ -260,15 +218,13 @@ class ServeMcpOAuthTest {
     assertFalse(without.contains("state="))
   }
 
-  @Test
-  fun `a redirect URI that already carries a query keeps it`() {
+  test("a redirect URI that already carries a query keeps it") {
     val built = ServeMcpOAuth.redirectWithCode("https://good.example/cb?a=b", "CODE", "")
     assertTrue(built.startsWith("https://good.example/cb?a=b&"))
     assertTrue(built.contains("code=CODE"))
   }
 
-  @Test
-  fun `redirect parameters are percent encoded`() {
+  test("redirect parameters are percent encoded") {
     val built =
       ServeMcpOAuth.redirectWithError(
         "https://good.example/cb",
@@ -283,29 +239,24 @@ class ServeMcpOAuthTest {
   }
 
   // -------------------------------------------------------------- scopes
-
-  @Test
-  fun `an OAuth scope string maps onto the ladder and the capability set`() {
+  test("an OAuth scope string maps onto the ladder and the capability set") {
     val parsed = ServeMcpOAuth.parseScope("live ui-builder-write images")
     assertEquals(AgentGrantScope.LIVE, parsed.scope)
     assertTrue(AgentGrantCapability.UI_BUILDER_WRITE in parsed.capabilities)
     assertTrue(AgentGrantCapability.IMAGES in parsed.capabilities)
   }
 
-  @Test
-  fun `several rungs in one scope string resolve to the highest`() {
+  test("several rungs in one scope string resolve to the highest") {
     assertEquals(AgentGrantScope.PLAYGROUND, ServeMcpOAuth.parseScope("preview playground").scope)
   }
 
-  @Test
-  fun `an absent scope lands on the same floor an empty grant request does`() {
+  test("an absent scope lands on the same floor an empty grant request does") {
     assertEquals(AgentGrantScope.DEFAULT_REQUEST, ServeMcpOAuth.parseScope(null).scope)
     assertEquals(AgentGrantScope.DEFAULT_REQUEST, ServeMcpOAuth.parseScope("  ").scope)
     assertTrue(ServeMcpOAuth.parseScope(null).capabilities.isEmpty())
   }
 
-  @Test
-  fun `an unknown scope token is ignored rather than refused`() {
+  test("an unknown scope token is ignored rather than refused") {
     // Same posture as the device flow's `capabilities`: a newer client naming something this
     // server has never heard of should get the rest of its request honoured.
     val parsed = ServeMcpOAuth.parseScope("live not-a-real-scope")
@@ -313,9 +264,7 @@ class ServeMcpOAuthTest {
   }
 
   // ----------------------------------------------------------- the challenge
-
-  @Test
-  fun `the 401 challenge points at the resource metadata discovery starts from`() {
+  test("the 401 challenge points at the resource metadata discovery starts from") {
     // The one line that makes the whole exchange discoverable. Without it a client guesses, and
     // the guess it makes is an unprompted registration POST.
     val challenge = ServeMcpOAuth.challenge("https://preview.example")
@@ -328,8 +277,7 @@ class ServeMcpOAuthTest {
     assertTrue(challenge.startsWith("Bearer "))
   }
 
-  @Test
-  fun `issuing a refresh token first drops the ones whose grant is gone`() {
+  test("issuing a refresh token first drops the ones whose grant is gone") {
     val store = ServeMcpOAuth.Store()
     repeat(ServeMcpOAuth.MAX_REFRESH_TOKENS) { store.issueRefresh("dead-$it", "client") }
     assertNull(store.issueRefresh("live", "client"), "a full map with no liveness check refuses")
@@ -338,8 +286,7 @@ class ServeMcpOAuthTest {
     assertEquals(1, store.refreshCount())
   }
 
-  @Test
-  fun `forgetting a grant's refresh tokens leaves other grants' alone`() {
+  test("forgetting a grant's refresh tokens leaves other grants' alone") {
     val store = ServeMcpOAuth.Store()
     store.issueRefresh("a", "client")
     store.issueRefresh("a", "client")
@@ -349,8 +296,7 @@ class ServeMcpOAuthTest {
     assertNotNull(store.redeemRefresh(kept, "client"))
   }
 
-  @Test
-  fun `a redirect is described by its host, and only loopback reads as this computer`() {
+  test("a redirect is described by its host, and only loopback reads as this computer") {
     val external = ServeMcpOAuth.describeRedirect("https://Example.net/oauth/cb")
     assertEquals("example.net", external.display)
     assertEquals(ServeMcpOAuth.RedirectTarget.Kind.EXTERNAL, external.kind)
@@ -378,3 +324,21 @@ class ServeMcpOAuthTest {
     )
   }
 }
+
+private fun client(vararg redirectUris: String) =
+  ServeMcpOAuth.RegisteredClient(
+    clientId = "cid",
+    clientName = "test client",
+    redirectUris = redirectUris.toList(),
+    issuedAtMillis = 0,
+  )
+
+private fun challengeFor(verifier: String): String =
+  Base64.getUrlEncoder()
+    .withoutPadding()
+    .encodeToString(
+      MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)),
+    )
+
+/** RFC 7636 §4.1 wants 43..128 chars; this is the shortest legal one. */
+private val verifier = "a".repeat(43)

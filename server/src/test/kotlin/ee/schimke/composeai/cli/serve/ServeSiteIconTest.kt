@@ -1,8 +1,8 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.ByteArrayInputStream
 import javax.imageio.ImageIO
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -19,10 +19,8 @@ import kotlinx.serialization.json.jsonPrimitive
  * and are the format they claim: an SVG for tabs, a PNG for the chat clients that read
  * `apple-touch-icon`, and a real ICO container at the path naive fetchers probe.
  */
-class ServeSiteIconTest {
-
-  @Test
-  fun `the svg is an svg, drawn in the brand palette`() {
+val ServeSiteIconTest by testSuite {
+  test("the svg is an svg, drawn in the brand palette") {
     val icon = ServeSiteIcon.svg
     val text = icon.bytes.decodeToString()
 
@@ -35,8 +33,7 @@ class ServeSiteIconTest {
     assertTrue(text.contains("#%02x%02x%02x".format(234, 221, 255)), "the diamond")
   }
 
-  @Test
-  fun `the apple touch icon is a 180 pixel png`() {
+  test("the apple touch icon is a 180 pixel png") {
     val icon = ServeSiteIcon.appleTouchIcon
     val image = assertNotNull(ImageIO.read(ByteArrayInputStream(icon.bytes)))
 
@@ -49,8 +46,7 @@ class ServeSiteIconTest {
    * The ICO container is hand-written, so its 22 bytes of header are worth pinning: a wrong offset
    * or length field is not a visibly broken image, it is an icon that silently doesn't load.
    */
-  @Test
-  fun `the ico wraps a 32 pixel png in a well-formed container`() {
+  test("the ico wraps a 32 pixel png in a well-formed container") {
     val bytes = ServeSiteIcon.ico.bytes
 
     assertEquals("image/vnd.microsoft.icon", ServeSiteIcon.ico.contentType)
@@ -77,8 +73,7 @@ class ServeSiteIconTest {
   }
 
   /** Every page carries all three, because no single form is understood by every consumer. */
-  @Test
-  fun `the head links name all three forms`() {
+  test("the head links name all three forms") {
     val tags = ServeSiteIcon.linkTags()
 
     assertTrue(
@@ -92,18 +87,12 @@ class ServeSiteIconTest {
     )
   }
 
-  private fun le16(bytes: ByteArray, at: Int): Int =
-    (bytes[at].toInt() and 0xff) or ((bytes[at + 1].toInt() and 0xff) shl 8)
-
-  private fun le32(bytes: ByteArray, at: Int): Int = le16(bytes, at) or (le16(bytes, at + 2) shl 16)
-
   /**
    * What Chrome's installability check reads: a name, a start URL inside the scope, a standalone
    * display, and PNG icons at 192 and 512 — plus a maskable one so a launcher's mask does not crop
    * the mark.
    */
-  @Test
-  fun `the manifest makes the site installable`() {
+  test("the manifest makes the site installable") {
     val manifest =
       ServeSiteIcon.manifest(
         name = "Compose Preview",
@@ -135,8 +124,7 @@ class ServeSiteIconTest {
     assertTrue(ServeSiteIcon.linkTags().contains("rel=\"manifest\""))
   }
 
-  @Test
-  fun `the app icons are the sizes the manifest declares`() {
+  test("the app icons are the sizes the manifest declares") {
     for ((icon, size) in
       listOf(
         ServeSiteIcon.appIcon192 to 192,
@@ -158,8 +146,7 @@ class ServeSiteIconTest {
    * icon (what the push worker used before) shows as a solid white disc — and it has to be neither
    * blank nor solid, which is what the coverage bounds pin.
    */
-  @Test
-  fun `the badge is a white glyph on transparency at 96 pixels`() {
+  test("the badge is a white glyph on transparency at 96 pixels") {
     val icon = ServeSiteIcon.badgeIcon
     assertEquals("image/png", icon.contentType)
     val image = assertNotNull(ImageIO.read(ByteArrayInputStream(icon.bytes)))
@@ -203,8 +190,7 @@ class ServeSiteIconTest {
   /**
    * The manifest's `monochrome` icon is the badge: the same alpha-only contract, the same bytes.
    */
-  @Test
-  fun `the manifest declares the badge as its monochrome icon`() {
+  test("the manifest declares the badge as its monochrome icon") {
     val manifest =
       ServeSiteIcon.manifest(
         name = "Compose Preview",
@@ -229,8 +215,7 @@ class ServeSiteIconTest {
    * already open, the install dialog has a phone and a desktop screenshot that are actually served,
    * and the display override never asks for a window-controls overlay the header cannot host.
    */
-  @Test
-  fun `the manifest carries launch handling, categories and screenshots`() {
+  test("the manifest carries launch handling, categories and screenshots") {
     val manifest =
       ServeSiteIcon.manifest(
         name = "Compose Preview",
@@ -265,8 +250,7 @@ class ServeSiteIconTest {
   }
 
   /** The browser chrome follows the page's surface in each scheme, including a catalog palette. */
-  @Test
-  fun `theme-color is declared once per colour scheme`() {
+  test("theme-color is declared once per colour scheme") {
     val tags = ServeSiteIcon.linkTags()
     assertTrue(
       tags.contains(
@@ -298,3 +282,8 @@ class ServeSiteIconTest {
     assertTrue(themed.contains("""content="Wear &lt;M3&gt;""""), themed)
   }
 }
+
+private fun le16(bytes: ByteArray, at: Int): Int =
+  (bytes[at].toInt() and 0xff) or ((bytes[at + 1].toInt() and 0xff) shl 8)
+
+private fun le32(bytes: ByteArray, at: Int): Int = le16(bytes, at) or (le16(bytes, at + 2) shl 16)

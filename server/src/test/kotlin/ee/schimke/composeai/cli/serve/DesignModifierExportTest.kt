@@ -1,5 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.discovery.ChainLink
 import ee.schimke.composeai.discovery.ScreenValue
 import ee.schimke.composeai.uibuilder.export.ScreenDocumentProjection
@@ -42,7 +43,6 @@ import ee.schimke.composeai.uibuilder.protocol.WidthInModifierV1
 import ee.schimke.composeai.uibuilder.protocol.WidthModifierV1
 import ee.schimke.composeai.uibuilder.protocol.WrapContentSizeModifierV1
 import ee.schimke.composeai.uibuilder.protocol.ZIndexModifierV1
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonNull
@@ -55,62 +55,10 @@ import kotlinx.serialization.json.JsonPrimitive
  * fails; the rest pin argument shapes that are easy to get subtly wrong (`Float`s, named axes,
  * scopes).
  */
-class DesignModifierExportTest {
-
-  private fun document(vararg nodes: DesignNodeV1, roots: List<String> = listOf(nodes.first().id)) =
-    ScreenGeneratorScreenFixture.document().copy(roots = roots, nodes = nodes.associateBy { it.id })
-
-  private fun text(vararg modifiers: DesignModifierV1) =
-    DesignNodeV1(
-      id = "text",
-      componentId = "m3/text",
-      properties = mapOf("text" to StringValueV1("hi")),
-      modifiers = modifiers.toList(),
-    )
-
-  private fun reasonsFor(document: DesignDocumentV1): List<String> =
-    when (val outcome = ScreenDocumentProjection.project(document)) {
-      is ScreenDocumentProjection.Outcome.Refused -> outcome.reasons
-      is ScreenDocumentProjection.Outcome.Projected -> emptyList()
-    }
-
-  private fun projected(document: DesignDocumentV1) =
-    (ScreenDocumentProjection.project(document) as ScreenDocumentProjection.Outcome.Projected)
-      .document
-
-  /** The links one node's modifier list becomes, at the root where no receiver is in scope. */
-  private fun links(vararg modifiers: DesignModifierV1): List<ChainLink> {
-    val document = document(text(*modifiers))
-    assertEquals(emptyList(), reasonsFor(document), modifiers.toList().toString())
-    return (projected(document).root.arguments.getValue("modifier") as ScreenValue.Chain).links
-  }
-
-  /** The links a node placed inside `container`'s slot becomes, so a scoped modifier resolves. */
-  private fun scopedLinks(container: String, vararg modifiers: DesignModifierV1): List<ChainLink> {
-    val document =
-      document(
-        DesignNodeV1(
-          id = "container",
-          componentId = container,
-          slots = mapOf("children" to listOf("text")),
-        ),
-        text(*modifiers),
-        roots = listOf("container"),
-      )
-    assertEquals(emptyList(), reasonsFor(document), modifiers.toList().toString())
-    val child = projected(document).root.slots.getValue("content").single()
-    return (child.arguments.getValue("modifier") as ScreenValue.Chain).links
-  }
-
-  private fun dp(value: Long) =
-    ScreenValue.Chain(
-      receiver = ScreenValue.Whole(value),
-      links = listOf(ChainLink("androidx.compose.ui.unit.dp", property = true)),
-      typeFqn = "androidx.compose.ui.unit.Dp",
-    )
-
-  @Test
-  fun `no modifier kind falls through to the catch-all, and only the scoped ones refuse at a root`() {
+val DesignModifierExportTest by testSuite {
+  test(
+    "no modifier kind falls through to the catch-all, and only the scoped ones refuse at a root",
+  ) {
     // Nothing reaches the `else` branch, and what refuses at the root refuses for a placement
     // reason: `weight`, the three `align`s and `matchParentSize` are slot-receiver members.
     // `remoteCall` refuses because only a Remote Compose widget can carry a `RemoteModifier` call.
@@ -137,15 +85,14 @@ class DesignModifierExportTest {
     )
   }
 
-  @Test
-  fun `a scroll remembers its state inline, at the call, rather than refusing`() {
-    // `rememberScrollState()` is a `@Composable` call with all parameters defaulted, legal right
-    // where the modifier is written, so the scroll modifiers export inline.
-    for ((modifier, name) in
-      listOf(
-        VerticalScrollModifierV1 to "verticalScroll",
-        HorizontalScrollModifierV1 to "horizontalScroll",
-      )) {
+  // `rememberScrollState()` is a `@Composable` call with all parameters defaulted, legal right
+  // where the modifier is written, so the scroll modifiers export inline.
+  for ((modifier, name) in
+    listOf(
+      VerticalScrollModifierV1 to "verticalScroll",
+      HorizontalScrollModifierV1 to "horizontalScroll",
+    )) {
+    test("a scroll remembers its state inline, at the call, rather than refusing: $name") {
       assertEquals(
         listOf(
           ChainLink(
@@ -164,8 +111,7 @@ class DesignModifierExportTest {
     }
   }
 
-  @Test
-  fun `the size family becomes the call Compose actually declares`() {
+  test("the size family becomes the call Compose actually declares") {
     assertEquals(
       listOf(
         ChainLink("androidx.compose.foundation.layout.fillMaxHeight"),
@@ -194,8 +140,7 @@ class DesignModifierExportTest {
     )
   }
 
-  @Test
-  fun `a bound with no number at all is refused, not emitted as an unconstrained call`() {
+  test("a bound with no number at all is refused, not emitted as an unconstrained call") {
     // `widthIn()` with two unusable numbers constrains nothing, so it is refused like
     // `Modifier.padding()`; `offset()` likewise.
     assertEquals(
@@ -208,8 +153,7 @@ class DesignModifierExportTest {
     )
   }
 
-  @Test
-  fun `every modifier taking a Float takes one, not a Double`() {
+  test("every modifier taking a Float takes one, not a Double") {
     // These are `Float` parameters, and a nested `Fractional` renders as a `Double`, so
     // `alpha(0.5)` would not compile.
     assertEquals(
@@ -249,8 +193,7 @@ class DesignModifierExportTest {
     )
   }
 
-  @Test
-  fun `a number that does not survive Float is refused rather than exported as Infinity`() {
+  test("a number that does not survive Float is refused rather than exported as Infinity") {
     assertEquals(
       listOf("node `text` sets `alpha` to 1.0E100, which does not survive `Float`"),
       reasonsFor(document(text(AlphaModifierV1(JsonPrimitive(1e100))))),
@@ -261,8 +204,7 @@ class DesignModifierExportTest {
     )
   }
 
-  @Test
-  fun `background border and shadow carry a colour and an optional shape`() {
+  test("background border and shadow carry a colour and an optional shape") {
     val purple =
       ScreenValue.Construct(
         callableFqn = "androidx.compose.ui.graphics.Color",
@@ -313,8 +255,7 @@ class DesignModifierExportTest {
    * A numeric `shape` string (`"16"`), as committed designs use for a hand-sized corner; it renders
    * as a 16dp corner like `UiBuilderRenderer.shapeFor` and the capability exporter's `shapeDp`.
    */
-  @Test
-  fun `a numeric shape is the corner radius the canvas draws`() {
+  test("a numeric shape is the corner radius the canvas draws") {
     val corner =
       ScreenValue.Construct(
         callableFqn = "androidx.compose.foundation.shape.RoundedCornerShape",
@@ -340,8 +281,7 @@ class DesignModifierExportTest {
   }
 
   /** A named role stays a role: `medium` follows a re-themed catalog, `12.dp` would not. */
-  @Test
-  fun `a theme shape is not collapsed into its dp equivalent`() {
+  test("a theme shape is not collapsed into its dp equivalent") {
     assertEquals(
       listOf(
         ChainLink(
@@ -360,8 +300,7 @@ class DesignModifierExportTest {
     )
   }
 
-  @Test
-  fun `a shape nothing resolves is refused wherever it appears, not only on a clip`() {
+  test("a shape nothing resolves is refused wherever it appears, not only on a clip") {
     assertEquals(
       listOf(
         "node `text` fills with shape `squircle`, which is neither a theme shape (extraLarge, " +
@@ -371,8 +310,7 @@ class DesignModifierExportTest {
     )
   }
 
-  @Test
-  fun `a test tag a designer authored is the tag that is written`() {
+  test("a test tag a designer authored is the tag that is written") {
     assertEquals(
       listOf(
         ChainLink(
@@ -384,8 +322,7 @@ class DesignModifierExportTest {
     )
   }
 
-  @Test
-  fun `wrapContentSize writes an alignment only when the document carried one`() {
+  test("wrapContentSize writes an alignment only when the document carried one") {
     assertEquals(
       listOf(ChainLink("androidx.compose.foundation.layout.wrapContentSize")),
       links(WrapContentSizeModifierV1()),
@@ -408,8 +345,7 @@ class DesignModifierExportTest {
     )
   }
 
-  @Test
-  fun `each align resolves in the one scope that declares it`() {
+  test("each align resolves in the one scope that declares it") {
     // Three `align` members take different parameter types, chosen by where the node sits; the
     // wrong one is an unresolved reference, so the generator also checks the record's
     // `composableSlotReceiver`.
@@ -469,8 +405,7 @@ class DesignModifierExportTest {
     )
   }
 
-  @Test
-  fun `an align in the wrong container names the container it needs and the slot it is in`() {
+  test("an align in the wrong container names the container it needs and the slot it is in") {
     // A horizontal align is a `ColumnScope` member, so it is a design mistake inside a row rather
     // than a gap in a table — and the refusal says which, because that is what a designer acts on.
     assertEquals(
@@ -492,8 +427,7 @@ class DesignModifierExportTest {
     )
   }
 
-  @Test
-  fun `a weight authored as a modifier is the same link as one authored as a property`() {
+  test("a weight authored as a modifier is the same link as one authored as a property") {
     // Both spellings mean one thing. `fill` exists only on the modifier form and is written only
     // when the document set it (Compose's default is `true`).
     assertEquals(
@@ -519,50 +453,7 @@ class DesignModifierExportTest {
     )
   }
 
-  private companion object {
-    /**
-     * One of every `DesignModifierV1` with realistic values. Hand-listed because instances need
-     * values reflection can't invent, but the list is checked by reflection in the last test so a
-     * missing subtype fails.
-     */
-    val EVERY_MODIFIER: List<DesignModifierV1> =
-      listOf(
-        AlignHorizontalModifierV1(HorizontalAlignmentV1.START),
-        AlignModifierV1(AlignmentV1.CENTER),
-        AlignVerticalModifierV1(VerticalAlignmentV1.TOP),
-        AlphaModifierV1(JsonPrimitive(0.5)),
-        AspectRatioModifierV1(JsonPrimitive(1.5)),
-        BackgroundModifierV1(ColorValueV1("#6750A4")),
-        BorderModifierV1(JsonPrimitive(1), ColorValueV1("#6750A4")),
-        ClipModifierV1("medium"),
-        FillMaxHeightModifierV1,
-        FillMaxSizeModifierV1,
-        FillMaxWidthModifierV1,
-        HeightInModifierV1(JsonPrimitive(8), JsonPrimitive(96)),
-        HeightModifierV1(JsonPrimitive(24)),
-        HorizontalScrollModifierV1,
-        MatchParentSizeModifierV1,
-        OffsetModifierV1(JsonPrimitive(4), JsonPrimitive(2)),
-        PaddingModifierV1(JsonPrimitive(8), JsonPrimitive(8), JsonPrimitive(8), JsonPrimitive(8)),
-        RemoteCallModifierV1.Builder("visibility")
-          .apply { args = mapOf("visible" to IntegerValueV1(1)) }
-          .build(),
-        RotateModifierV1(JsonPrimitive(90)),
-        ScaleModifierV1(JsonPrimitive(2), JsonPrimitive(2)),
-        ShadowModifierV1(JsonPrimitive(6)),
-        SizeModifierV1(JsonPrimitive(24), JsonPrimitive(24)),
-        TestTagModifierV1("hero"),
-        VerticalScrollModifierV1,
-        WeightModifierV1(JsonPrimitive(1)),
-        WidthInModifierV1(JsonPrimitive(8), JsonPrimitive(96)),
-        WidthModifierV1(JsonPrimitive(48)),
-        WrapContentSizeModifierV1(AlignmentV1.CENTER),
-        ZIndexModifierV1(JsonPrimitive(3)),
-      )
-  }
-
-  @Test
-  fun `the list above holds every modifier the protocol declares`() {
+  test("the list above holds every modifier the protocol declares") {
     // `DesignModifierV1` is sealed, so the JVM knows every subtype; this keeps the list complete.
     assertEquals(
       DesignModifierV1::class.sealedSubclasses.mapNotNull { it.simpleName }.sorted(),
@@ -570,3 +461,95 @@ class DesignModifierExportTest {
     )
   }
 }
+
+/**
+ * One of every `DesignModifierV1` with realistic values. Hand-listed because instances need values
+ * reflection can't invent, but the list is checked by reflection in the last test so a missing
+ * subtype fails.
+ */
+private val EVERY_MODIFIER: List<DesignModifierV1> =
+  listOf(
+    AlignHorizontalModifierV1(HorizontalAlignmentV1.START),
+    AlignModifierV1(AlignmentV1.CENTER),
+    AlignVerticalModifierV1(VerticalAlignmentV1.TOP),
+    AlphaModifierV1(JsonPrimitive(0.5)),
+    AspectRatioModifierV1(JsonPrimitive(1.5)),
+    BackgroundModifierV1(ColorValueV1("#6750A4")),
+    BorderModifierV1(JsonPrimitive(1), ColorValueV1("#6750A4")),
+    ClipModifierV1("medium"),
+    FillMaxHeightModifierV1,
+    FillMaxSizeModifierV1,
+    FillMaxWidthModifierV1,
+    HeightInModifierV1(JsonPrimitive(8), JsonPrimitive(96)),
+    HeightModifierV1(JsonPrimitive(24)),
+    HorizontalScrollModifierV1,
+    MatchParentSizeModifierV1,
+    OffsetModifierV1(JsonPrimitive(4), JsonPrimitive(2)),
+    PaddingModifierV1(JsonPrimitive(8), JsonPrimitive(8), JsonPrimitive(8), JsonPrimitive(8)),
+    RemoteCallModifierV1.Builder("visibility")
+      .apply { args = mapOf("visible" to IntegerValueV1(1)) }
+      .build(),
+    RotateModifierV1(JsonPrimitive(90)),
+    ScaleModifierV1(JsonPrimitive(2), JsonPrimitive(2)),
+    ShadowModifierV1(JsonPrimitive(6)),
+    SizeModifierV1(JsonPrimitive(24), JsonPrimitive(24)),
+    TestTagModifierV1("hero"),
+    VerticalScrollModifierV1,
+    WeightModifierV1(JsonPrimitive(1)),
+    WidthInModifierV1(JsonPrimitive(8), JsonPrimitive(96)),
+    WidthModifierV1(JsonPrimitive(48)),
+    WrapContentSizeModifierV1(AlignmentV1.CENTER),
+    ZIndexModifierV1(JsonPrimitive(3)),
+  )
+
+private fun document(vararg nodes: DesignNodeV1, roots: List<String> = listOf(nodes.first().id)) =
+  ScreenGeneratorScreenFixture.document().copy(roots = roots, nodes = nodes.associateBy { it.id })
+
+private fun text(vararg modifiers: DesignModifierV1) =
+  DesignNodeV1(
+    id = "text",
+    componentId = "m3/text",
+    properties = mapOf("text" to StringValueV1("hi")),
+    modifiers = modifiers.toList(),
+  )
+
+private fun reasonsFor(document: DesignDocumentV1): List<String> =
+  when (val outcome = ScreenDocumentProjection.project(document)) {
+    is ScreenDocumentProjection.Outcome.Refused -> outcome.reasons
+    is ScreenDocumentProjection.Outcome.Projected -> emptyList()
+  }
+
+private fun projected(document: DesignDocumentV1) =
+  (ScreenDocumentProjection.project(document) as ScreenDocumentProjection.Outcome.Projected)
+    .document
+
+/** The links one node's modifier list becomes, at the root where no receiver is in scope. */
+private fun links(vararg modifiers: DesignModifierV1): List<ChainLink> {
+  val document = document(text(*modifiers))
+  assertEquals(emptyList(), reasonsFor(document), modifiers.toList().toString())
+  return (projected(document).root.arguments.getValue("modifier") as ScreenValue.Chain).links
+}
+
+/** The links a node placed inside `container`'s slot becomes, so a scoped modifier resolves. */
+private fun scopedLinks(container: String, vararg modifiers: DesignModifierV1): List<ChainLink> {
+  val document =
+    document(
+      DesignNodeV1(
+        id = "container",
+        componentId = container,
+        slots = mapOf("children" to listOf("text")),
+      ),
+      text(*modifiers),
+      roots = listOf("container"),
+    )
+  assertEquals(emptyList(), reasonsFor(document), modifiers.toList().toString())
+  val child = projected(document).root.slots.getValue("content").single()
+  return (child.arguments.getValue("modifier") as ScreenValue.Chain).links
+}
+
+private fun dp(value: Long) =
+  ScreenValue.Chain(
+    receiver = ScreenValue.Whole(value),
+    links = listOf(ChainLink("androidx.compose.ui.unit.dp", property = true)),
+    typeFqn = "androidx.compose.ui.unit.Dp",
+  )

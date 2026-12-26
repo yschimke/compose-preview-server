@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -17,11 +17,9 @@ import kotlin.test.assertTrue
  * invisible in the output. Whether the table itself still matches the offline parity harness's is
  * checked from the other side, in `compose-ai-tools/scripts/design-artifacts/rc-fonts.test.mjs`.
  */
-class ServeRcFontsTest {
-
-  @Test
-  fun `every declared face is staged into the jar`() {
-    for (face in ServeRcFonts.FACES) {
+val ServeRcFontsTest by testSuite {
+  for (face in ServeRcFonts.FACES) {
+    test("every declared face is staged into the jar: ${face.file}") {
       val resource =
         assertNotNull(ServeRcFonts.resourceFor(face.file), "${face.file} resource path")
       val bytes =
@@ -41,8 +39,7 @@ class ServeRcFontsTest {
     }
   }
 
-  @Test
-  fun `stylesheet declares each face against its served url`() {
+  test("stylesheet declares each face against its served url") {
     val css = ServeRcFonts.css()
     for (face in ServeRcFonts.FACES) {
       assertTrue(
@@ -56,8 +53,7 @@ class ServeRcFontsTest {
     assertEquals(ServeRcFonts.FACES.size, css.trim().lines().size)
   }
 
-  @Test
-  fun `the weight ranges are contiguous so an in-between request resolves to a real file`() {
+  test("the weight ranges are contiguous so an in-between request resolves to a real file") {
     // Wear M3's `bodyLarge` asks for 450, and CSS matching for a 400..500 target searches upward
     // first: declared at discrete weights, that lands on Medium and renders heavier than the baked
     // raster. Regular must therefore serve everything below Medium's nominal 500.
@@ -65,15 +61,13 @@ class ServeRcFontsTest {
     assertEquals(listOf("1 499", "500 1000"), roboto.map { it.weightRange })
   }
 
-  @Test
-  fun `only declared faces resolve to a resource`() {
+  test("only declared faces resolve to a resource") {
     assertNull(ServeRcFonts.resourceFor("../rc-player/bundle.js"))
     assertNull(ServeRcFonts.resourceFor("Roboto-Black.ttf"))
     assertNull(ServeRcFonts.resourceFor(""))
   }
 
-  @Test
-  fun `a preview carrying a remote compose document registers the faces`() {
+  test("a preview carrying a remote compose document registers the faces") {
     val preview = ServePreview("plain.Button", "button")
     val withDoc =
       ServeWeb.viewerPage(

@@ -1,6 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
@@ -13,10 +13,8 @@ import kotlinx.serialization.json.jsonPrimitive
  * browser will accept, prefetch only, at moderate eagerness, and never towards a route that acts,
  * signs in or out, streams or renders.
  */
-class ServeSpeculationRulesTest {
-
-  @Test
-  fun `the rules are prefetch-only JSON that exclude the acting routes`() {
+val ServeSpeculationRulesTest by testSuite {
+  test("the rules are prefetch-only JSON that exclude the acting routes") {
     val tag = ServeWeb.SPECULATION_RULES
     assertTrue(tag.startsWith("<script type=\"speculationrules\">"), tag)
     val json = Json.parseToJsonElement(tag.substringAfter('>').substringBeforeLast("</script>"))

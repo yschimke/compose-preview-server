@@ -1,20 +1,16 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The server's own secrets: how they are read, printed and kept from build children. */
-class ServeSecretHandlingTest {
-  private val key = "sk-or-v1-not-a-real-key"
-  private val token = "ghp_not_a_real_token"
-
-  @Test
-  fun `the guidelines config never prints its secrets`() {
+val ServeSecretHandlingTest by testSuite {
+  test("the guidelines config never prints its secrets") {
     val config =
       ServeUiBuilderGuidelinesConfig(
         apiKey = key,
@@ -33,8 +29,7 @@ class ServeSecretHandlingTest {
     assertTrue(config.copy(githubToken = null).toString().contains("githubToken=null"))
   }
 
-  @Test
-  fun `a secret is read from the variable or from the file its _FILE names`() {
+  test("a secret is read from the variable or from the file its _FILE names") {
     val name = ServeUiBuilderGuidelinesConfig.API_KEY_ENV
     assertNull(ServeSecretEnv.read(name, emptyMap()))
     assertEquals(key, ServeSecretEnv.read(name, mapOf(name to " $key\n")))
@@ -54,8 +49,7 @@ class ServeSecretHandlingTest {
     assertFalse(warnings.single().contains("other"))
   }
 
-  @Test
-  fun `a missing or empty secret file reads as unset, without its contents`() {
+  test("a missing or empty secret file reads as unset, without its contents") {
     val name = ServeUiBuilderGuidelinesConfig.GITHUB_TOKEN_ENV
     val warnings = mutableListOf<String>()
     val missing = File(Files.createTempDirectory("secrets").toFile(), "absent")
@@ -66,8 +60,7 @@ class ServeSecretHandlingTest {
     assertTrue(warnings.all { it.contains("${name}_FILE") })
   }
 
-  @Test
-  fun `a build child keeps what Gradle needs and none of the server's secrets`() {
+  test("a build child keeps what Gradle needs and none of the server's secrets") {
     val parent =
       mutableMapOf(
         "PATH" to "/usr/bin",
@@ -110,8 +103,7 @@ class ServeSecretHandlingTest {
     assertFalse(parent.values.any { it == key || it == token })
   }
 
-  @Test
-  fun `the allowlist reaches a real build child's environment`() {
+  test("the allowlist reaches a real build child's environment") {
     val builder = ProcessBuilder("true")
     builder.environment()["SERVE_TOKEN"] = "operator-token"
     builder.environment()["JAVA_HOME"] = "/opt/jdk"
@@ -120,3 +112,7 @@ class ServeSecretHandlingTest {
     assertEquals("/opt/jdk", builder.environment()["JAVA_HOME"])
   }
 }
+
+private val key = "sk-or-v1-not-a-real-key"
+
+private val token = "ghp_not_a_real_token"

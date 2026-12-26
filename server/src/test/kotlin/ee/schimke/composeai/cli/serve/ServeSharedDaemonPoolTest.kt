@@ -1,5 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.PreviewOverrides
 import ee.schimke.composeai.daemon.protocol.StreamCodec
 import ee.schimke.composeai.daemon.protocol.StreamFrameParams
@@ -9,92 +10,25 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class ServeSharedDaemonPoolTest {
-  private class LazyHost(private val name: String) : ServeHost {
-    override val previews: List<ServePreview> = emptyList()
-    override val label: String = name
-    private var started = false
-    override val daemonProcessCount: Int
-      get() = if (started) 1 else 0
-
-    override val daemonStarted: Boolean
-      get() = started
-
-    var closed = false
-
-    override fun render(previewId: String, overrides: PreviewOverrides): RenderOutcome {
-      started = true
-      return RenderOutcome.Ok(name.encodeToByteArray())
-    }
-
-    override fun subscribeStream(
-      previewId: String,
-      overrides: PreviewOverrides,
-      codec: StreamCodec?,
-      maxFps: Int?,
-      onUnavailable: ((String) -> Unit)?,
-      onFrame: (StreamFrameParams) -> Unit,
-    ): StreamHandle? = null
-
-    override fun activeStreamCount(): Int = 0
-
-    override fun close() {
-      closed = true
-    }
-  }
-
-  private class BlockingHost(
-    private val name: String,
-    private val entered: CountDownLatch,
-    private val release: CountDownLatch,
-  ) : ServeHost {
-    override val previews: List<ServePreview> = emptyList()
-    override val label: String = name
-    override val daemonProcessCount: Int = 1
-    var closed = false
-
-    override fun render(previewId: String, overrides: PreviewOverrides): RenderOutcome {
-      entered.countDown()
-      assertTrue(release.await(5, TimeUnit.SECONDS), "timed out waiting to release $name")
-      return RenderOutcome.Ok(name.encodeToByteArray())
-    }
-
-    override fun subscribeStream(
-      previewId: String,
-      overrides: PreviewOverrides,
-      codec: StreamCodec?,
-      maxFps: Int?,
-      onUnavailable: ((String) -> Unit)?,
-      onFrame: (StreamFrameParams) -> Unit,
-    ): StreamHandle? = null
-
-    override fun activeStreamCount(): Int = 0
-
-    override fun close() {
-      closed = true
-    }
-  }
-
-  @Test
-  fun `replicas use distinct output roots and remove them when closed`() {
+val ServeSharedDaemonPoolTest by testSuite {
+  test("replicas use distinct output roots and remove them when closed") {
     val descriptorDir = java.nio.file.Files.createTempDirectory("serve-replica-descriptor").toFile()
     val descriptor = File(descriptorDir, "daemon-launch.json").apply { writeText("unused") }
     val outputRoots = mutableListOf<File>()
-    val delegates = mutableListOf<BlockingHost>()
+    val delegates = mutableListOf<ServeSharedDaemonPoolBlockingHost>()
     val entered = CountDownLatch(0)
     val release = CountDownLatch(0)
 
     fun openReplica(): ServeHost =
       openIsolatedSharedDaemonReplica(descriptor) { properties ->
         outputRoots += File(properties.getValue("composeai.render.outputDir")).parentFile
-        BlockingHost("replica", entered, release).also(delegates::add)
+        ServeSharedDaemonPoolBlockingHost("replica", entered, release).also(delegates::add)
       }
 
     val first = openReplica()
@@ -110,16 +44,16 @@ class ServeSharedDaemonPoolTest {
     assertFalse(descriptorDir.exists())
   }
 
-  @Test
-  fun `five overlapping leased renders use five shared daemon instances`() {
+  test("five overlapping leased renders use five shared daemon instances") {
     val entered = CountDownLatch(5)
     val release = CountDownLatch(1)
     val opened = AtomicInteger()
-    val replicas = Collections.synchronizedList(mutableListOf<BlockingHost>())
-    val primary = BlockingHost("primary", entered, release)
+    val replicas = Collections.synchronizedList(mutableListOf<ServeSharedDaemonPoolBlockingHost>())
+    val primary = ServeSharedDaemonPoolBlockingHost("primary", entered, release)
     val pool =
       ServeSharedDaemonPool(primary = primary) {
-        BlockingHost("replica-${opened.incrementAndGet()}", entered, release).also(replicas::add)
+        ServeSharedDaemonPoolBlockingHost("replica-${opened.incrementAndGet()}", entered, release)
+          .also(replicas::add)
       }
     val executor = Executors.newFixedThreadPool(5)
 
@@ -146,8 +80,7 @@ class ServeSharedDaemonPoolTest {
     assertEquals(false, primary.closed, "the composite owns the primary daemon")
   }
 
-  @Test
-  fun `background optimization leaves a cold primary idle and reaps its replica`() {
+  test("background optimization leaves a cold primary idle and reaps its replica") {
     var now = 0L
     val primary = LazyHost("primary")
     val replicas = mutableListOf<LazyHost>()
@@ -175,8 +108,7 @@ class ServeSharedDaemonPoolTest {
    * The reported batch width must count daemons actually rendering, not jobs submitted: without
    * seat budget for a replica, five jobs take turns on one daemon.
    */
-  @Test
-  fun `peak in-flight counts daemons that rendered at once, not jobs submitted`() {
+  test("peak in-flight counts daemons that rendered at once, not jobs submitted") {
     // Budget fully spent, so every job must share the primary — see the affordability test below.
     val seats = LiveSeatLimiter(totalPermits = 1)
     val held = requireNotNull(seats.acquire(1))
@@ -210,14 +142,13 @@ class ServeSharedDaemonPoolTest {
    * A replica's daemon session starts on its first render, carrying the full cold start; that must
    * be reported as warm time, not lumped into per-entry render time.
    */
-  @Test
-  fun `a replica's first render is reported as cold-start time, and only the first`() {
+  test("a replica's first render is reported as cold-start time, and only the first") {
     var now = 0L
     val slowFirstRender = mutableSetOf<String>()
     val entered = CountDownLatch(1)
     val release = CountDownLatch(1)
     // Primary held mid-render, so the second request must open a replica.
-    val primary = BlockingHost("primary", entered, release)
+    val primary = ServeSharedDaemonPoolBlockingHost("primary", entered, release)
     val pool =
       ServeSharedDaemonPool(primary = primary, capacity = 2, clock = { now }) {
         object : ServeHost by InstantHost("replica") {
@@ -260,13 +191,12 @@ class ServeSharedDaemonPoolTest {
    * `ServeRenderHost.render` answers `NotFound` from its id set before touching its lazy session,
    * so consuming the cold marker there would mark a never-started daemon warm.
    */
-  @Test
-  fun `a NotFound leaves the replica cold, so the real cold start is still reported`() {
+  test("a NotFound leaves the replica cold, so the real cold start is still reported") {
     var now = 0L
     var started = false
     val entered = CountDownLatch(1)
     val release = CountDownLatch(1)
-    val primary = BlockingHost("primary", entered, release)
+    val primary = ServeSharedDaemonPoolBlockingHost("primary", entered, release)
     val pool =
       ServeSharedDaemonPool(primary = primary, capacity = 2, clock = { now }) {
         object : ServeHost by InstantHost("replica") {
@@ -321,14 +251,13 @@ class ServeSharedDaemonPoolTest {
    * take it (someone is waiting); the idle optimizer, also leased, is background residency that
    * doesn't end, so it must not.
    */
-  @Test
-  fun `a background render may not open a replica inside the stream reserve`() {
+  test("a background render may not open a replica inside the stream reserve") {
     // Exactly the reserve free: foreground may take it, background may not.
     val seats = LiveSeatLimiter(totalPermits = LiveSeatLimiter.STREAM_RESERVE)
     val opened = AtomicInteger()
     val entered = CountDownLatch(1)
     val release = CountDownLatch(1)
-    val primary = BlockingHost("primary", entered, release)
+    val primary = ServeSharedDaemonPoolBlockingHost("primary", entered, release)
     val pool =
       ServeSharedDaemonPool(primary = primary, capacity = 2, liveSeats = seats) {
         opened.incrementAndGet()
@@ -369,15 +298,14 @@ class ServeSharedDaemonPoolTest {
    * A visitor's burst leaves a foreground-priced replica; a running optimizer reusing it would keep
    * it alive in the stream reserve, so reuse reprices or leaves it to expire.
    */
-  @Test
-  fun `a prefetch cannot extend the life of a replica it could not reprice`() {
+  test("a prefetch cannot extend the life of a replica it could not reprice") {
     var now = 0L
     // One seat above the reserve: no background headroom to move the replica onto, so the reprice
     // fails and the prefetch must not extend the replica's life on a foreground seat.
     val seats = LiveSeatLimiter(totalPermits = 1 + LiveSeatLimiter.STREAM_RESERVE)
     val entered = CountDownLatch(1)
     val release = CountDownLatch(1)
-    val primary = BlockingHost("primary", entered, release)
+    val primary = ServeSharedDaemonPoolBlockingHost("primary", entered, release)
     val pool =
       ServeSharedDaemonPool(primary = primary, capacity = 2, clock = { now }, liveSeats = seats) {
         InstantHost("replica")
@@ -425,8 +353,7 @@ class ServeSharedDaemonPoolTest {
    * `acquireBackground` tries the per-preview slice first; a shared prefetch replica must not take
    * that seat, which is reserved for supplement-only previews.
    */
-  @Test
-  fun `a background replica never takes the per-preview slice`() {
+  test("a background replica never takes the per-preview slice") {
     // A one-seat slice plus a general lane just wide enough for one background holder (weight +
     // STREAM_RESERVE = 3), so the two outcomes diverge.
     val seats = LiveSeatLimiter(totalPermits = 4, perPreviewReserve = 1)
@@ -434,7 +361,7 @@ class ServeSharedDaemonPoolTest {
 
     val entered = CountDownLatch(1)
     val release = CountDownLatch(1)
-    val primary = BlockingHost("primary", entered, release)
+    val primary = ServeSharedDaemonPoolBlockingHost("primary", entered, release)
     val pool =
       ServeSharedDaemonPool(primary = primary, capacity = 2, liveSeats = seats) {
         InstantHost("replica")
@@ -468,14 +395,13 @@ class ServeSharedDaemonPoolTest {
   }
 
   /** The other direction: when replicas ARE affordable, the peak sees them. */
-  @Test
-  fun `peak in-flight rises with genuinely concurrent renders`() {
+  test("peak in-flight rises with genuinely concurrent renders") {
     val entered = CountDownLatch(3)
     val release = CountDownLatch(1)
-    val primary = BlockingHost("primary", entered, release)
+    val primary = ServeSharedDaemonPoolBlockingHost("primary", entered, release)
     val pool =
       ServeSharedDaemonPool(primary = primary, capacity = 3) {
-        BlockingHost("replica", entered, release)
+        ServeSharedDaemonPoolBlockingHost("replica", entered, release)
       }
     val executor = Executors.newFixedThreadPool(3)
     try {
@@ -493,38 +419,11 @@ class ServeSharedDaemonPoolTest {
     }
   }
 
-  /** A trivially-completing host, for the tests that don't need to hold a render open. */
-  private class InstantHost(private val name: String) : ServeHost {
-    override val previews: List<ServePreview> = emptyList()
-    override val label: String = name
-    override val daemonProcessCount: Int = 1
-    var closed = false
-
-    override fun render(previewId: String, overrides: PreviewOverrides): RenderOutcome =
-      RenderOutcome.Ok(name.encodeToByteArray())
-
-    override fun subscribeStream(
-      previewId: String,
-      overrides: PreviewOverrides,
-      codec: StreamCodec?,
-      maxFps: Int?,
-      onUnavailable: ((String) -> Unit)?,
-      onFrame: (StreamFrameParams) -> Unit,
-    ): StreamHandle? = null
-
-    override fun activeStreamCount(): Int = 0
-
-    override fun close() {
-      closed = true
-    }
-  }
-
   /**
    * Replicas outlive their burst unless reaped; catalog sessions are pinned, so
    * [ServeSessionRegistry.suspendIdle] won't.
    */
-  @Test
-  fun `reaps idle replicas and never the primary`() {
+  test("reaps idle replicas and never the primary") {
     var now = 0L
     val primary = InstantHost("primary")
     val replicas = Collections.synchronizedList(mutableListOf<InstantHost>())
@@ -559,8 +458,7 @@ class ServeSharedDaemonPoolTest {
     }
   }
 
-  @Test
-  fun `does not open a replica the live-seat budget cannot afford`() {
+  test("does not open a replica the live-seat budget cannot afford") {
     // Budget fully spent elsewhere; since a leased replica is charged as foreground, "cannot
     // afford" must mean nothing free at all.
     val seats = LiveSeatLimiter(totalPermits = 1)
@@ -571,7 +469,7 @@ class ServeSharedDaemonPoolTest {
     val release = CountDownLatch(1)
     // Held mid-render so the overlapping request must take the replica-launch path (an instant
     // primary made this racy).
-    val primary = BlockingHost("primary", entered, release)
+    val primary = ServeSharedDaemonPoolBlockingHost("primary", entered, release)
     val opened = AtomicInteger()
     val pool =
       ServeSharedDaemonPool(primary = primary, capacity = 3, liveSeats = seats) {
@@ -605,15 +503,14 @@ class ServeSharedDaemonPoolTest {
     }
   }
 
-  @Test
-  fun `a replica whose launch throws hands its seat back`() {
+  test("a replica whose launch throws hands its seat back") {
     val total = 4 + LiveSeatLimiter.STREAM_RESERVE
     val seats = LiveSeatLimiter(totalPermits = total)
     val entered = CountDownLatch(1)
     val release = CountDownLatch(1)
     // The primary is held mid-render, so a concurrent request has nothing to borrow and must go
     // down the replica-launch path — which is the one that can strand a ticket.
-    val primary = BlockingHost("primary", entered, release)
+    val primary = ServeSharedDaemonPoolBlockingHost("primary", entered, release)
     val pool =
       ServeSharedDaemonPool(primary = primary, capacity = 3, liveSeats = seats) {
         throw IllegalStateException("daemon launch failed")
@@ -642,8 +539,7 @@ class ServeSharedDaemonPoolTest {
    * A leased burst's replicas draw on the foreground budget, like streams; the per-preview pool
    * stays on the background path behind the stream reserve.
    */
-  @Test
-  fun `a leased replica may use the seats reserved against background work`() {
+  test("a leased replica may use the seats reserved against background work") {
     // Exactly the stream reserve free: a background holder would be refused, a leased burst may
     // take it. `perPreviewReserve = 0` so the per-preview slice can't satisfy the background holder
     // and void the precondition (that case is LiveSeatLimiterPerPreviewReserveTest's).
@@ -653,7 +549,7 @@ class ServeSharedDaemonPoolTest {
 
     val entered = CountDownLatch(1)
     val release = CountDownLatch(1)
-    val primary = BlockingHost("primary", entered, release)
+    val primary = ServeSharedDaemonPoolBlockingHost("primary", entered, release)
     val opened = AtomicInteger()
     val pool =
       ServeSharedDaemonPool(primary = primary, capacity = 2, liveSeats = seats) {
@@ -683,13 +579,12 @@ class ServeSharedDaemonPoolTest {
    * `liveSeatRefusals` must count only real refusals; a burst that can't widen still renders on an
    * existing host.
    */
-  @Test
-  fun `replica backpressure is not counted as a live-seat refusal`() {
+  test("replica backpressure is not counted as a live-seat refusal") {
     val seats = LiveSeatLimiter(totalPermits = 1)
     val held = requireNotNull(seats.acquire(1))
     val entered = CountDownLatch(1)
     val release = CountDownLatch(1)
-    val primary = BlockingHost("primary", entered, release)
+    val primary = ServeSharedDaemonPoolBlockingHost("primary", entered, release)
     val pool =
       ServeSharedDaemonPool(primary = primary, capacity = 2, liveSeats = seats) {
         InstantHost("replica")
@@ -712,5 +607,96 @@ class ServeSharedDaemonPoolTest {
       pool.close()
       held.close()
     }
+  }
+}
+
+private class LazyHost(private val name: String) : ServeHost {
+  override val previews: List<ServePreview> = emptyList()
+  override val label: String = name
+  private var started = false
+  override val daemonProcessCount: Int
+    get() = if (started) 1 else 0
+
+  override val daemonStarted: Boolean
+    get() = started
+
+  var closed = false
+
+  override fun render(previewId: String, overrides: PreviewOverrides): RenderOutcome {
+    started = true
+    return RenderOutcome.Ok(name.encodeToByteArray())
+  }
+
+  override fun subscribeStream(
+    previewId: String,
+    overrides: PreviewOverrides,
+    codec: StreamCodec?,
+    maxFps: Int?,
+    onUnavailable: ((String) -> Unit)?,
+    onFrame: (StreamFrameParams) -> Unit,
+  ): StreamHandle? = null
+
+  override fun activeStreamCount(): Int = 0
+
+  override fun close() {
+    closed = true
+  }
+}
+
+private class ServeSharedDaemonPoolBlockingHost(
+  private val name: String,
+  private val entered: CountDownLatch,
+  private val release: CountDownLatch,
+) : ServeHost {
+  override val previews: List<ServePreview> = emptyList()
+  override val label: String = name
+  override val daemonProcessCount: Int = 1
+  var closed = false
+
+  override fun render(previewId: String, overrides: PreviewOverrides): RenderOutcome {
+    entered.countDown()
+    assertTrue(release.await(5, TimeUnit.SECONDS), "timed out waiting to release $name")
+    return RenderOutcome.Ok(name.encodeToByteArray())
+  }
+
+  override fun subscribeStream(
+    previewId: String,
+    overrides: PreviewOverrides,
+    codec: StreamCodec?,
+    maxFps: Int?,
+    onUnavailable: ((String) -> Unit)?,
+    onFrame: (StreamFrameParams) -> Unit,
+  ): StreamHandle? = null
+
+  override fun activeStreamCount(): Int = 0
+
+  override fun close() {
+    closed = true
+  }
+}
+
+/** A trivially-completing host, for the tests that don't need to hold a render open. */
+private class InstantHost(private val name: String) : ServeHost {
+  override val previews: List<ServePreview> = emptyList()
+  override val label: String = name
+  override val daemonProcessCount: Int = 1
+  var closed = false
+
+  override fun render(previewId: String, overrides: PreviewOverrides): RenderOutcome =
+    RenderOutcome.Ok(name.encodeToByteArray())
+
+  override fun subscribeStream(
+    previewId: String,
+    overrides: PreviewOverrides,
+    codec: StreamCodec?,
+    maxFps: Int?,
+    onUnavailable: ((String) -> Unit)?,
+    onFrame: (StreamFrameParams) -> Unit,
+  ): StreamHandle? = null
+
+  override fun activeStreamCount(): Int = 0
+
+  override fun close() {
+    closed = true
   }
 }

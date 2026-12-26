@@ -1,8 +1,8 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.DaemonLaunchDescriptor
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -23,10 +23,8 @@ import kotlin.test.assertTrue
  * constant read below comes from **the exact artifact version this image ships against**. No
  * checkout, no environment variable, nothing to skip.
  */
-class ImageSandboxCountMirrorTest {
-
-  @Test
-  fun `the image sets the sandbox-count property the daemon actually reads`() {
+val ImageSandboxCountMirrorTest by testSuite {
+  test("the image sets the sandbox-count property the daemon actually reads") {
     val dockerfile = File(repoRoot(), "deploy/image/Dockerfile")
     assertTrue(dockerfile.isFile, "missing ${dockerfile.path}")
     val text = dockerfile.readText()
@@ -47,14 +45,5 @@ class ImageSandboxCountMirrorTest {
     val count = assignment.groupValues[1].toIntOrNull()
     assertNotNull(count, "-D$key=${assignment.groupValues[1]} is not an integer")
     assertTrue(count >= 1, "-D$key=$count, but sandboxCount must be >= 1")
-  }
-
-  private fun repoRoot(): File {
-    var dir: File? = File(System.getProperty("user.dir")).absoluteFile
-    while (dir != null) {
-      if (File(dir, "settings.gradle.kts").isFile) return dir
-      dir = dir.parentFile
-    }
-    error("could not locate repo root from ${System.getProperty("user.dir")}")
   }
 }

@@ -1,15 +1,12 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class ServeAnalyticsTest {
-  private val website = "e676c9b4-11e4-4ef1-a4d7-87001773e9f2"
-
-  @Test
-  fun `configured analytics stays disabled unless explicitly enabled`() {
+val ServeAnalyticsTest by testSuite {
+  test("configured analytics stays disabled unless explicitly enabled") {
     val config =
       mapOf(
         "SERVE_UMAMI_URL" to "https://preview.test/__analytics",
@@ -21,8 +18,7 @@ class ServeAnalyticsTest {
     }
   }
 
-  @Test
-  fun `analytics is explicitly configured and rejects invalid endpoints`() {
+  test("analytics is explicitly configured and rejects invalid endpoints") {
     assertEquals("", ServeAnalytics.scriptTag(emptyMap()))
     for (url in
       listOf(
@@ -55,8 +51,7 @@ class ServeAnalyticsTest {
     assertTrue(tag.contains("data-website-id=\"$website\""))
   }
 
-  @Test
-  fun `the endpoint origin is offered only when the tag is`() {
+  test("the endpoint origin is offered only when the tag is") {
     val enabled =
       mapOf(
         "SERVE_UMAMI_ENABLED" to "1",
@@ -73,3 +68,5 @@ class ServeAnalyticsTest {
     assertNull(ServeAnalytics.origin(enabled + ("SERVE_UMAMI_WEBSITE_ID" to "not-an-id")))
   }
 }
+
+private val website = "e676c9b4-11e4-4ef1-a4d7-87001773e9f2"

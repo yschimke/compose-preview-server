@@ -1,10 +1,10 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -18,10 +18,8 @@ import kotlin.test.assertTrue
  * permit keeps every catalog's optimizer from becoming runnable at the same instant once loading
  * ends.
  */
-class ServeBackgroundWorkTest {
-
-  @Test
-  fun `a server is loading from the moment a startup pass is expected until it finishes`() {
+val ServeBackgroundWorkTest by testSuite {
+  test("a server is loading from the moment a startup pass is expected until it finishes") {
     val work = ServeBackgroundWork()
     assertFalse(work.catalogsLoading, "a server with no catalogs is never loading")
 
@@ -32,8 +30,7 @@ class ServeBackgroundWorkTest {
     assertFalse(work.catalogsLoading)
   }
 
-  @Test
-  fun `a refresh or admin registration counts as loading for its duration`() {
+  test("a refresh or admin registration counts as loading for its duration") {
     val work = ServeBackgroundWork()
     work.initialCatalogLoadFinished()
 
@@ -43,15 +40,13 @@ class ServeBackgroundWorkTest {
     assertFalse(work.catalogsLoading, "and stop reading as busy once it returns")
   }
 
-  @Test
-  fun `a load that throws still releases the gate`() {
+  test("a load that throws still releases the gate") {
     val work = ServeBackgroundWork()
     runCatching { work.whileLoadingCatalog { error("branch fetch failed") } }
     assertFalse(work.catalogsLoading)
   }
 
-  @Test
-  fun `the idle clock starts fresh when catalog loading finishes`() {
+  test("the idle clock starts fresh when catalog loading finishes") {
     var now = 1_000L
     val work = ServeBackgroundWork(clock = { now })
     val clock = work.idleClock { 90_000L }
@@ -69,8 +64,7 @@ class ServeBackgroundWorkTest {
     assertEquals(60_000L, clock())
   }
 
-  @Test
-  fun `a catalog refresh resets the idle clock after it returns`() {
+  test("a catalog refresh resets the idle clock after it returns") {
     var now = 100_000L
     val work = ServeBackgroundWork(clock = { now })
     val clock = work.idleClock { 90_000L }
@@ -88,9 +82,8 @@ class ServeBackgroundWorkTest {
    * at a wider setting. The default itself moved from 1 to 3 because one permit shared by every
    * catalog was measured as 74.3% of the prefetcher's active time on the deployed server.
    */
-  @Test
-  fun `the render permit admits exactly as many background renders as it was built for`() {
-    for (cap in listOf(1, 3)) {
+  for (cap in listOf(1, 3)) {
+    test("the render permit admits exactly as many background renders as it was built for: $cap") {
       val work = ServeBackgroundWork(maxConcurrentRenders = cap)
       val inFlight = AtomicInteger()
       val peak = AtomicInteger()
@@ -121,8 +114,7 @@ class ServeBackgroundWorkTest {
     }
   }
 
-  @Test
-  fun `overlapping generations of one system are both counted as running`() {
+  test("overlapping generations of one system are both counted as running") {
     val work = ServeBackgroundWork(maxConcurrentOptimizers = 2)
     val entered = CountDownLatch(2)
     val release = CountDownLatch(1)
@@ -153,8 +145,7 @@ class ServeBackgroundWorkTest {
    * fifteen concurrent daemons. On `--live-seats 0` — the CLI default for a local box — nothing
    * refuses them, so the widening that helps a public server would spawn fifteen JVMs on a laptop.
    */
-  @Test
-  fun `the render lane widens only where a seat budget can refuse the daemons it licenses`() {
+  test("the render lane widens only where a seat budget can refuse the daemons it licenses") {
     assertEquals(
       1,
       ServeBackgroundWork.renderLaneFor(LiveSeatLimiter(totalPermits = 0)),
@@ -182,8 +173,7 @@ class ServeBackgroundWorkTest {
     )
   }
 
-  @Test
-  fun `an interrupted wait for the permit reports stop rather than rendering anyway`() {
+  test("an interrupted wait for the permit reports stop rather than rendering anyway") {
     // Cap of 1 so the second caller is guaranteed to be *waiting* when it is interrupted — that is
     // this test's subject. With the wider default it would sail through without ever blocking.
     val work = ServeBackgroundWork(maxConcurrentRenders = 1)
@@ -227,8 +217,7 @@ class ServeBackgroundWorkTest {
    * because every counter described what a pass did after it was granted a turn and none described
    * whether a turn was ever available. These three fields are that missing read.
    */
-  @Test
-  fun `the admission snapshot publishes the idle clock the quiet gate reads`() {
+  test("the admission snapshot publishes the idle clock the quiet gate reads") {
     var now = 100_000L
     var requestIdle: Long? = 90_000L
     val work = ServeBackgroundWork(clock = { now })
@@ -248,8 +237,7 @@ class ServeBackgroundWorkTest {
     assertEquals(90_000L, work.optimizerAdmissionSnapshot().serverIdleMillis)
   }
 
-  @Test
-  fun `a held session lease is named as the reason the idle clock reads busy`() {
+  test("a held session lease is named as the reason the idle clock reads busy") {
     val work = ServeBackgroundWork(clock = { 100_000L })
     work.initialCatalogLoadFinished()
     // Null from the registry means "a session holds an open lease" — the state that stands the
@@ -262,8 +250,7 @@ class ServeBackgroundWorkTest {
     assertEquals(ServeBackgroundWork.IDLE_BLOCKED_BY_SESSION_LEASE, snapshot.idleBlockedBy)
   }
 
-  @Test
-  fun `catalog loading is distinguished from a lease as the reason for a busy clock`() {
+  test("catalog loading is distinguished from a lease as the reason for a busy clock") {
     val work = ServeBackgroundWork(clock = { 100_000L })
     work.idleClock { 90_000L }
     work.expectInitialCatalogLoad()
@@ -280,8 +267,7 @@ class ServeBackgroundWorkTest {
     assertNull(work.optimizerAdmissionSnapshot().idleBlockedBy)
   }
 
-  @Test
-  fun `a server whose hosts never asked for a clock reports no idle reading at all`() {
+  test("a server whose hosts never asked for a clock reports no idle reading at all") {
     val work = ServeBackgroundWork(clock = { 100_000L })
 
     val snapshot = work.optimizerAdmissionSnapshot()

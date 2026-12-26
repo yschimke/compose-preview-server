@@ -1,8 +1,8 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -13,36 +13,23 @@ import okio.FileSystem
  * `parity/findings.json` is written by another repository and rendered into a page a reader trusts,
  * so every case here is about what a producer's mistake costs: a bad record, never the comparison.
  */
-class ServeParityFindingStoreTest {
-  private fun store(json: String?): ServeParityFindingStore {
-    val root = Files.createTempDirectory("parity-findings").toFile().also { it.deleteOnExit() }
-    if (json != null) {
-      File(root, ParityFindings.DIRECTORY).mkdirs()
-      File(root, "${ParityFindings.DIRECTORY}/${ParityFindings.FILE}").writeText(json)
-    }
-    return ServeParityFindingStore.load(root, FileSystem.SYSTEM)
-  }
-
-  @Test
-  fun `no manifest yields an empty store`() {
+val ServeParityFindingStoreTest by testSuite {
+  test("no manifest yields an empty store") {
     assertTrue(store(null).isEmpty)
   }
 
-  @Test
-  fun `malformed manifest is ignored rather than thrown`() {
+  test("malformed manifest is ignored rather than thrown") {
     assertTrue(store("{ not json").isEmpty)
   }
 
-  @Test
-  fun `a manifest from a future schema is ignored`() {
+  test("a manifest from a future schema is ignored") {
     val json =
       """{"schema":"compose-preview-parity-findings/v99","previews":{"p":[
          {"findings":[{"kind":"a11y","severity":"warn","message":"x"}]}]}}"""
     assertTrue(store(json).isEmpty)
   }
 
-  @Test
-  fun `findings are exposed for the pair they describe`() {
+  test("findings are exposed for the pair they describe") {
     val json =
       """{"schema":"compose-preview-parity-findings/v1","previews":{"button__light":[
          {"referenceId":"design-button","status":"fail","findings":[
@@ -64,8 +51,7 @@ class ServeParityFindingStoreTest {
     assertTrue(loaded.forComparison("nope", "design-button").isEmpty())
   }
 
-  @Test
-  fun `an unscoped set describes the render whichever reference it is read against`() {
+  test("an unscoped set describes the render whichever reference it is read against") {
     val json =
       """{"schema":"compose-preview-parity-findings/v1","previews":{"p":[
          {"findings":[{"kind":"contrast","severity":"error","message":"1.9:1 vs 4.5:1"}]},
@@ -78,8 +64,7 @@ class ServeParityFindingStoreTest {
     assertEquals("contrast", loaded.forComparison("p", "b").single().findings.single().kind)
   }
 
-  @Test
-  fun `an unreadable finding costs only itself`() {
+  test("an unreadable finding costs only itself") {
     val json =
       """{"schema":"compose-preview-parity-findings/v1","previews":{"p":[{"findings":[
          {"kind":"invented","severity":"warn","message":"a kind this build has not heard of"},
@@ -90,8 +75,7 @@ class ServeParityFindingStoreTest {
     assertEquals(listOf("kept"), findings.map { it.message })
   }
 
-  @Test
-  fun `a box with no area is dropped while its finding is kept`() {
+  test("a box with no area is dropped while its finding is kept") {
     val json =
       """{"schema":"compose-preview-parity-findings/v1","previews":{"p":[{"findings":[
          {"kind":"layout","severity":"warn","message":"m","anchors":[
@@ -105,16 +89,14 @@ class ServeParityFindingStoreTest {
     assertEquals("reference", finding.anchors.single().side)
   }
 
-  @Test
-  fun `a set with nothing readable left in it is dropped entirely`() {
+  test("a set with nothing readable left in it is dropped entirely") {
     val json =
       """{"schema":"compose-preview-parity-findings/v1","previews":{"p":[{"findings":[
          {"kind":"invented","severity":"warn","message":"m"}]}]}}"""
     assertTrue(store(json).isEmpty)
   }
 
-  @Test
-  fun `findings are ordered worst first`() {
+  test("findings are ordered worst first") {
     val json =
       """{"schema":"compose-preview-parity-findings/v1","previews":{"p":[{"findings":[
          {"kind":"token","severity":"info","message":"i"},
@@ -126,8 +108,7 @@ class ServeParityFindingStoreTest {
     )
   }
 
-  @Test
-  fun `a report link is only kept when it is an absolute https url`() {
+  test("a report link is only kept when it is an absolute https url") {
     fun reportUrl(url: String): String? {
       val json =
         """{"schema":"compose-preview-parity-findings/v1","previews":{"p":[
@@ -142,8 +123,7 @@ class ServeParityFindingStoreTest {
     assertNull(reportUrl("http://example.test/r.html"))
   }
 
-  @Test
-  fun `one unreadable record costs only itself, not the whole catalog`() {
+  test("one unreadable record costs only itself, not the whole catalog") {
     // The failure this guards is silent and total: decoding the document in one call makes any
     // single malformed record throw while parsing the envelope, and every valid verdict in the
     // catalog disappears with it.
@@ -166,8 +146,7 @@ class ServeParityFindingStoreTest {
     assertTrue(loaded.forPreview("r").isEmpty())
   }
 
-  @Test
-  fun `a detail value that is not a string is coerced rather than thrown away`() {
+  test("a detail value that is not a string is coerced rather than thrown away") {
     val json =
       """{"schema":"compose-preview-parity-findings/v1","previews":{"p":[{"findings":[
          {"kind":"token","severity":"error","message":"m",
@@ -182,8 +161,7 @@ class ServeParityFindingStoreTest {
     assertNull(detail["missing"])
   }
 
-  @Test
-  fun `a supplied reference id that does not validate drops its set`() {
+  test("a supplied reference id that does not validate drops its set") {
     // The worst available reading of a malformed scope is the one this prevents: `forComparison`
     // takes null as "applies to every reference", so nulling an invalid id would print this
     // verdict under every OTHER reference's panels — a plausible, wrong claim.
@@ -196,8 +174,7 @@ class ServeParityFindingStoreTest {
     assertEquals(listOf("absent is unscoped"), sets.flatMap { it.findings }.map { it.message })
   }
 
-  @Test
-  fun `a run that looked and found nothing keeps its verdict`() {
+  test("a run that looked and found nothing keeps its verdict") {
     // `{"status":"pass","findings":[]}` is the natural shape of a clean run, and dropping it made
     // the comparison indistinguishable from a catalog nobody ran a parity check against.
     val json =
@@ -212,8 +189,7 @@ class ServeParityFindingStoreTest {
     assertTrue(store(silent).isEmpty)
   }
 
-  @Test
-  fun `a report this build could not read never reads as a clean run`() {
+  test("a report this build could not read never reads as a clean run") {
     // The sharpest failure available to this panel: a producer says `pass` over findings that all
     // get rejected here, and the page prints "Pass · No findings." over a report nobody could
     // read. Silence says "unknown"; a green chip says "checked", and only one of those is honest.
@@ -225,8 +201,7 @@ class ServeParityFindingStoreTest {
     assertTrue(store(json).isEmpty)
   }
 
-  @Test
-  fun `one preview cannot store more than disk and heap should hold`() {
+  test("one preview cannot store more than disk and heap should hold") {
     // The page budget is spent at read time, so it bounds a comparison and not the store. This
     // bounds the store, which is held in memory and reserialized into the staging tree.
     fun finding(index: Int) =
@@ -244,8 +219,7 @@ class ServeParityFindingStoreTest {
     assertEquals(2000, stored.sumOf { it.anchors.size })
   }
 
-  @Test
-  fun `a board the storage ceiling emptied never reads as a clean run`() {
+  test("a board the storage ceiling emptied never reads as a clean run") {
     // The same false-clean verdict as a rejected findings array, arriving one level up: five full
     // boards exhaust the store's allowance, the sixth is trimmed to nothing, and its declared
     // `pass` would print "Pass · No findings." over findings this build discarded.
@@ -264,8 +238,7 @@ class ServeParityFindingStoreTest {
     assertEquals(200, loaded.forComparison("p", "r1").single().findings.size)
   }
 
-  @Test
-  fun `a real multi-board verdict passes the storage ceiling untouched`() {
+  test("a real multi-board verdict passes the storage ceiling untouched") {
     // The ceiling must not trim anything a genuine run publishes, or it would silently answer a
     // later comparison with less than its board said.
     fun finding(index: Int) = """{"kind":"layout","severity":"warn","message":"m$index"}"""
@@ -280,8 +253,7 @@ class ServeParityFindingStoreTest {
     }
   }
 
-  @Test
-  fun `the page budget is spent per comparison, not across references a page never shows`() {
+  test("the page budget is spent per comparison, not across references a page never shows") {
     // Reference-scoped sets are mutually exclusive on screen. Charging them against one shared
     // allowance let the first two boards exhaust it and left the third comparison blank, for a
     // page that was never going to render the other two.
@@ -303,8 +275,7 @@ class ServeParityFindingStoreTest {
     }
   }
 
-  @Test
-  fun `an anchor label is clamped, not carried whole into every page`() {
+  test("an anchor label is clamped, not carried whole into every page") {
     val json =
       """{"schema":"compose-preview-parity-findings/v1","previews":{"p":[{"findings":[
          {"kind":"layout","severity":"warn","message":"m","anchors":[
@@ -315,8 +286,7 @@ class ServeParityFindingStoreTest {
     assertTrue(label!!.endsWith("…"))
   }
 
-  @Test
-  fun `one comparison cannot publish more than a page can hold`() {
+  test("one comparison cannot publish more than a page can hold") {
     // Nested ceilings multiply — twenty sets of two hundred findings is four thousand rows and a
     // browser that stops responding while their boxes are placed. The aggregate is the one that
     // describes the page.
@@ -333,8 +303,7 @@ class ServeParityFindingStoreTest {
     assertEquals(600, findings.sumOf { it.anchors.size })
   }
 
-  @Test
-  fun `a long message is clamped rather than dropped`() {
+  test("a long message is clamped rather than dropped") {
     val json =
       """{"schema":"compose-preview-parity-findings/v1","previews":{"p":[{"findings":[
          {"kind":"i18n","severity":"warn","message":"${"x".repeat(900)}"}]}]}}"""
@@ -343,4 +312,13 @@ class ServeParityFindingStoreTest {
     assertTrue(message.endsWith("…"))
     assertFalse(store(json).isEmpty)
   }
+}
+
+private fun store(json: String?): ServeParityFindingStore {
+  val root = Files.createTempDirectory("parity-findings").toFile().also { it.deleteOnExit() }
+  if (json != null) {
+    File(root, ParityFindings.DIRECTORY).mkdirs()
+    File(root, "${ParityFindings.DIRECTORY}/${ParityFindings.FILE}").writeText(json)
+  }
+  return ServeParityFindingStore.load(root, FileSystem.SYSTEM)
 }

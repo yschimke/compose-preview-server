@@ -1,12 +1,11 @@
 package ee.schimke.composeai.cli.serve
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class ServeUiBuilderAgentPresenceTest {
-  @Test
-  fun `active waits survive expiry and concurrent calls retain one participant`() {
+val ServeUiBuilderAgentPresenceTest by testSuite {
+  test("active waits survive expiry and concurrent calls retain one participant") {
     var time = 0L
     val presence = ServeUiBuilderAgentPresence { time }
     val first = presence.enter("design", "agent", "Codex", "model")
@@ -23,8 +22,7 @@ class ServeUiBuilderAgentPresenceTest {
     assertTrue(presence.roster("design").agents.isEmpty())
   }
 
-  @Test
-  fun `presence isolates designs and redacts public identity`() {
+  test("presence isolates designs and redacts public identity") {
     val presence = ServeUiBuilderAgentPresence { 0 }
     presence.enter("private", "actor", "Claude", "reported model")
     assertTrue(presence.roster("other").agents.isEmpty())

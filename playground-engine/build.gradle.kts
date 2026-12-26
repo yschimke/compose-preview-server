@@ -15,6 +15,7 @@ plugins {
   `java-library`
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.kotlin.serialization)
+  alias(libs.plugins.testballoon)
   alias(libs.plugins.ktfmt)
 }
 
@@ -70,12 +71,6 @@ dependencies {
 }
 
 tasks.withType<Test>().configureEach {
-  useJUnitPlatform()
-
-  maxParallelForks =
-    providers.gradleProperty("composeai.testForks").orNull?.toInt()
-      ?: (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
-
   val btaJars = composePreviewBta.incoming.files
   inputs.files(btaJars).withPropertyName("libBtaJars").withNormalizer(ClasspathNormalizer::class)
   jvmArgumentProviders.add(

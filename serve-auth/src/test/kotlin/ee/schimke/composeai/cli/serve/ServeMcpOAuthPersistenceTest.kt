@@ -1,7 +1,7 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.nio.file.Files
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertFalse
@@ -9,18 +9,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class ServeMcpOAuthPersistenceTest {
-  private fun withRegistry(test: (java.nio.file.Path) -> Unit) {
-    val directory = Files.createTempDirectory("oauth-registry-test-")
-    try {
-      test(directory.resolve("state/clients.json"))
-    } finally {
-      directory.toFile().deleteRecursively()
-    }
-  }
-
-  @Test
-  fun `restart retains public registration but drops authorization and refresh state`() =
+val ServeMcpOAuthPersistenceTest by testSuite {
+  test("restart retains public registration but drops authorization and refresh state") {
     withRegistry { file ->
       val first = ServeMcpOAuth.Store(file) { 1000L }
       val client =
@@ -52,9 +42,9 @@ class ServeMcpOAuthPersistenceTest {
       assertFalse(json.contains(pending.code))
       assertFalse(json.contains(refresh))
     }
+  }
 
-  @Test
-  fun `active cached client survives original registration lifetime and restart`() =
+  test("active cached client survives original registration lifetime and restart") {
     withRegistry { file ->
       var now = 0L
       val first = ServeMcpOAuth.Store(file) { now }
@@ -67,20 +57,21 @@ class ServeMcpOAuthPersistenceTest {
       now += (ServeMcpOAuth.CLIENT_TTL_SECONDS + 1) * 1000
       assertNull(ServeMcpOAuth.Store(file) { now }.client(client.clientId))
     }
-
-  @Test
-  fun `overlapping stores retain each others registrations`() = withRegistry { file ->
-    val first = ServeMcpOAuth.Store(file)
-    val second = ServeMcpOAuth.Store(file)
-    val a = assertNotNull(first.register("first", listOf("https://a.example/callback")))
-    val b = assertNotNull(second.register("second", listOf("https://b.example/callback")))
-    assertNotNull(first.client(b.clientId))
-    assertNotNull(second.client(a.clientId))
-    assertEquals(2, ServeMcpOAuth.Store(file).clientCount())
   }
 
-  @Test
-  fun `registration cap survives restart and releases inactive registrations`() =
+  test("overlapping stores retain each others registrations") {
+    withRegistry { file ->
+      val first = ServeMcpOAuth.Store(file)
+      val second = ServeMcpOAuth.Store(file)
+      val a = assertNotNull(first.register("first", listOf("https://a.example/callback")))
+      val b = assertNotNull(second.register("second", listOf("https://b.example/callback")))
+      assertNotNull(first.client(b.clientId))
+      assertNotNull(second.client(a.clientId))
+      assertEquals(2, ServeMcpOAuth.Store(file).clientCount())
+    }
+  }
+
+  test("registration cap survives restart and releases inactive registrations") {
     withRegistry { file ->
       var now = 0L
       val first = ServeMcpOAuth.Store(file) { now }
@@ -93,9 +84,9 @@ class ServeMcpOAuthPersistenceTest {
       assertNotNull(second.register("free", listOf("https://host.example/callback")))
       assertEquals(1, ServeMcpOAuth.Store(file) { now }.clientCount())
     }
+  }
 
-  @Test
-  fun `persisted registry and directory are owner only on POSIX filesystems`() =
+  test("persisted registry and directory are owner only on POSIX filesystems") {
     withRegistry { file ->
       val store = ServeMcpOAuth.Store(file)
       assertNotNull(store.register("private label", listOf("https://host.example/callback")))
@@ -115,42 +106,43 @@ class ServeMcpOAuthPersistenceTest {
         )
       }
     }
+  }
 
-  @Test
-  fun `read only catalog directory uses durable writable home state`() = withRegistry { file ->
-    val catalogRoot = Files.createDirectories(file.parent.resolve("catalogs"))
-    val catalogsFile = catalogRoot.resolve("catalogs.default.json")
-    Files.writeString(catalogsFile, "{}")
-    val view =
-      Files.getFileAttributeView(
-        catalogRoot,
-        java.nio.file.attribute.PosixFileAttributeView::class.java,
-      ) ?: return@withRegistry
-    try {
-      view.setPermissions(java.nio.file.attribute.PosixFilePermissions.fromString("r-x------"))
-      org.junit.jupiter.api.Assumptions.assumeFalse(
-        Files.isWritable(catalogRoot),
-        "Test process must enforce directory write permissions",
-      )
-      val homeRoot = file.parent.resolve("home/.compose-preview")
-      val selected = ServeMcpOAuthClients.defaultFile(catalogsFile, homeRoot)
-      assertEquals(homeRoot.resolve("mcp-oauth/clients.json"), selected)
-      val client =
-        assertNotNull(
-          ServeMcpOAuth.Store(selected).register("host", listOf("https://host.example/cb")),
+  test("read only catalog directory uses durable writable home state") {
+    withRegistry { file ->
+      val catalogRoot = Files.createDirectories(file.parent.resolve("catalogs"))
+      val catalogsFile = catalogRoot.resolve("catalogs.default.json")
+      Files.writeString(catalogsFile, "{}")
+      val view =
+        Files.getFileAttributeView(
+          catalogRoot,
+          java.nio.file.attribute.PosixFileAttributeView::class.java,
+        ) ?: return@withRegistry
+      try {
+        view.setPermissions(java.nio.file.attribute.PosixFilePermissions.fromString("r-x------"))
+        org.junit.jupiter.api.Assumptions.assumeFalse(
+          Files.isWritable(catalogRoot),
+          "Test process must enforce directory write permissions",
         )
-      assertNotNull(
-        ServeMcpOAuth.Store(ServeMcpOAuthClients.defaultFile(catalogsFile, homeRoot))
-          .client(client.clientId),
-      )
-      assertFalse(Files.exists(catalogRoot.resolve("mcp-oauth")))
-    } finally {
-      view.setPermissions(java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"))
+        val homeRoot = file.parent.resolve("home/.compose-preview")
+        val selected = ServeMcpOAuthClients.defaultFile(catalogsFile, homeRoot)
+        assertEquals(homeRoot.resolve("mcp-oauth/clients.json"), selected)
+        val client =
+          assertNotNull(
+            ServeMcpOAuth.Store(selected).register("host", listOf("https://host.example/cb")),
+          )
+        assertNotNull(
+          ServeMcpOAuth.Store(ServeMcpOAuthClients.defaultFile(catalogsFile, homeRoot))
+            .client(client.clientId),
+        )
+        assertFalse(Files.exists(catalogRoot.resolve("mcp-oauth")))
+      } finally {
+        view.setPermissions(java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"))
+      }
     }
   }
 
-  @Test
-  fun `read only catalog file in writable config volume keeps state on that volume`() =
+  test("read only catalog file in writable config volume keeps state on that volume") {
     withRegistry { file ->
       val root = Files.createDirectories(file.parent.resolve("config"))
       val catalogsFile = root.resolve("catalogs.json")
@@ -168,9 +160,9 @@ class ServeMcpOAuthPersistenceTest {
       )
       assertTrue(Files.exists(selected))
     }
+  }
 
-  @Test
-  fun `corrupt state or unwritable directory does not silently fall back to memory`() =
+  test("corrupt state or unwritable directory does not silently fall back to memory") {
     withRegistry { file ->
       Files.createDirectories(file.parent)
       Files.writeString(file, "invalid JSON")
@@ -180,4 +172,14 @@ class ServeMcpOAuthPersistenceTest {
       Files.writeString(blocker, "blocked")
       assertFails { ServeMcpOAuth.Store(blocker.resolve("clients.json")) }
     }
+  }
+}
+
+private fun withRegistry(test: (java.nio.file.Path) -> Unit) {
+  val directory = Files.createTempDirectory("oauth-registry-test-")
+  try {
+    test(directory.resolve("state/clients.json"))
+  } finally {
+    directory.toFile().deleteRecursively()
+  }
 }

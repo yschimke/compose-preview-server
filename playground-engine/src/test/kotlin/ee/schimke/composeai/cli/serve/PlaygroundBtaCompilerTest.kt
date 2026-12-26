@@ -1,16 +1,14 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.CompileErrorDetail
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The pure BTA-diagnostic → PlaygroundDiagnostic mapping (positions, basename, severity). */
-class PlaygroundBtaCompilerTest {
-
-  @Test
-  fun `kotlinc 1-based positions map to codemirror 0-based, keyed by basename`() {
+val PlaygroundBtaCompilerTest by testSuite {
+  test("kotlinc 1-based positions map to codemirror 0-based, keyed by basename") {
     val details =
       listOf(
         CompileErrorDetail(
@@ -49,8 +47,7 @@ class PlaygroundBtaCompilerTest {
    * matches its single-line regex against the whole message, so every one of those parsed to null
    * and the playground fell back to one unanchored `compilation failed: …` line.
    */
-  @Test
-  fun `a multi-line diagnostic keeps its position and every line`() {
+  test("a multi-line diagnostic keeps its position and every line") {
     val raw =
       "file:///tmp/pg/abc/src/Snippet.kt:31:3 none of the following candidates is applicable:\n" +
         "\n" +
@@ -72,8 +69,7 @@ class PlaygroundBtaCompilerTest {
     )
   }
 
-  @Test
-  fun `a single-line diagnostic is unchanged`() {
+  test("a single-line diagnostic is unchanged") {
     val diag =
       PlaygroundBtaCompiler.diagnosticsFrom(
           listOf("file:///tmp/pg/abc/src/Snippet.kt:3:5 unresolved reference: Bttn"),
@@ -92,8 +88,7 @@ class PlaygroundBtaCompilerTest {
    * on, so this is the signal that decides between "your snippet is wrong" and "the compiler fell
    * over".
    */
-  @Test
-  fun `an unanchored message is reported rather than dropped`() {
+  test("an unanchored message is reported rather than dropped") {
     val diag = PlaygroundBtaCompiler.diagnosticsFrom(listOf("Compilation error.")).single()
 
     assertNull(diag.file, "nothing to anchor it to")
@@ -102,16 +97,14 @@ class PlaygroundBtaCompilerTest {
     assertEquals(PlaygroundSeverity.ERROR, diag.severity)
   }
 
-  @Test
-  fun `blank callbacks contribute nothing`() {
+  test("blank callbacks contribute nothing") {
     assertEquals(
       emptyList<PlaygroundDiagnostic>(),
       PlaygroundBtaCompiler.diagnosticsFrom(listOf("", "   ", "\n")),
     )
   }
 
-  @Test
-  fun `a head that is only a position still shows the raw text`() {
+  test("a head that is only a position still shows the raw text") {
     val diag =
       PlaygroundBtaCompiler.diagnosticsFrom(listOf("file:///tmp/x/Snippet.kt:7:1 \n  see above"))
         .single()
@@ -125,8 +118,7 @@ class PlaygroundBtaCompilerTest {
     )
   }
 
-  @Test
-  fun `the error log records every callback in order`() {
+  test("the error log records every callback in order") {
     val log = PlaygroundBtaCompiler.ErrorLog()
     log.error("first", null)
     log.warn("a warning is not a diagnostic here")
@@ -136,8 +128,7 @@ class PlaygroundBtaCompilerTest {
     assertEquals(listOf("first", "second"), log.messages)
   }
 
-  @Test
-  fun `positions never go negative`() {
+  test("positions never go negative") {
     val diags =
       PlaygroundBtaCompiler.mapDiagnostics(
         listOf(CompileErrorDetail(file = "X.kt", line = 0, column = 0, message = "m")),

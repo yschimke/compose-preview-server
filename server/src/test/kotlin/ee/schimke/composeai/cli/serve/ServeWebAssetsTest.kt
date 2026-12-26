@@ -1,32 +1,31 @@
 package ee.schimke.composeai.cli.serve
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.io.IOException
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-class ServeWebAssetsTest {
-  @Test
-  fun `serve web frontend assets are packaged as classpath resources`() {
-    for (name in
-      listOf(
-        "serve.css",
-        "analytics.js",
-        "serve-chrome.js",
-        "vue-runtime.js",
-        "catalog-components.js",
-        "compare-components.js",
-        "design-components.js",
-        "parity-components.js",
-        "viewer-components.js",
-        "remote-compose.js",
-        "viewer.js",
-        "format-compare.js",
-        "compare-scorer.js",
-        "keyboard-navigation.js",
-      )) {
+val ServeWebAssetsTest by testSuite {
+  for (name in
+    listOf(
+      "serve.css",
+      "analytics.js",
+      "serve-chrome.js",
+      "vue-runtime.js",
+      "catalog-components.js",
+      "compare-components.js",
+      "design-components.js",
+      "parity-components.js",
+      "viewer-components.js",
+      "remote-compose.js",
+      "viewer.js",
+      "format-compare.js",
+      "compare-scorer.js",
+      "keyboard-navigation.js",
+    )) {
+    test("serve web frontend assets are packaged as classpath resources: $name") {
       val asset = assertNotNull(ServeWebAssets.load(name), "$name should be loadable")
       assertTrue(asset.bytes.isNotEmpty(), "$name should not be empty")
       assertTrue(asset.etag.startsWith("\"") && asset.etag.endsWith("\""), "$name ETag")
@@ -35,8 +34,7 @@ class ServeWebAssetsTest {
     }
   }
 
-  @Test
-  fun `viewer page references extracted assets`() {
+  test("viewer page references extracted assets") {
     val preview = ServePreview("plain.Button", "button")
     val html = ServeWeb.viewerPage(preview, token = "t", siblings = listOf(preview))
 
@@ -76,19 +74,19 @@ class ServeWebAssetsTest {
     assertTrue(svgHtml.contains("id=\"cp-svg-match\""), svgHtml)
   }
 
-  @Test
-  fun `extracted javascript assets pass syntax check when node is available`() {
-    for (name in
-      listOf(
-        "serve-chrome.js",
-        "viewer.js",
-        "format-compare.js",
-        // Syntax-checked like the rest, and it is the one asset nothing else would catch: no
-        // page emits a script tag for it, so a build that emitted something unparseable here
-        // would fail at `new Worker(...)` in a browser and nowhere before.
-        "compare-scorer.js",
-        "keyboard-navigation.js",
-      )) {
+  for (name in
+    listOf(
+      "serve-chrome.js",
+      "viewer.js",
+      "format-compare.js",
+      // Syntax-checked like the rest, and it is the one asset nothing else would catch: no
+      // page emits a script tag for it, so a build that emitted something unparseable here
+      // would fail at `new Worker(...)` in a browser and nowhere before.
+      "compare-scorer.js",
+      "keyboard-navigation.js",
+    )) {
+    test("extracted javascript assets pass syntax check when node is available: $name") {
+
       // Read the bytes and hand `node` a temp copy, rather than pointing it at the resource's own
       // path. `getResource(...).toURI().path` is null for a `jar:` URL, and which of the two this
       // is depends on packaging, not on anything the test asserts: while `serve` was a package
@@ -109,16 +107,10 @@ class ServeWebAssetsTest {
         try {
           ProcessBuilder("node", "--check", copy.absolutePath).redirectErrorStream(true).start()
         } catch (_: IOException) {
-          return
+          return@test
         }
       val output = result.inputStream.bufferedReader().readText()
       assertEquals(0, result.waitFor(), "$name failed node --check:\n$output")
     }
   }
-
-  // The RC lane's ordering invariant — apply the artifact theme, paint once to DISCOVER the named
-  // font families, await them, repaint with the resolved glyphs, and only then measure — moved to
-  // `<cp-compare-wall>` with the port. `compareWallElement.test.ts` drives a stub player and
-  // asserts
-  // the actual call order, which is what this test was approximating by comparing source offsets.
 }
