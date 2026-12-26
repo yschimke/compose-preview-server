@@ -1,5 +1,6 @@
 package ee.schimke.composeai.cli.serve
 
+import ee.schimke.composeai.daemon.client.DaemonClientFactory
 import ee.schimke.composeai.daemon.client.SandboxSparePool
 import ee.schimke.composeai.daemon.client.SubprocessDaemonClientFactory
 import ee.schimke.composeai.daemon.config.DaemonProperties
@@ -40,14 +41,36 @@ internal class ServeSpareSandboxes private constructor(private val pool: Sandbox
       override val backendKind: RenderSessionBackend = RenderSessionBackend.Subprocess
 
       override fun open(config: RenderSessionConfig): RenderSession =
-        SubprocessRenderSessions.open(config, factory = SubprocessDaemonClientFactory(pool))
+        SubprocessRenderSessions.open(config, factory = clients)
     }
+
+  /**
+   * [pool] for the daemons that can reach it, a cold launch for the rest. Internal for the test.
+   *
+   * A daemon launched behind a `jailCommand` (a catalog on the render guest, a playground session)
+   * has no route to this host's loopback, so it can never connect to a spare. Reserving for one
+   * still counts the spares as lent, and a lent spare waits for its adopter for as long as this
+   * server lives: preview.coo.ee gathered 100 of them, about 25 GB resident, in 15 hours.
+   */
+  internal val clients: DaemonClientFactory =
+    routeByReach(
+      pooled = SubprocessDaemonClientFactory(pool),
+      cold = SubprocessDaemonClientFactory(),
+    )
 
   fun snapshot(): SandboxSparePool.Snapshot = pool.snapshot()
 
   override fun close() = pool.close()
 
   companion object {
+    /** [cold] for a jailed launch, which cannot reach a spare's loopback port; else [pooled]. */
+    internal fun routeByReach(
+      pooled: DaemonClientFactory,
+      cold: DaemonClientFactory,
+    ): DaemonClientFactory = DaemonClientFactory { workspaceId, descriptor ->
+      (if (descriptor.jailCommand.isEmpty()) pooled else cold).spawn(workspaceId, descriptor)
+    }
+
     /**
      * A pool for a budget of [maxSpares] warm workers, or `null` when there is nothing to keep —
      * `maxSpares <= 0` (the default: a local `serve` boots its daemons as before), or a daemon

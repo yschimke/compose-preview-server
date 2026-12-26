@@ -1,7 +1,11 @@
 package ee.schimke.composeai.cli.serve
 
 import de.infix.testBalloon.framework.core.testSuite
+import ee.schimke.composeai.daemon.client.DaemonClientFactory
+import ee.schimke.composeai.daemon.client.WorkspaceId
+import ee.schimke.composeai.daemon.protocol.DaemonLaunchDescriptor
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 val ServeSpareSandboxesTest by testSuite {
@@ -33,5 +37,36 @@ val ServeSpareSandboxesTest by testSuite {
       lines,
     )
     spares.close()
+  }
+
+  test("a jailed daemon never takes spares it cannot reach") {
+    val launches = mutableListOf<String>()
+    fun recording(name: String) = DaemonClientFactory { _, _ ->
+      launches += name
+      error("not launched")
+    }
+    val clients = ServeSpareSandboxes.routeByReach(recording("pooled"), recording("cold"))
+    fun spawn(jailCommand: List<String>) {
+      val descriptor =
+        DaemonLaunchDescriptor.Builder(
+            schemaVersion = 2,
+            modulePath = ":catalog",
+            variant = "android",
+            enabled = true,
+            mainClass = "Main",
+            classpath = emptyList(),
+            jvmArgs = emptyList(),
+            systemProperties = emptyMap(),
+            workingDirectory = "/tmp",
+            manifestPath = "/tmp/previews.json",
+          )
+          .also { it.jailCommand = jailCommand }
+          .build()
+      assertFailsWith<IllegalStateException> { clients.spawn(WorkspaceId("w"), descriptor) }
+    }
+
+    spawn(emptyList())
+    spawn(listOf("render-run", "exec"))
+    assertEquals(listOf("pooled", "cold"), launches)
   }
 }
