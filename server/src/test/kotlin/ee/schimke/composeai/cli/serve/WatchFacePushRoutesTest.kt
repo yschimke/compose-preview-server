@@ -1766,9 +1766,11 @@ val WatchFacePushRoutesTest by testSuite {
       }
 
       test("a publish answers 202 at once and its build shows its progress until it is built") {
+        val started = java.util.concurrent.CountDownLatch(1)
         val release = java.util.concurrent.CountDownLatch(1)
         val ready = readyPackaging()() as WatchFacePushPackaging.Ready
         val slow = WatchFacePushPackager { files, face, version, out ->
+          started.countDown()
           release.await(20, TimeUnit.SECONDS)
           ready.packager.pack(files, face, version, out)
         }
@@ -1781,6 +1783,8 @@ val WatchFacePushRoutesTest by testSuite {
         val queued = publicationOf(first.copy(code = 200))
         assertFalse(queued.published)
         assertContains(listOf("queued", "building"), queued.build?.state)
+        // The build thread has a low priority: on a busy machine it can start after the answer.
+        assertTrue(started.await(20, TimeUnit.SECONDS), "aurora's build never started")
         // A second one waits behind it.
         val second = publicationOf(put(alice, "pulse", "public").copy(code = 200))
         assertEquals("queued", second.build?.state)
