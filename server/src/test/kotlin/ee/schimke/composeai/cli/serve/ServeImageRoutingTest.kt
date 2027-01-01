@@ -94,6 +94,8 @@ val ServeImageRoutingTest by testSuite {
           .also { it.start() }
       }
 
+      val sprayAuth = FakeAuth()
+
       /**
        * A fourth host for the spray test, with a budget of its own. The pre-auth budget is keyed by
        * address, so two tests sharing one limiter would be sharing one bucket — and would pass or
@@ -108,7 +110,7 @@ val ServeImageRoutingTest by testSuite {
             defaultSessionId = "none",
             isPublic = true,
             imageStore = ServeImageStore(ttlSeconds = 60, clock = { now }),
-            imageUploadAuth = FakeAuth(),
+            imageUploadAuth = sprayAuth,
             imageUploadLimiter = ServeRateLimiter(permitsPerWindow = 1, windowSeconds = 60),
           )
           .also { it.start() }
@@ -262,7 +264,6 @@ val ServeImageRoutingTest by testSuite {
         // host's outbound connection, which neither the fingerprint cache nor the per-login budget
         // can
         // bound.
-        val attempted = FakeAuth.verifications.get()
         upload(bearer = "gho_spray_1", port = sprayServer.port).use { assertEquals(401, it.code) }
         upload(bearer = "gho_spray_2", port = sprayServer.port).use { response ->
           assertEquals(429, response.code)
@@ -270,7 +271,7 @@ val ServeImageRoutingTest by testSuite {
         }
         assertEquals(
           1,
-          FakeAuth.verifications.get() - attempted,
+          sprayAuth.verifications.get(),
           "the second spray attempt must not have reached the verifier",
         )
       }
@@ -302,6 +303,12 @@ private class FakeAuth(
   private val collaborators: Map<String, String> = mapOf(TOKEN to "octocat"),
   private val known: Map<String, String> = mapOf(OUTSIDER_TOKEN to "stranger"),
 ) : ServeImageUploadAuth {
+  /**
+   * How many credentials this instance has verified. Not shared: tests run concurrently, so a count
+   * across instances would include the other tests' uploads.
+   */
+  val verifications = java.util.concurrent.atomic.AtomicInteger()
+
   override fun identify(bearerToken: String?): ServeImageUploadAuth.Identity {
     val token =
       bearerToken?.takeIf { it.isNotBlank() } ?: return ServeImageUploadAuth.Identity.Missing
@@ -323,8 +330,5 @@ private class FakeAuth(
   companion object {
     const val TOKEN = "gho_collaborator"
     const val OUTSIDER_TOKEN = "gho_outsider"
-
-    /** How many credentials have been verified, across every instance. */
-    val verifications = java.util.concurrent.atomic.AtomicInteger()
   }
 }

@@ -617,7 +617,8 @@ composeai-contracts = "3.52.1"
 # web fallback and sticky preferred agent selection (compose-ui-builder#1608, #1610), keeps the
 # zoom bar fixed-width (#1596), and stops the Issues panel refusing remoteCall in Remote catalog
 # designs (#1609).
-composeai-ui-builder = "3.183.0"
+# 3.184.0 builds the published libraries for Kotlin 2.2 (compose-ui-builder#1613).
+composeai-ui-builder = "3.184.0"
 # First published version of the optional publication server library (Maven Central).
 livery = "0.33.0"
 # Packages a design revision's WFF source into the signed APK the real watch-face runtime loads
